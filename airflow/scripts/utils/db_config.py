@@ -1,64 +1,67 @@
+import os
 import logging
-from airflow.hooks.postgres_hook import PostgresHook
+from functools import wraps
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
-)
 logger = logging.getLogger(__name__)
+
+
+def get_db_connection():
+    """
+    Get database connection - works with both Airflow and direct connections.
+    
+    Checks environment to determine connection method:
+    - If DATABASE_URL exists → Direct connection (Neon/GitHub Actions)
+    - Otherwise → Use Airflow PostgresHook (for Airflow DAGs)
+    """
+    database_url = os.getenv('DATABASE_URL')
+    
+    if database_url:
+        # Direct connection (Neon, GitHub Actions, etc.)
+        import psycopg2
+        try:
+            conn = psycopg2.connect(database_url, sslmode='require')
+            logger.info("✅ Connected to database (direct connection)")
+            return conn
+        except Exception as e:
+            logger.error(f"❌ Failed to connect: {e}")
+            raise
+    else:
+        # Airflow PostgresHook
+        try:
+            from airflow.providers.postgres.hooks.postgres import PostgresHook
+            hook = PostgresHook(postgres_conn_id='fpl_db_conn')
+            conn = hook.get_conn()
+            logger.info("✅ Connected to database (Airflow hook)")
+            return conn
+        except ImportError:
+            raise RuntimeError(
+                "No DATABASE_URL found and Airflow not available. "
+                "Set DATABASE_URL environment variable."
+            )
 
 
 def db_connection_wrapper(func):
     """
-    Decorator to manage PostgreSQL database connections using Airflow's PostgresHook.
-
-    This decorator simplifies database interaction by automatically handling the
-    creation and closure of PostgreSQL connections for any function that interacts
-    with the database. It ensures that a valid connection object is passed to the
-    wrapped function and that any connection-related exceptions are properly logged.
-
-    The decorator retrieves the connection information from the Airflow
-    connection identified by `fpl_db_conn`.
-
-    Parameters
-    ----------
-    func : function
-        The target function that requires a PostgreSQL connection.
-        It must accept a `connection` parameter as its first argument.
-
-    Returns
-    -------
-    function
-        A wrapped version of the input function that:
-            1. Establishes a PostgreSQL connection before execution.
-            2. Passes the connection object to the wrapped function.
-            3. Logs connection establishment and closure events.
-            4. Handles and logs connection-related exceptions gracefully.
-
-    Raises
-    ------
-    Exception
-        Any exception raised during connection establishment or function execution
-        will be logged and re-raised to ensure Airflow retries or fails the task properly.
+    Decorator to handle database connections automatically.
+    Works with both Airflow and direct connections.
     """
-
-    def wrapper(*args, **kwargs):  # fetch_teams_data
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        conn = None
         try:
-            pg_hook = PostgresHook(postgres_conn_id="fpl_db_conn")
-            connection = pg_hook.get_conn()
-            # _cursor = _connection.cursor()
-
-            logging.info("Database Connection Established")
-
-            result = func(connection, *args, **kwargs)  # fetch_teams_data(_connection)
-
+            conn = get_db_connection()
+            result = func(conn, *args, **kwargs)
             return result
-
-            connection.close()
-            logging.info("Database Connection Closed")
-
+            
         except Exception as e:
-            logging.error(f"Failed to connect to database: {e}")
+            if conn:
+                conn.rollback()
+            logger.error(f"❌ Error in {func.__name__}: {e}")
             raise
-
+            
+        finally:
+            if conn:
+                conn.close()
+                logger.info("🔒 Database connection closed")
+    
     return wrapper
