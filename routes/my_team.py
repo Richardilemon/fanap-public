@@ -1,0 +1,428 @@
+"""
+My Team routes - view FPL team by Team ID
+"""
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash
+from services.fpl_data import get_fpl_service
+import sys
+import os
+import pickle
+import base64
+
+# Add scripts to path for FPL API client
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from scripts.fpl_api_client import FPLAPIClient
+
+my_team_bp = Blueprint('my_team', __name__)
+
+# Shared FPL client (no auth needed for public data)
+_fpl_client = None
+
+
+def get_fpl_client() -> FPLAPIClient:
+    """Get shared FPL client"""
+    global _fpl_client
+    if _fpl_client is None:
+        _fpl_client = FPLAPIClient()
+    return _fpl_client
+
+
+def get_authenticated_client() -> FPLAPIClient:
+    """Get an authenticated FPL client from session cookies"""
+    if 'fpl_session_cookies' not in session:
+        return None
+
+    try:
+        # Create a new client and restore session cookies
+        client = FPLAPIClient()
+        cookies_data = base64.b64decode(session['fpl_session_cookies'])
+        cookies = pickle.loads(cookies_data)
+        client.session.cookies.update(cookies)
+        client.logged_in = True
+        return client
+    except Exception as e:
+        print(f"Error restoring FPL session: {e}")
+        # Clear invalid session data
+        session.pop('fpl_session_cookies', None)
+        session.pop('fpl_logged_in', None)
+        return None
+
+
+@my_team_bp.route('/my-team')
+def my_team():
+    """My Team page - requires team ID or FPL login"""
+    # Check if team ID is set or logged in
+    if 'fpl_team_id' not in session and 'fpl_logged_in' not in session:
+        return redirect(url_for('my_team.connect'))
+
+    # Determine which client to use
+    auth_client = get_authenticated_client()
+    client = get_fpl_client()
+    is_authenticated = auth_client is not None
+
+    # Get bootstrap data for player info
+    bootstrap = client.get_bootstrap_static()
+    if not bootstrap:
+        flash('Could not fetch FPL data. Please try again.', 'error')
+        return redirect(url_for('my_team.connect'))
+
+    # Build player lookup
+    players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+    teams_map = {t['id']: t for t in bootstrap.get('teams', [])}
+    positions_map = {p['id']: p for p in bootstrap.get('element_types', [])}
+
+    # Get current gameweek info
+    service = get_fpl_service()
+    current_gw = service.get_current_gameweek()
+
+    # Check if current GW is finished (need next GW data)
+    current_gw_finished = False
+    for event in bootstrap.get('events', []):
+        if event['id'] == current_gw:
+            current_gw_finished = event.get('finished', False)
+            break
+
+    # Determine team_id
+    if is_authenticated:
+        # Get team ID from authenticated session
+        user_info = auth_client.get_user_info()
+        if user_info and 'player' in user_info:
+            team_id = user_info['player'].get('entry')
+            session['fpl_team_id'] = team_id  # Store for other features
+        else:
+            flash('Could not fetch your team info. Please login again.', 'error')
+            session.pop('fpl_session_cookies', None)
+            session.pop('fpl_logged_in', None)
+            return redirect(url_for('my_team.connect'))
+    else:
+        team_id = session.get('fpl_team_id')
+
+    if not team_id:
+        flash('No team connected.', 'error')
+        return redirect(url_for('my_team.connect'))
+
+    # Get team picks - use authenticated endpoint if available and GW is finished
+    my_team_data = None
+    using_pending_picks = False
+
+    if is_authenticated and current_gw_finished:
+        # Try to get pending picks for next gameweek via my-team endpoint
+        pending_data = auth_client.get_my_team(team_id)
+        if pending_data and 'picks' in pending_data:
+            my_team_data = pending_data
+            using_pending_picks = True
+
+    if not my_team_data:
+        # Fall back to public endpoint for current/past GW
+        my_team_data = client.get_team_picks(team_id, current_gw)
+
+    team_info = client.get_team_info(team_id)
+
+    if not my_team_data or not team_info:
+        flash('Could not fetch team data. Please check your Team ID.', 'error')
+        session.pop('fpl_team_id', None)
+        return redirect(url_for('my_team.connect'))
+
+    # Process picks into starting XI and subs
+    picks = my_team_data.get('picks', [])
+    starting_xi = []
+    subs = []
+
+    for pick in picks:
+        player_id = pick['element']
+        player_info = players_map.get(player_id, {})
+        team_info_player = teams_map.get(player_info.get('team'), {})
+        position_info = positions_map.get(player_info.get('element_type'), {})
+
+        player_data = {
+            'id': player_id,
+            'name': player_info.get('web_name', 'Unknown'),
+            'full_name': f"{player_info.get('first_name', '')} {player_info.get('second_name', '')}",
+            'team': team_info_player.get('short_name', '???'),
+            'team_name': team_info_player.get('name', 'Unknown'),
+            'position': position_info.get('singular_name_short', '?'),
+            'price': player_info.get('now_cost', 0) / 10,
+            'points': player_info.get('total_points', 0),
+            'form': player_info.get('form', '0.0'),
+            'is_captain': pick.get('is_captain', False),
+            'is_vice_captain': pick.get('is_vice_captain', False),
+            'multiplier': pick.get('multiplier', 1),
+            'news': player_info.get('news', ''),
+            'chance_playing': player_info.get('chance_of_playing_next_round'),
+        }
+
+        if pick['position'] <= 11:
+            starting_xi.append(player_data)
+        else:
+            subs.append(player_data)
+
+    # Organize by position for pitch display
+    gk = [p for p in starting_xi if p['position'] == 'GKP']
+    defs = [p for p in starting_xi if p['position'] == 'DEF']
+    mids = [p for p in starting_xi if p['position'] == 'MID']
+    fwds = [p for p in starting_xi if p['position'] == 'FWD']
+
+    # Get team summary
+    entry_history = my_team_data.get('entry_history', {})
+
+    # Get free transfers info
+    ft_info = client.get_free_transfers(team_id)
+
+    summary = {
+        'total_points': team_info.get('summary_overall_points', 0),
+        'overall_rank': team_info.get('summary_overall_rank', 0),
+        'team_value': entry_history.get('value', 0) / 10,
+        'bank': entry_history.get('bank', 0) / 10,
+        'gw_points': entry_history.get('points', 0),
+        'gw_rank': entry_history.get('rank', 0),
+        'team_name': team_info.get('name', 'My Team'),
+        'manager_name': f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}",
+        'transfers_made': team_info.get('last_deadline_total_transfers', 0),
+        'free_transfers': ft_info.get('free_transfers', 1),
+        'remaining_transfers': ft_info.get('remaining_transfers', 1),
+        'transfers_this_gw': ft_info.get('transfers_made_this_gw', 0),
+        'ft_status': ft_info.get('status', ''),
+        'points_hit': ft_info.get('points_hit', 0),
+        'chip_active': ft_info.get('chip_active', False),
+    }
+
+    # Get team history for chips
+    team_history = client.get_team_history(team_id)
+    chips_data = []
+    if team_history:
+        chips_data = team_history.get('chips', [])
+
+    # Determine which half of season we're in (GW 1-19 = first half, GW 20-38 = second half)
+    is_second_half = current_gw >= 20
+
+    # All available chips (refresh at mid-season - 1 per half, not cumulative)
+    all_chips = [
+        {'name': 'wildcard', 'label': 'Wildcard', 'icon': 'sync_alt', 'description': 'Unlimited free transfers'},
+        {'name': 'freehit', 'label': 'Free Hit', 'icon': 'swap_horiz', 'description': 'Temporary team for 1 GW'},
+        {'name': 'bboost', 'label': 'Bench Boost', 'icon': 'groups', 'description': 'Bench players score'},
+        {'name': '3xc', 'label': 'Triple Captain', 'icon': 'military_tech', 'description': '3x captain points'},
+    ]
+
+    # Check chip availability based on current half of season
+    chips = []
+    for chip in all_chips:
+        chip_copy = chip.copy()
+
+        # Count uses in each half
+        first_half_use = any(c['name'] == chip['name'] and c.get('event', 0) < 20 for c in chips_data)
+        second_half_use = any(c['name'] == chip['name'] and c.get('event', 0) >= 20 for c in chips_data)
+
+        # Chip is available if not used in current half
+        if is_second_half:
+            chip_copy['available'] = not second_half_use
+            chip_copy['used_this_half'] = second_half_use
+        else:
+            chip_copy['available'] = not first_half_use
+            chip_copy['used_this_half'] = first_half_use
+
+        # Show total season usage
+        total_uses = (1 if first_half_use else 0) + (1 if second_half_use else 0)
+        chip_copy['total_uses'] = total_uses
+        chip_copy['status'] = 'Used' if chip_copy['used_this_half'] else 'Available'
+
+        chips.append(chip_copy)
+
+    # Get leagues from team_info
+    leagues_data = team_info.get('leagues', {})
+    leagues = []
+
+    # Classic leagues (including private leagues)
+    for league in leagues_data.get('classic', []):
+        # Skip very large public leagues (like Overall, country leagues)
+        if league.get('league_type') == 's' and league.get('rank_count', 0) > 100000:
+            continue
+        leagues.append({
+            'id': league.get('id'),
+            'name': league.get('name'),
+            'rank': league.get('entry_rank'),
+            'last_rank': league.get('entry_last_rank'),
+            'type': 'classic',
+        })
+
+    # H2H leagues
+    for league in leagues_data.get('h2h', []):
+        leagues.append({
+            'id': league.get('id'),
+            'name': league.get('name'),
+            'rank': league.get('entry_rank'),
+            'last_rank': league.get('entry_last_rank'),
+            'type': 'h2h',
+        })
+
+    # Sort by rank
+    leagues.sort(key=lambda x: x.get('rank') or 999999)
+
+    # Get fixture difficulty for teams in squad
+    squad_teams = list(set(p['team'] for p in starting_xi + subs))
+    fdr_matrix = service.get_fixture_difficulty_matrix(5)
+
+    # Filter FDR to only show squad teams
+    squad_fdr = []
+    for team_data in fdr_matrix.get('teams', []):
+        if team_data['short_name'] in squad_teams:
+            squad_fdr.append(team_data)
+
+    # Build team fixtures map for watchlist
+    team_fixtures_map = {t['short_name']: t.get('fixtures', [])[:3] for t in fdr_matrix.get('teams', [])}
+
+    # Get watchlist players
+    watchlist_ids = session.get('watchlist', [])
+    watchlist = []
+    for pid in watchlist_ids[:10]:  # Limit to 10
+        player_info = players_map.get(pid)
+        if player_info:
+            team_info_player = teams_map.get(player_info.get('team'), {})
+            position_info = positions_map.get(player_info.get('element_type'), {})
+            team_short = team_info_player.get('short_name', '???')
+            watchlist.append({
+                'id': pid,
+                'name': player_info.get('web_name', 'Unknown'),
+                'team': team_short,
+                'position': position_info.get('singular_name_short', '?'),
+                'price': player_info.get('now_cost', 0) / 10,
+                'form': player_info.get('form', '0.0'),
+                'points': player_info.get('total_points', 0),
+                'news': player_info.get('news', ''),
+                'status': player_info.get('status', 'a'),
+                'fixtures': team_fixtures_map.get(team_short, []),
+            })
+
+    # Determine display gameweek
+    display_gw = current_gw
+    if using_pending_picks:
+        # Find next gameweek number
+        for event in bootstrap.get('events', []):
+            if event.get('is_next'):
+                display_gw = event['id']
+                break
+
+    return render_template(
+        'my_team.html',
+        gameweek=display_gw,
+        gk=gk,
+        defs=defs,
+        mids=mids,
+        fwds=fwds,
+        subs=subs,
+        summary=summary,
+        chips=chips,
+        leagues=leagues[:10],  # Top 10 leagues
+        watchlist=watchlist,
+        squad_fdr=squad_fdr[:5],
+        fdr_gameweeks=fdr_matrix.get('gameweeks', [])[:5],
+        active_page='my_team',
+        is_authenticated=is_authenticated,
+        using_pending_picks=using_pending_picks
+    )
+
+
+@my_team_bp.route('/connect', methods=['GET', 'POST'])
+def connect():
+    """Connect FPL Team by ID"""
+    if request.method == 'POST':
+        team_id = request.form.get('team_id', '').strip()
+
+        if not team_id:
+            flash('Please enter your Team ID.', 'error')
+            return render_template('connect_team.html', active_page='my_team')
+
+        # Validate team ID is numeric
+        try:
+            team_id = int(team_id)
+        except ValueError:
+            flash('Team ID must be a number.', 'error')
+            return render_template('connect_team.html', active_page='my_team')
+
+        # Verify team exists
+        client = get_fpl_client()
+        team_info = client.get_team_info(team_id)
+
+        if team_info:
+            session['fpl_team_id'] = team_id
+            manager = f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}"
+            flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})!", 'success')
+            return redirect(url_for('my_team.my_team'))
+
+        flash('Team not found. Please check your Team ID.', 'error')
+        return render_template('connect_team.html', active_page='my_team')
+
+    return render_template('connect_team.html', active_page='my_team')
+
+
+@my_team_bp.route('/disconnect')
+def disconnect():
+    """Disconnect team and logout"""
+    session.pop('fpl_team_id', None)
+    session.pop('fpl_session_cookies', None)
+    session.pop('fpl_logged_in', None)
+    flash('Team disconnected.', 'info')
+    return redirect(url_for('my_team.connect'))
+
+
+@my_team_bp.route('/watchlist/add/<int:player_id>', methods=['POST'])
+def watchlist_add(player_id):
+    """Add player to watchlist"""
+    watchlist = session.get('watchlist', [])
+    if player_id not in watchlist:
+        watchlist.append(player_id)
+        session['watchlist'] = watchlist
+    # Return JSON for AJAX calls
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return {'status': 'added', 'player_id': player_id}
+    return redirect(request.referrer or url_for('my_team.my_team'))
+
+
+@my_team_bp.route('/watchlist/remove/<int:player_id>', methods=['POST'])
+def watchlist_remove(player_id):
+    """Remove player from watchlist"""
+    watchlist = session.get('watchlist', [])
+    if player_id in watchlist:
+        watchlist.remove(player_id)
+        session['watchlist'] = watchlist
+    # Return JSON for AJAX calls
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return {'status': 'removed', 'player_id': player_id}
+    return redirect(request.referrer or url_for('my_team.my_team'))
+
+
+@my_team_bp.route('/watchlist/add-by-name', methods=['POST'])
+def watchlist_add_by_name():
+    """Add player to watchlist by name (looks up FPL ID)"""
+    player_name = request.form.get('player_name', '').strip()
+    if not player_name:
+        flash('Player name required', 'error')
+        return redirect(request.referrer or url_for('my_team.my_team'))
+
+    # Look up player ID from FPL API
+    client = get_fpl_client()
+    bootstrap = client.get_bootstrap_static()
+    if not bootstrap:
+        flash('Could not fetch player data', 'error')
+        return redirect(request.referrer or url_for('my_team.my_team'))
+
+    # Find player by name (web_name or full name)
+    player_id = None
+    for p in bootstrap.get('elements', []):
+        if (p.get('web_name', '').lower() == player_name.lower() or
+            f"{p.get('first_name', '')} {p.get('second_name', '')}".lower() == player_name.lower()):
+            player_id = p['id']
+            break
+
+    if not player_id:
+        flash(f'Player "{player_name}" not found', 'error')
+        return redirect(request.referrer or url_for('my_team.my_team'))
+
+    # Add to watchlist
+    watchlist = session.get('watchlist', [])
+    if player_id not in watchlist:
+        watchlist.append(player_id)
+        session['watchlist'] = watchlist
+        flash(f'{player_name} added to watchlist', 'success')
+    else:
+        flash(f'{player_name} already in watchlist', 'info')
+
+    return redirect(request.referrer or url_for('my_team.my_team'))

@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: AI Scout Assistant{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="flex flex-wrap justify-between items-end gap-4 border-b border-border-dark pb-6">
+    <div>
+        <div class="flex items-center gap-2 mb-1">
+            <span class="text-primary text-xs font-bold uppercase tracking-widest">AI-Powered</span>
+            {% if not has_api_key %}
+            <span class="px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-400 text-[10px] font-bold uppercase">Demo Mode</span>
+            {% endif %}
+            {% if team_connected %}
+            <span class="px-2 py-0.5 rounded bg-green-500/20 text-green-400 text-[10px] font-bold uppercase flex items-center gap-1">
+                <span class="material-symbols-outlined text-xs">check_circle</span>
+                Team Connected
+            </span>
+            {% else %}
+            <span class="px-2 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold uppercase flex items-center gap-1">
+                <span class="material-symbols-outlined text-xs">warning</span>
+                No Team
+            </span>
+            {% endif %}
+        </div>
+        <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">Scout Assistant</h1>
+        <p class="text-gray-400 text-sm font-sans mt-1">Get AI-powered FPL advice, captain picks, and transfer suggestions.</p>
+    </div>
+    <div class="flex gap-3">
+        <button id="clear-chat" class="flex items-center gap-2 px-4 py-2 bg-card-dark border border-border-dark rounded-md text-gray-300 text-sm font-medium hover:text-white hover:border-red-500/50 transition-colors">
+            <span class="material-symbols-outlined text-[18px]">delete</span>
+            Clear Chat
+        </button>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Chat Section -->
+    <div class="lg:col-span-8 flex flex-col">
+        <!-- Chat Messages -->
+        <div id="chat-messages" class="bg-card-dark border border-border-dark rounded-xl p-4 flex-1 min-h-[500px] max-h-[600px] overflow-y-auto flex flex-col gap-4">
+            <!-- Welcome message -->
+            <div class="flex gap-3">
+                <div class="flex-shrink-0 size-8 rounded-full bg-primary/20 flex items-center justify-center">
+                    <span class="material-symbols-outlined text-primary text-lg">smart_toy</span>
+                </div>
+                <div class="flex-1">
+                    <div class="bg-background-dark/50 rounded-lg p-4 border border-border-dark">
+                        <p class="text-white text-sm">
+                            Hello! I'm your <strong class="text-primary">FPL Scout Assistant</strong>. I can help you with:
+                        </p>
+                        <ul class="mt-2 text-gray-400 text-sm list-disc list-inside space-y-1">
+                            <li>Captain picks and vice-captain advice</li>
+                            <li>Transfer suggestions based on form and fixtures</li>
+                            <li>Differential picks to climb the ranks</li>
+                            <li>Budget player recommendations</li>
+                        </ul>
+                        <p class="mt-3 text-gray-400 text-sm">What would you like to know?</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Previous messages -->
+            {% for msg in conversation %}
+            <div class="flex gap-3 {% if msg.role == 'user' %}flex-row-reverse{% endif %}">
+                <div class="flex-shrink-0 size-8 rounded-full {% if msg.role == 'user' %}bg-white/10{% else %}bg-primary/20{% endif %} flex items-center justify-center">
+                    <span class="material-symbols-outlined {% if msg.role == 'user' %}text-white{% else %}text-primary{% endif %} text-lg">
+                        {% if msg.role == 'user' %}person{% else %}smart_toy{% endif %}
+                    </span>
+                </div>
+                <div class="flex-1 {% if msg.role == 'user' %}text-right{% endif %}">
+                    <div class="{% if msg.role == 'user' %}bg-primary/10 border-primary/20 inline-block{% else %}bg-background-dark/50 border-border-dark{% endif %} rounded-lg p-4 border max-w-[90%] {% if msg.role == 'user' %}ml-auto{% endif %}">
+                        <p class="text-white text-sm whitespace-pre-wrap">{{ msg.content | safe }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Chat Input -->
+        <div class="mt-4 bg-card-dark border border-border-dark rounded-xl p-4">
+            <form id="chat-form" class="flex gap-3">
+                <input
+                    type="text"
+                    id="chat-input"
+                    placeholder="Ask about captain picks, transfers, differentials..."
+                    class="flex-1 bg-background-dark border border-border-dark rounded-lg py-3 px-4 text-white focus:outline-none focus:border-primary transition-colors placeholder:text-gray-600"
+                    autocomplete="off"
+                />
+                <button type="submit" class="px-6 py-3 bg-primary text-black rounded-lg font-bold hover:bg-white transition-colors shadow-glow flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[20px]">send</span>
+                    Send
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="lg:col-span-4 flex flex-col gap-6">
+        <!-- Quick Actions -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
+            <h3 class="text-white font-bold text-lg mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">bolt</span>
+                Quick Questions
+            </h3>
+            <div class="flex flex-col gap-2">
+                <button class="quick-question w-full text-left px-4 py-3 bg-background-dark/50 border border-border-dark rounded-lg text-gray-300 text-sm hover:text-white hover:border-primary/50 transition-colors">
+                    Who should I captain this week?
+                </button>
+                <button class="quick-question w-full text-left px-4 py-3 bg-background-dark/50 border border-border-dark rounded-lg text-gray-300 text-sm hover:text-white hover:border-primary/50 transition-colors">
+                    Give me some differential picks
+                </button>
+                <button class="quick-question w-full text-left px-4 py-3 bg-background-dark/50 border border-border-dark rounded-lg text-gray-300 text-sm hover:text-white hover:border-primary/50 transition-colors">
+                    Best budget midfielders under £6m?
+                </button>
+                <button class="quick-question w-full text-left px-4 py-3 bg-background-dark/50 border border-border-dark rounded-lg text-gray-300 text-sm hover:text-white hover:border-primary/50 transition-colors">
+                    Who are the top scorers?
+                </button>
+            </div>
+        </div>
+
+        <!-- Tips -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
+            <h3 class="text-white font-bold text-lg mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">tips_and_updates</span>
+                Tips
+            </h3>
+            <div class="space-y-3 text-sm text-gray-400">
+                <p>Ask specific questions for better advice:</p>
+                <ul class="list-disc list-inside space-y-1">
+                    <li>"Should I get Haaland or Salah?"</li>
+                    <li>"Best defenders under £5m"</li>
+                    <li>"Is it worth taking a -4 hit?"</li>
+                </ul>
+            </div>
+        </div>
+
+        {% if not team_connected %}
+        <!-- Team Not Connected Notice -->
+        <div class="bg-red-500/10 border border-red-500/20 rounded-xl p-5">
+            <h3 class="text-red-400 font-bold text-sm mb-2 flex items-center gap-2">
+                <span class="material-symbols-outlined text-lg">link_off</span>
+                Team Not Connected
+            </h3>
+            <p class="text-red-200/70 text-xs mb-3">
+                Connect your FPL team to get personalized advice about your captain picks, transfers, and squad.
+            </p>
+            <a href="{{ url_for('my_team.connect') }}" class="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                <span class="material-symbols-outlined text-sm">link</span>
+                Connect Team
+            </a>
+        </div>
+        {% endif %}
+
+        {% if not has_api_key %}
+        <!-- API Key Notice -->
+        <div class="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-5">
+            <h3 class="text-yellow-400 font-bold text-sm mb-2 flex items-center gap-2">
+                <span class="material-symbols-outlined text-lg">info</span>
+                Demo Mode Active
+            </h3>
+            <p class="text-yellow-200/70 text-xs">
+                For full AI-powered responses, add your ANTHROPIC_API_KEY or OPENAI_API_KEY to the environment.
+            </p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const chatMessages = document.getElementById('chat-messages');
+    const clearBtn = document.getElementById('clear-chat');
+    const quickQuestions = document.querySelectorAll('.quick-question');
+
+    // Auto-scroll to bottom
+    function scrollToBottom() {
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Add message to chat
+    function addMessage(content, isUser = false) {
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`;
+
+        const icon = isUser ? 'person' : 'smart_toy';
+        const iconBg = isUser ? 'bg-white/10' : 'bg-primary/20';
+        const iconColor = isUser ? 'text-white' : 'text-primary';
+        const msgBg = isUser ? 'bg-primary/10 border-primary/20 inline-block ml-auto' : 'bg-background-dark/50 border-border-dark';
+
+        // Convert markdown-style bold to HTML
+        const formattedContent = content
+            .replace(/\*\*(.*?)\*\*/g, '<strong class="text-primary">$1</strong>')
+            .replace(/\n/g, '<br>');
+
+        msgDiv.innerHTML = `
+            <div class="flex-shrink-0 size-8 rounded-full ${iconBg} flex items-center justify-center">
+                <span class="material-symbols-outlined ${iconColor} text-lg">${icon}</span>
+            </div>
+            <div class="flex-1 ${isUser ? 'text-right' : ''}">
+                <div class="${msgBg} rounded-lg p-4 border max-w-[90%]">
+                    <p class="text-white text-sm">${formattedContent}</p>
+                </div>
+            </div>
+        `;
+
+        chatMessages.appendChild(msgDiv);
+        scrollToBottom();
+    }
+
+    // Add loading indicator
+    function addLoading() {
+        const loadingDiv = document.createElement('div');
+        loadingDiv.id = 'loading-indicator';
+        loadingDiv.className = 'flex gap-3';
+        loadingDiv.innerHTML = `
+            <div class="flex-shrink-0 size-8 rounded-full bg-primary/20 flex items-center justify-center">
+                <span class="material-symbols-outlined text-primary text-lg animate-pulse">smart_toy</span>
+            </div>
+            <div class="flex-1">
+                <div class="bg-background-dark/50 rounded-lg p-4 border border-border-dark inline-block">
+                    <div class="flex gap-1">
+                        <span class="w-2 h-2 bg-primary rounded-full animate-bounce"></span>
+                        <span class="w-2 h-2 bg-primary rounded-full animate-bounce" style="animation-delay: 0.1s"></span>
+                        <span class="w-2 h-2 bg-primary rounded-full animate-bounce" style="animation-delay: 0.2s"></span>
+                    </div>
+                </div>
+            </div>
+        `;
+        chatMessages.appendChild(loadingDiv);
+        scrollToBottom();
+    }
+
+    function removeLoading() {
+        const loading = document.getElementById('loading-indicator');
+        if (loading) loading.remove();
+    }
+
+    // Send message
+    async function sendMessage(message) {
+        if (!message.trim()) return;
+
+        addMessage(message, true);
+        chatInput.value = '';
+        chatInput.disabled = true;
+        addLoading();
+
+        try {
+            const response = await fetch('/scout/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: message })
+            });
+
+            const data = await response.json();
+            removeLoading();
+
+            if (data.response) {
+                addMessage(data.response, false);
+            } else {
+                addMessage('Sorry, I encountered an error. Please try again.', false);
+            }
+        } catch (error) {
+            removeLoading();
+            addMessage('Sorry, I encountered an error. Please try again.', false);
+        }
+
+        chatInput.disabled = false;
+        chatInput.focus();
+    }
+
+    // Form submit
+    chatForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        sendMessage(chatInput.value);
+    });
+
+    // Quick questions
+    quickQuestions.forEach(btn => {
+        btn.addEventListener('click', function() {
+            sendMessage(this.textContent.trim());
+        });
+    });
+
+    // Clear chat
+    clearBtn.addEventListener('click', async function() {
+        await fetch('/scout/clear', { method: 'POST' });
+        chatMessages.innerHTML = `
+            <div class="flex gap-3">
+                <div class="flex-shrink-0 size-8 rounded-full bg-primary/20 flex items-center justify-center">
+                    <span class="material-symbols-outlined text-primary text-lg">smart_toy</span>
+                </div>
+                <div class="flex-1">
+                    <div class="bg-background-dark/50 rounded-lg p-4 border border-border-dark">
+                        <p class="text-white text-sm">Chat cleared! How can I help you with your FPL team?</p>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+
+    // Initial scroll
+    scrollToBottom();
+});
+</script>
+{% endblock %}

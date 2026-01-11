@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS game_weeks (
 );
 
 -- Create players table
+-- Status codes: a=Available, d=Doubtful, i=Injured, s=Suspended, u=Unavailable, n=Not in squad
 CREATE TABLE IF NOT EXISTS players (
     code INTEGER PRIMARY KEY,
     first_name TEXT,
@@ -33,7 +34,10 @@ CREATE TABLE IF NOT EXISTS players (
     team_code INTEGER,
     position TEXT,
     now_cost INTEGER,
-    status TEXT
+    status TEXT,
+    news TEXT,
+    news_added TIMESTAMP WITH TIME ZONE,
+    chance_of_playing INTEGER
 );
 
 -- Create player_gameweek_stats table

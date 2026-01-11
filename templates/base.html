@@ -4,6 +4,8 @@
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>{% block title %}Fanap{% endblock %}</title>
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
     <!-- Fonts -->
     <link href="https://fonts.googleapis.com" rel="preconnect"/>
     <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
@@ -84,9 +86,7 @@
             <div class="flex flex-col gap-6">
                 <!-- Logo -->
                 <div class="flex gap-3 items-center px-2">
-                    <div class="bg-primary/20 rounded-full size-10 flex items-center justify-center shadow-glow">
-                        <span class="text-primary text-xl font-bold">F</span>
-                    </div>
+                    <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Fanap Logo" class="size-10 rounded-lg shadow-glow">
                     <div class="flex flex-col">
                         <h1 class="text-white text-xl font-condensed font-bold leading-none tracking-tight uppercase">Fanap</h1>
                         <p class="text-primary text-[10px] font-medium tracking-wider uppercase">Pro Analytics</p>
@@ -102,7 +102,7 @@
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'league_leaders' else '' }} group-hover:text-primary transition-colors">trophy</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'league_leaders' else 'font-medium' }}">League Leaders</p>
                     </a>
-                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'my_team' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="#">
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'my_team' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('my_team.my_team') }}">
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'my_team' else '' }} group-hover:text-primary transition-colors">group</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'my_team' else 'font-medium' }}">My Team</p>
                     </a>
@@ -110,7 +110,7 @@
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'fixtures' else '' }} group-hover:text-primary transition-colors">calendar_month</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'fixtures' else 'font-medium' }}">Fixtures</p>
                     </a>
-                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'transfers' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="#">
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'transfers' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('transfers.transfers') }}">
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'transfers' else '' }} group-hover:text-primary transition-colors">compare_arrows</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'transfers' else 'font-medium' }}">Transfer Market</p>
                     </a>
@@ -138,23 +138,39 @@
                         </div>
                         {% endif %}
                     </div>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'scout' else 'font-medium' }}">AI Scout</p>
+                    </a>
                 </nav>
             </div>
             <!-- Bottom section -->
             <div class="flex flex-col gap-2">
-                <a class="flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors group" href="#">
-                    <span class="material-symbols-outlined group-hover:text-primary transition-colors">settings</span>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'settings' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.settings') }}">
+                    <span class="material-symbols-outlined {{ 'text-primary' if active_page == 'settings' else 'group-hover:text-primary' }} transition-colors">settings</span>
                     <p class="text-sm font-medium">Settings</p>
                 </a>
-                <div class="pt-4 border-t border-border-dark flex items-center gap-3 px-2">
+                {% if team_connected %}
+                <a href="{{ url_for('settings.profile') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
                     <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center">
-                        <span class="material-symbols-outlined text-primary text-lg">person</span>
+                        <span class="text-primary text-sm font-bold">{{ manager_name[:2] | upper if manager_name else 'FP' }}</span>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                        <p class="text-xs text-gray-500 truncate">{{ team_name or 'Season ' ~ season }}</p>
+                    </div>
+                </a>
+                {% else %}
+                <a href="{{ url_for('my_team.connect') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
+                    <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center">
+                        <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
                     </div>
                     <div>
-                        <p class="text-sm font-bold text-white font-condensed">FPL Manager</p>
-                        <p class="text-xs text-primary">Season {{ season }}</p>
+                        <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                        <p class="text-xs text-gray-600">Season {{ season }}</p>
                     </div>
-                </div>
+                </a>
+                {% endif %}
             </div>
         </aside>
 
@@ -162,15 +178,29 @@
         <div class="flex flex-1 flex-col h-full overflow-hidden relative bg-background-dark">
             <!-- Header -->
             <header class="flex items-center justify-between border-b border-border-dark bg-card-dark/80 backdrop-blur-md px-6 py-3 z-10 sticky top-0">
-                <div class="flex items-center gap-6">
+                <div class="flex items-center gap-4">
                     <button class="md:hidden text-white">
                         <span class="material-symbols-outlined">menu</span>
                     </button>
-                    <div class="flex items-center gap-3 bg-black/20 px-3 py-1 rounded-full border border-border-dark">
-                        <span class="text-gray-400 text-xs font-medium uppercase tracking-wider">Gameweek {{ current_gameweek }}</span>
+                    <!-- Current GW Status -->
+                    <div class="flex items-center gap-2 bg-black/20 px-3 py-1 rounded-full border border-border-dark">
+                        <span class="text-gray-400 text-xs font-medium uppercase tracking-wider">GW{{ current_gameweek }}</span>
+                        {% if gw_finished %}
+                        <span class="h-1.5 w-1.5 rounded-full bg-gray-500"></span>
+                        <span class="text-gray-400 text-xs font-bold uppercase">Finished</span>
+                        {% else %}
                         <span class="h-1.5 w-1.5 rounded-full bg-primary animate-pulse"></span>
                         <span class="text-primary text-xs font-bold uppercase">Live</span>
+                        {% endif %}
                     </div>
+                    <!-- Next GW Countdown -->
+                    {% if next_gameweek and deadline_countdown %}
+                    <div class="hidden sm:flex items-center gap-2 bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
+                        <span class="material-symbols-outlined text-primary text-sm">schedule</span>
+                        <span class="text-primary text-xs font-medium">GW{{ next_gameweek }}</span>
+                        <span class="text-white text-xs font-mono font-bold">{{ deadline_countdown }}</span>
+                    </div>
+                    {% endif %}
                 </div>
                 <div class="flex items-center gap-6">
                     <div class="hidden md:flex relative group">

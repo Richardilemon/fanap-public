@@ -16,32 +16,203 @@ app.config['SECRET_KEY'] = os.getenv('FLASK_SECRET_KEY', 'dev-secret-key-change-
 from routes.league import league_bp
 from routes.fixtures import fixtures_bp
 from routes.analysis import analysis_bp
+from routes.my_team import my_team_bp
+from routes.scout import scout_bp
+from routes.transfers import transfers_bp
+from routes.settings import settings_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
 app.register_blueprint(analysis_bp)
+app.register_blueprint(my_team_bp)
+app.register_blueprint(scout_bp)
+app.register_blueprint(transfers_bp)
+app.register_blueprint(settings_bp)
 
 
 @app.route('/')
 def index():
     """Home page - redirect to dashboard"""
-    return redirect(url_for('league.league_leaders'))
+    return redirect(url_for('dashboard'))
 
 
 @app.route('/dashboard')
 def dashboard():
-    """Main dashboard page (placeholder for now)"""
-    return render_template('dashboard.html')
+    """Main dashboard page with real data"""
+    from flask import session
+    from datetime import datetime
+    from services.fpl_data import get_fpl_service
+    from scripts.fpl_api_client import FPLAPIClient
+
+    service = get_fpl_service()
+    current_gw = service.get_current_gameweek()
+
+    # Get next deadline
+    next_deadline = service.get_next_deadline()
+    deadline_countdown = None
+    if next_deadline and next_deadline.get('deadline'):
+        deadline = next_deadline['deadline']
+        now = datetime.now(deadline.tzinfo) if deadline.tzinfo else datetime.now()
+        delta = deadline - now
+        if delta.total_seconds() > 0:
+            days = delta.days
+            hours = delta.seconds // 3600
+            minutes = (delta.seconds % 3600) // 60
+            if days > 0:
+                deadline_countdown = f"{days}d {hours}h {minutes}m"
+            elif hours > 0:
+                deadline_countdown = f"{hours}h {minutes}m"
+            else:
+                deadline_countdown = f"{minutes}m"
+
+    # Get top performers for current gameweek
+    top_performers = service.get_top_gw_performers(current_gw, limit=4)
+
+    # Get upcoming fixtures
+    upcoming_fixtures = service.get_fixtures_by_gameweek(current_gw + 1)
+
+    # Initialize user-specific data
+    summary = None
+    watchlist = []
+    leagues = []
+
+    # If team is connected, get user data
+    if 'fpl_team_id' in session:
+        team_id = session['fpl_team_id']
+        client = FPLAPIClient()
+
+        try:
+            # Get team info and transfers data
+            team_info = client.get_team_info(team_id)
+            my_team_data = client.get_team_picks(team_id, current_gw)
+            entry_history = my_team_data.get('entry_history', {}) if my_team_data else {}
+
+            # Get free transfers info
+            ft_info = client.get_free_transfers(team_id)
+
+            if team_info:
+                summary = {
+                    'total_points': team_info.get('summary_overall_points', 0),
+                    'overall_rank': team_info.get('summary_overall_rank', 0),
+                    'team_value': entry_history.get('value', 0) / 10 if entry_history.get('value') else 0,
+                    'bank': entry_history.get('bank', 0) / 10 if entry_history.get('bank') else 0,
+                    'gw_points': entry_history.get('points', 0),
+                    'free_transfers': ft_info.get('free_transfers', 1),
+                    'remaining_transfers': ft_info.get('remaining_transfers', 1),
+                    'transfers_made': ft_info.get('transfers_made_this_gw', 0),
+                    'ft_status': ft_info.get('status', ''),
+                    'ft_banked': ft_info.get('banked', False),
+                    'points_hit': ft_info.get('points_hit', 0),
+                    'chip_active': ft_info.get('chip_active', False),
+                }
+
+                # Get leagues
+                leagues_data = team_info.get('leagues', {})
+                for league in leagues_data.get('classic', [])[:5]:
+                    if league.get('league_type') != 's' or league.get('rank_count', 0) <= 100000:
+                        leagues.append({
+                            'name': league.get('name'),
+                            'rank': league.get('entry_rank'),
+                        })
+
+            # Get watchlist
+            watchlist_ids = session.get('watchlist', [])
+            if watchlist_ids:
+                bootstrap = client.get_bootstrap_static()
+                if bootstrap:
+                    players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+                    teams_map = {t['id']: t for t in bootstrap.get('teams', [])}
+                    for pid in watchlist_ids[:5]:
+                        player_info = players_map.get(pid)
+                        if player_info:
+                            team_info_player = teams_map.get(player_info.get('team'), {})
+                            watchlist.append({
+                                'name': player_info.get('web_name', 'Unknown'),
+                                'team': team_info_player.get('short_name', '???'),
+                                'form': player_info.get('form', '0.0'),
+                            })
+        except Exception:
+            pass
+
+    return render_template(
+        'dashboard.html',
+        top_performers=top_performers or [],
+        upcoming_fixtures=upcoming_fixtures or [],
+        summary=summary,
+        watchlist=watchlist,
+        leagues=leagues,
+        deadline_countdown=deadline_countdown,
+        active_page='dashboard'
+    )
 
 
 @app.context_processor
 def inject_globals():
     """Inject global variables into all templates"""
+    from flask import session
+    from datetime import datetime
     from services.fpl_data import get_fpl_service
     service = get_fpl_service()
+
+    current_gw = service.get_current_gameweek()
+
+    # Get gameweek status and next deadline
+    gw_finished = False
+    next_gw = None
+    next_deadline = None
+    deadline_countdown = None
+
+    try:
+        from scripts.fpl_api_client import FPLAPIClient
+        client = FPLAPIClient()
+        bootstrap = client.get_bootstrap_static()
+        if bootstrap:
+            for event in bootstrap.get('events', []):
+                if event['id'] == current_gw:
+                    gw_finished = event.get('finished', False)
+                if event.get('is_next'):
+                    next_gw = event['id']
+                    deadline_str = event.get('deadline_time')
+                    if deadline_str:
+                        next_deadline = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
+                        now = datetime.now(next_deadline.tzinfo)
+                        delta = next_deadline - now
+                        if delta.total_seconds() > 0:
+                            days = delta.days
+                            hours = delta.seconds // 3600
+                            minutes = (delta.seconds % 3600) // 60
+                            if days > 0:
+                                deadline_countdown = f"{days}d {hours}h {minutes}m"
+                            elif hours > 0:
+                                deadline_countdown = f"{hours}h {minutes}m"
+                            else:
+                                deadline_countdown = f"{minutes}m"
+    except Exception as e:
+        print(f"Error getting gameweek status: {e}")
+
+    # Get manager info if team is connected
+    manager_name = None
+    team_name = None
+    if 'fpl_team_id' in session:
+        from scripts.fpl_api_client import FPLAPIClient
+        try:
+            client = FPLAPIClient()
+            team_info = client.get_team_info(session['fpl_team_id'])
+            if team_info:
+                manager_name = f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}".strip()
+                team_name = team_info.get('name', '')
+        except Exception:
+            pass
+
     return {
-        'current_gameweek': service.get_current_gameweek(),
-        'season': service.CURRENT_SEASON
+        'current_gameweek': current_gw,
+        'gw_finished': gw_finished,
+        'next_gameweek': next_gw,
+        'deadline_countdown': deadline_countdown,
+        'season': service.CURRENT_SEASON,
+        'manager_name': manager_name,
+        'team_name': team_name,
+        'team_connected': 'fpl_team_id' in session
     }
 
 

@@ -18,13 +18,260 @@ REQUEST_DELAY = 0.5  # seconds between requests
 
 class FPLAPIClient:
     """Client for interacting with the FPL API"""
-    
+
     def __init__(self):
         self.session = requests.Session()
         self.session.headers.update({
-            'User-Agent': 'FPL-Data-Pipeline/1.0'
+            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
         })
-    
+        self.logged_in = False
+        self.user_info = None
+
+    def get_user_info(self) -> Optional[Dict]:
+        """
+        Get logged-in user's info including team ID
+
+        Returns:
+            Dict with user info or None if not logged in
+        """
+        return self._make_request('me')
+
+    def get_my_team(self, team_id: int = None) -> Optional[Dict]:
+        """
+        Get user's current team (picks, transfers available, etc.)
+
+        Args:
+            team_id: FPL team ID (will use logged-in user's ID if not provided)
+
+        Returns:
+            Dict with team picks and info
+        """
+        if team_id is None:
+            if self.user_info and 'player' in self.user_info:
+                team_id = self.user_info['player'].get('entry')
+            else:
+                logger.error("No team ID provided and not logged in")
+                return None
+
+        return self._make_request(f'my-team/{team_id}')
+
+    def get_team_info(self, team_id: int) -> Optional[Dict]:
+        """
+        Get overall team info (points, rank, history)
+
+        Args:
+            team_id: FPL team ID
+
+        Returns:
+            Dict with team overview
+        """
+        return self._make_request(f'entry/{team_id}')
+
+    def get_team_history(self, team_id: int) -> Optional[Dict]:
+        """
+        Get team's gameweek history
+
+        Args:
+            team_id: FPL team ID
+
+        Returns:
+            Dict with current season and past seasons history
+        """
+        return self._make_request(f'entry/{team_id}/history')
+
+    def get_team_transfers(self, team_id: int) -> Optional[List[Dict]]:
+        """
+        Get team's transfer history
+
+        Args:
+            team_id: FPL team ID
+
+        Returns:
+            List of transfers made
+        """
+        return self._make_request(f'entry/{team_id}/transfers')
+
+    def get_team_picks(self, team_id: int, gameweek: int) -> Optional[Dict]:
+        """
+        Get team's picks for a specific gameweek (public endpoint, no auth needed)
+
+        Args:
+            team_id: FPL team ID
+            gameweek: Gameweek number
+
+        Returns:
+            Dict with picks, entry_history, etc.
+        """
+        return self._make_request(f'entry/{team_id}/event/{gameweek}/picks')
+
+    def get_free_transfers(self, team_id: int) -> Dict:
+        """
+        Calculate available free transfers accurately.
+        Handles ALL cases including:
+        - Transfers already made THIS gameweek
+        - Banking transfers
+        - Already having 2 FTs
+        - Wildcard/Free Hit usage
+
+        Args:
+            team_id: FPL team ID
+
+        Returns:
+            Dict with free_transfers, remaining_transfers, status, etc.
+        """
+        try:
+            # Get current gameweek
+            bootstrap = self.get_bootstrap_static()
+            if not bootstrap:
+                return {
+                    "free_transfers": 1,
+                    "remaining_transfers": 1,
+                    "transfers_made_this_gw": 0,
+                    "status": "Unknown",
+                    "banked": False
+                }
+
+            current_gw = next((e['id'] for e in bootstrap['events'] if e['is_current']), None)
+
+            if not current_gw:
+                return {
+                    "free_transfers": 1,
+                    "remaining_transfers": 1,
+                    "transfers_made_this_gw": 0,
+                    "status": "Unknown",
+                    "banked": False
+                }
+
+            # Get current gameweek picks (shows transfers made THIS gameweek)
+            picks_data = self.get_team_picks(team_id, current_gw)
+            if not picks_data:
+                return {
+                    "free_transfers": 1,
+                    "remaining_transfers": 1,
+                    "transfers_made_this_gw": 0,
+                    "status": "Unknown",
+                    "banked": False
+                }
+
+            entry_history = picks_data.get('entry_history', {})
+            current_gw_transfers = entry_history.get('event_transfers', 0)
+            current_gw_cost = entry_history.get('event_transfers_cost', 0)
+
+            # Get history for previous gameweeks
+            history = self.get_team_history(team_id)
+            if not history:
+                remaining = max(0, 1 - current_gw_transfers)
+                return {
+                    "free_transfers": 1,
+                    "remaining_transfers": remaining,
+                    "transfers_made_this_gw": current_gw_transfers,
+                    "status": "Normal",
+                    "banked": False
+                }
+
+            # Check for active chip THIS gameweek
+            active_chip = picks_data.get('active_chip', None)
+
+            if active_chip in ['wildcard', 'freehit']:
+                return {
+                    "free_transfers": 999,
+                    "remaining_transfers": 999,
+                    "transfers_made_this_gw": current_gw_transfers,
+                    "status": f"{active_chip.replace('freehit', 'Free Hit').replace('wildcard', 'Wildcard')} Active",
+                    "banked": False,
+                    "chip_active": True
+                }
+
+            # First gameweek special case
+            if current_gw == 1:
+                remaining = max(0, 1 - current_gw_transfers)
+                return {
+                    "free_transfers": 1,
+                    "remaining_transfers": remaining,
+                    "transfers_made_this_gw": current_gw_transfers,
+                    "status": "GW1",
+                    "banked": False
+                }
+
+            # Find previous gameweek data
+            prev_gw = current_gw - 1
+            prev_gw_data = next((gw for gw in history.get('current', []) if gw['event'] == prev_gw), None)
+
+            if not prev_gw_data:
+                remaining = max(0, 1 - current_gw_transfers)
+                return {
+                    "free_transfers": 1,
+                    "remaining_transfers": remaining,
+                    "transfers_made_this_gw": current_gw_transfers,
+                    "status": "Normal",
+                    "banked": False
+                }
+
+            prev_transfers = prev_gw_data.get('event_transfers', 0)
+
+            # Check for chip used LAST gameweek
+            chips_used = history.get('chips', [])
+            prev_gw_chip = next((chip for chip in chips_used if chip['event'] == prev_gw), None)
+
+            if prev_gw_chip and prev_gw_chip['name'] in ['wildcard', 'freehit']:
+                remaining = max(0, 1 - current_gw_transfers)
+                return {
+                    "free_transfers": 1,
+                    "remaining_transfers": remaining,
+                    "transfers_made_this_gw": current_gw_transfers,
+                    "status": f"Post-{prev_gw_chip['name'].replace('freehit', 'Free Hit').replace('wildcard', 'Wildcard')}",
+                    "banked": False
+                }
+
+            # Calculate FTs at START of this gameweek
+            if prev_transfers == 0:
+                if prev_gw == 1:
+                    starting_fts = 2  # Definitely banked from GW1
+                else:
+                    prev_prev_gw = prev_gw - 1
+                    prev_prev_data = next((gw for gw in history.get('current', []) if gw['event'] == prev_prev_gw), None)
+
+                    if prev_prev_data and prev_prev_data.get('event_transfers', 0) == 0:
+                        starting_fts = 2  # Already had 2, still have 2
+                    else:
+                        starting_fts = 2  # Banked 1, now have 2
+
+                banked = True
+            else:
+                starting_fts = 1
+                banked = False
+
+            # Calculate REMAINING transfers after current GW transfers
+            remaining = max(0, starting_fts - current_gw_transfers)
+
+            # Determine status
+            if current_gw_transfers == 0:
+                status = "Banked" if banked else "Normal"
+            elif current_gw_transfers <= starting_fts:
+                status = f"Used {current_gw_transfers}/{starting_fts} FT"
+            else:
+                hits = current_gw_transfers - starting_fts
+                status = f"-{hits * 4} pts hit"
+
+            return {
+                "free_transfers": starting_fts,
+                "remaining_transfers": remaining,
+                "transfers_made_this_gw": current_gw_transfers,
+                "status": status,
+                "banked": banked,
+                "points_hit": current_gw_cost if current_gw_cost > 0 else 0
+            }
+
+        except Exception as e:
+            print(f"Error calculating free transfers: {e}")
+            return {
+                "free_transfers": 1,
+                "remaining_transfers": 1,
+                "transfers_made_this_gw": 0,
+                "status": "Error",
+                "banked": False
+            }
+
     def _make_request(self, endpoint: str, params: Optional[Dict] = None) -> Optional[Dict]:
         """
         Make a request to the FPL API with error handling and rate limiting

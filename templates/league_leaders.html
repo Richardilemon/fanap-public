@@ -25,7 +25,7 @@
 </div>
 
 <!-- Stats Cards Grid -->
-<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5">
     <!-- Top Scorers Card -->
     <div class="bg-card-dark border border-border-dark rounded-lg p-5 flex flex-col h-full shadow-lg relative overflow-hidden group">
         <div class="flex justify-between items-start mb-4">
@@ -114,7 +114,7 @@
         </div>
         <div class="mt-4 pt-3 border-t border-border-dark flex justify-between items-center relative z-10">
             <span class="text-[10px] text-gray-500 uppercase">Updated live</span>
-            <a href="{{ url_for('analysis.discovery') }}" class="text-primary hover:text-white text-xs font-bold uppercase flex items-center gap-1 transition-colors">Full Table <span class="material-symbols-outlined text-[14px]">arrow_forward</span></a>
+            <a href="#points-chart" class="text-primary hover:text-white text-xs font-bold uppercase flex items-center gap-1 transition-colors">Full Table <span class="material-symbols-outlined text-[14px]">arrow_forward</span></a>
         </div>
     </div>
 
@@ -161,7 +161,54 @@
             </table>
         </div>
         <div class="mt-4 pt-3 border-t border-border-dark flex justify-end items-center">
-            <a href="{{ url_for('fixtures.fixtures') }}" class="text-primary hover:text-white text-xs font-bold uppercase flex items-center gap-1 transition-colors">Fixtures <span class="material-symbols-outlined text-[14px]">arrow_forward</span></a>
+            <a href="#defense-chart" class="text-primary hover:text-white text-xs font-bold uppercase flex items-center gap-1 transition-colors">Full Table <span class="material-symbols-outlined text-[14px]">arrow_forward</span></a>
+        </div>
+    </div>
+
+    <!-- Best Attack Card -->
+    <div class="bg-card-dark border border-border-dark rounded-lg p-5 flex flex-col h-full shadow-lg">
+        <div class="flex justify-between items-start mb-4">
+            <div>
+                <h3 class="text-white font-condensed font-bold text-lg uppercase tracking-wide">Best Attack</h3>
+                <p class="text-xs text-gray-500 font-sans">Goals Scored</p>
+            </div>
+            <span class="material-symbols-outlined text-primary p-2 bg-primary/10 rounded-md">sports_score</span>
+        </div>
+        {% if best_attack %}
+        <div class="flex items-center gap-4 mb-4">
+            <div class="relative size-16 rounded-full flex items-center justify-center bg-gray-800 ring-2 ring-card-dark shadow-lg" style="background: conic-gradient(#00e5ff {{ best_attack.percentage }}%, #27272a 0);">
+                <div class="absolute inset-2 bg-card-dark rounded-full flex flex-col items-center justify-center">
+                    <span class="text-xs font-bold text-white font-condensed">{{ best_attack.percentage }}%</span>
+                </div>
+            </div>
+            <div class="flex-1">
+                <p class="text-white font-bold text-lg leading-tight font-condensed uppercase">{{ best_attack.team }}</p>
+                <p class="text-primary text-xs font-medium">League Best</p>
+            </div>
+        </div>
+        {% endif %}
+        <div class="flex-1">
+            <table class="w-full text-sm text-left font-sans">
+                <thead class="text-[10px] text-gray-500 uppercase tracking-wider border-b border-border-dark/50">
+                    <tr>
+                        <th class="pb-2 font-medium">Team</th>
+                        <th class="pb-2 text-right">Goals</th>
+                        <th class="pb-2 text-right">Games</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-dark/50">
+                    {% for team in attack_stats[:3] %}
+                    <tr class="group cursor-pointer hover:bg-white/5 transition-colors">
+                        <td class="py-2 {{ 'text-white' if loop.index == 1 else 'text-gray-300' }} font-medium text-xs">{{ team.team }}</td>
+                        <td class="py-2 text-right {{ 'text-primary' if loop.index == 1 else 'text-white' }} font-bold">{{ team.goals_scored }}</td>
+                        <td class="py-2 text-right text-gray-400 text-xs">{{ team.games }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-4 pt-3 border-t border-border-dark flex justify-end items-center">
+            <a href="#attack-chart" class="text-primary hover:text-white text-xs font-bold uppercase flex items-center gap-1 transition-colors">Full Table <span class="material-symbols-outlined text-[14px]">arrow_forward</span></a>
         </div>
     </div>
 </div>
@@ -230,6 +277,75 @@
                     </div>
                     <span class="{{ 'text-primary font-bold' if loop.index == 1 else 'text-gray-300 font-bold' }}">{{ player.total_assists }}</span>
                 </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Second Row: MVP Points, Defense, Attack -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- MVP Points Full Table -->
+        <div id="points-chart" class="bg-card-dark border border-border-dark rounded-lg p-6 shadow-lg relative scroll-mt-24">
+            <div class="flex justify-between items-center mb-6 relative z-10">
+                <h4 class="text-white font-condensed font-bold uppercase flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary text-sm">leaderboard</span>
+                    MVP Points - Top 20
+                </h4>
+            </div>
+            <div class="flex flex-col gap-2 font-sans text-xs relative z-10 max-h-80 overflow-y-auto">
+                {% for player in top_points_full %}
+                <a href="{{ url_for('analysis.player_research', name=player.player_name) }}" class="grid grid-cols-[20px_90px_1fr_40px] items-center gap-2 group hover:bg-white/5 rounded px-1 -mx-1 transition-colors">
+                    <span class="{{ 'text-primary' if loop.index <= 3 else 'text-gray-500' }} font-bold text-xs">{{ loop.index }}</span>
+                    <span class="{{ 'text-white font-medium' if loop.index <= 3 else 'text-gray-400 font-medium group-hover:text-white' }} truncate transition-colors">{{ player.player_name | truncate(12) }}</span>
+                    <div class="h-2 w-full bg-gray-800/50 rounded-sm overflow-hidden flex items-center">
+                        <div class="h-full {{ 'bar-gradient shadow-glow' if loop.index == 1 else 'bg-gray-600 group-hover:bg-primary/50' }} rounded-sm transition-all duration-300" style="width: {{ player.bar_pct }}%"></div>
+                    </div>
+                    <span class="{{ 'text-primary font-bold' if loop.index == 1 else 'text-gray-300 font-bold' }} text-right">{{ player.total_points }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Best Defense Full Table -->
+        <div id="defense-chart" class="bg-card-dark border border-border-dark rounded-lg p-6 shadow-lg relative scroll-mt-24">
+            <div class="flex justify-between items-center mb-6 relative z-10">
+                <h4 class="text-white font-condensed font-bold uppercase flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary text-sm">shield</span>
+                    Clean Sheets by Team
+                </h4>
+            </div>
+            <div class="flex flex-col gap-2 font-sans text-xs relative z-10 max-h-80 overflow-y-auto">
+                {% for team in defense_stats_full %}
+                <div class="grid grid-cols-[20px_70px_1fr_40px] items-center gap-2 group hover:bg-white/5 rounded px-1 -mx-1 transition-colors">
+                    <span class="{{ 'text-primary' if loop.index <= 3 else 'text-gray-500' }} font-bold text-xs">{{ loop.index }}</span>
+                    <span class="{{ 'text-white font-medium' if loop.index <= 3 else 'text-gray-400 font-medium group-hover:text-white' }} truncate transition-colors">{{ team.team }}</span>
+                    <div class="h-2 w-full bg-gray-800/50 rounded-sm overflow-hidden flex items-center">
+                        <div class="h-full {{ 'bar-gradient shadow-glow' if loop.index == 1 else 'bg-gray-600 group-hover:bg-primary/50' }} rounded-sm transition-all duration-300" style="width: {{ team.bar_pct }}%"></div>
+                    </div>
+                    <span class="{{ 'text-primary font-bold' if loop.index == 1 else 'text-gray-300 font-bold' }} text-right">{{ team.clean_sheets }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Best Attack Full Table -->
+        <div id="attack-chart" class="bg-card-dark border border-border-dark rounded-lg p-6 shadow-lg relative scroll-mt-24">
+            <div class="flex justify-between items-center mb-6 relative z-10">
+                <h4 class="text-white font-condensed font-bold uppercase flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary text-sm">sports_score</span>
+                    Goals by Team
+                </h4>
+            </div>
+            <div class="flex flex-col gap-2 font-sans text-xs relative z-10 max-h-80 overflow-y-auto">
+                {% for team in attack_stats_full %}
+                <div class="grid grid-cols-[20px_70px_1fr_40px] items-center gap-2 group hover:bg-white/5 rounded px-1 -mx-1 transition-colors">
+                    <span class="{{ 'text-primary' if loop.index <= 3 else 'text-gray-500' }} font-bold text-xs">{{ loop.index }}</span>
+                    <span class="{{ 'text-white font-medium' if loop.index <= 3 else 'text-gray-400 font-medium group-hover:text-white' }} truncate transition-colors">{{ team.team }}</span>
+                    <div class="h-2 w-full bg-gray-800/50 rounded-sm overflow-hidden flex items-center">
+                        <div class="h-full {{ 'bar-gradient shadow-glow' if loop.index == 1 else 'bg-gray-600 group-hover:bg-primary/50' }} rounded-sm transition-all duration-300" style="width: {{ team.bar_pct }}%"></div>
+                    </div>
+                    <span class="{{ 'text-primary font-bold' if loop.index == 1 else 'text-gray-300 font-bold' }} text-right">{{ team.goals_scored }}</span>
+                </div>
                 {% endfor %}
             </div>
         </div>

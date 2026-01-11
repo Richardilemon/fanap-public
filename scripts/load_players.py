@@ -63,9 +63,10 @@ def load_players(connection, players):
             """
             INSERT INTO players (
                 code, first_name, second_name, web_name,
-                team_code, position, now_cost, status
+                team_code, position, now_cost, status,
+                news, news_added, chance_of_playing
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (code) DO UPDATE SET
                 first_name = EXCLUDED.first_name,
                 second_name = EXCLUDED.second_name,
@@ -73,7 +74,10 @@ def load_players(connection, players):
                 team_code = EXCLUDED.team_code,
                 position = EXCLUDED.position,
                 now_cost = EXCLUDED.now_cost,
-                status = EXCLUDED.status;
+                status = EXCLUDED.status,
+                news = EXCLUDED.news,
+                news_added = EXCLUDED.news_added,
+                chance_of_playing = EXCLUDED.chance_of_playing;
         """,
             (
                 player["code"],
@@ -84,6 +88,9 @@ def load_players(connection, players):
                 position,
                 player["now_cost"],
                 player["status"],
+                player.get("news", ""),
+                player.get("news_added") or None,
+                player.get("chance_of_playing_next_round"),  # Use next round as primary
             ),
         )
     connection.commit()

@@ -1,0 +1,26 @@
+{# Player card for pitch display #}
+<a href="{{ url_for('analysis.player_research', name=player.name) }}" class="flex flex-col items-center gap-1 group cursor-pointer hover:scale-105 transition-transform">
+    <div class="relative">
+        {# Jersey with team-based color #}
+        <div class="bg-gray-700 text-white p-2 rounded-t-md shadow-lg border border-gray-600">
+            <span class="material-symbols-outlined text-3xl md:text-4xl">checkroom</span>
+        </div>
+        {# Captain badge #}
+        {% if player.is_captain %}
+        <div class="absolute -top-2 -right-2 bg-yellow-500 text-black text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border border-black shadow">C</div>
+        {% elif player.is_vice_captain %}
+        <div class="absolute -top-2 -right-2 bg-gray-200 text-black text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border border-black shadow">V</div>
+        {% endif %}
+        {# Injury/news indicator #}
+        {% if player.chance_playing is not none and player.chance_playing < 100 %}
+        <div class="absolute -top-2 -left-2 bg-yellow-400 text-black text-[8px] font-bold px-1 py-0.5 rounded border border-black shadow" title="{{ player.news }}">{{ player.chance_playing }}%</div>
+        {% endif %}
+    </div>
+    <div class="bg-card-dark/90 backdrop-blur border border-border-dark rounded px-2 md:px-3 py-1 text-center min-w-[70px] md:min-w-[90px]">
+        <p class="text-white text-[10px] md:text-xs font-bold truncate group-hover:text-primary transition-colors">{{ player.name }}</p>
+        <div class="flex justify-center items-center gap-1 text-[9px] md:text-[10px] text-gray-400">
+            <span>{{ player.team }}</span>
+            <span class="text-primary font-bold">{{ player.points }}pts</span>
+        </div>
+    </div>
+</a>

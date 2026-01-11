@@ -3,8 +3,30 @@ Analysis routes - Discovery, Comparison, Player Research
 """
 from flask import Blueprint, render_template, request
 from services.fpl_data import get_fpl_service
+import time
 
 analysis_bp = Blueprint('analysis', __name__, url_prefix='/analysis')
+
+# Simple in-memory cache
+_cache = {}
+_cache_time = {}
+CACHE_TTL = 300  # 5 minutes
+
+
+def cached_data(key, fetch_func):
+    """Simple cache wrapper with TTL"""
+    now = time.time()
+    if key in _cache and now - _cache_time.get(key, 0) < CACHE_TTL:
+        return _cache[key]
+
+    start = time.time()
+    data = fetch_func()
+    elapsed = time.time() - start
+    print(f"[PERF] {key}: {elapsed:.2f}s")
+
+    _cache[key] = data
+    _cache_time[key] = now
+    return data
 
 
 @analysis_bp.route('/')
@@ -21,13 +43,23 @@ def discovery():
     # Get filter parameters
     max_ownership = request.args.get('max_own', type=float, default=5.0)
 
-    # Get hidden gems
-    gems = service.get_hidden_gems(max_ownership=max_ownership, limit=15)
+    # Cache hidden gems by ownership filter
+    cache_key = f'gems_{max_ownership}'
+    gems = cached_data(cache_key, lambda: service.get_hidden_gems(max_ownership=max_ownership, limit=15))
 
-    # Get fixtures for each gem
+    # Cache FDR matrix and use it to add fixtures to gems (avoids N+1 queries)
+    fdr_matrix = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(3))
+
+    # Map team fixtures from FDR matrix
+    team_fixtures_map = {}
+    for team_data in fdr_matrix.get('teams', []):
+        team_name = team_data.get('name', '')
+        team_fixtures_map[team_name] = team_data.get('fixtures', [])[:3]
+
+    # Add fixtures to each gem from cached FDR matrix
     for gem in gems:
-        fixtures = service.get_team_fixtures(gem['team'], next_n=3)
-        gem['fixtures'] = fixtures if fixtures else []
+        gem_team = gem.get('team', '')
+        gem['fixtures'] = team_fixtures_map.get(gem_team, [])
 
     # Calculate summary stats
     summary = {
@@ -60,16 +92,19 @@ def compare():
     player2_fixtures = []
 
     if player1_name and player2_name:
-        # Get comparison data
-        comparison = service.compare_players(player1_name, player2_name)
+        # Cache comparison by player pair
+        cache_key = f'compare_{player1_name}_{player2_name}'
+        comparison = cached_data(cache_key, lambda: service.compare_players(player1_name, player2_name))
 
         if comparison and len(comparison) >= 1:
-            # Get fixtures for player 1
-            player1_fixtures = service.get_player_fixtures(player1_name, next_n=5)
+            # Cache fixtures for player 1
+            p1_fix_key = f'player_fix_{player1_name}'
+            player1_fixtures = cached_data(p1_fix_key, lambda: service.get_player_fixtures(player1_name, next_n=5))
 
         if comparison and len(comparison) >= 2:
-            # Get fixtures for player 2
-            player2_fixtures = service.get_player_fixtures(player2_name, next_n=5)
+            # Cache fixtures for player 2
+            p2_fix_key = f'player_fix_{player2_name}'
+            player2_fixtures = cached_data(p2_fix_key, lambda: service.get_player_fixtures(player2_name, next_n=5))
 
     return render_template(
         'analysis2.html',
@@ -95,14 +130,17 @@ def player_research():
     player_fixtures = []
 
     if player_name:
-        # Get player stats
-        player_data = service.get_player_stats(player_name)
+        # Cache player stats
+        stats_key = f'player_stats_{player_name}'
+        player_data = cached_data(stats_key, lambda: service.get_player_stats(player_name))
 
-        # Get recent form
-        player_form = service.get_player_form(player_name, last_n_games=10)
+        # Cache recent form
+        form_key = f'player_form_{player_name}'
+        player_form = cached_data(form_key, lambda: service.get_player_form(player_name, last_n_games=10))
 
-        # Get upcoming fixtures
-        player_fixtures = service.get_player_fixtures(player_name, next_n=5)
+        # Cache upcoming fixtures
+        fix_key = f'player_fix_{player_name}'
+        player_fixtures = cached_data(fix_key, lambda: service.get_player_fixtures(player_name, next_n=5))
 
     return render_template(
         'analysis3.html',

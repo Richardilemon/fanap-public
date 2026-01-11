@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: Settings{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="flex flex-col gap-6">
+    <div class="flex justify-between items-end">
+        <div>
+            <div class="flex items-center gap-2 text-sm font-condensed mb-1 uppercase tracking-wider">
+                <span class="text-primary font-bold">Settings</span>
+            </div>
+            <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">App Settings</h1>
+            <p class="text-gray-400 text-sm mt-1">Customize your Fanap experience.</p>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Main Settings -->
+    <div class="lg:col-span-2 flex flex-col gap-6">
+        <!-- Display Preferences -->
+        <div class="bg-card-dark border border-border-dark rounded-xl overflow-hidden shadow-lg">
+            <div class="p-5 border-b border-border-dark">
+                <h3 class="text-white font-condensed font-bold text-lg flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary">tune</span>
+                    Display Preferences
+                </h3>
+            </div>
+            <form action="{{ url_for('settings.save_settings') }}" method="POST" class="p-5">
+                <div class="flex flex-col gap-5">
+                    <!-- Default Position Filter -->
+                    <div class="flex items-center justify-between py-3 border-b border-border-dark">
+                        <div>
+                            <p class="text-white font-medium">Default Position Filter</p>
+                            <p class="text-gray-500 text-sm">Position shown by default on Transfer Market</p>
+                        </div>
+                        <select name="default_position" class="bg-background-dark border border-border-dark rounded-lg px-4 py-2 text-white focus:border-primary focus:ring-1 focus:ring-primary outline-none">
+                            <option value="all" {{ 'selected' if settings.default_position == 'all' }}>All Positions</option>
+                            <option value="gk" {{ 'selected' if settings.default_position == 'gk' }}>Goalkeepers</option>
+                            <option value="def" {{ 'selected' if settings.default_position == 'def' }}>Defenders</option>
+                            <option value="mid" {{ 'selected' if settings.default_position == 'mid' }}>Midfielders</option>
+                            <option value="fwd" {{ 'selected' if settings.default_position == 'fwd' }}>Forwards</option>
+                        </select>
+                    </div>
+
+                    <!-- Show xG Stats -->
+                    <div class="flex items-center justify-between py-3 border-b border-border-dark">
+                        <div>
+                            <p class="text-white font-medium">Show Expected Stats (xG/xA)</p>
+                            <p class="text-gray-500 text-sm">Display xG and xA columns in tables</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" name="show_xg_stats" class="sr-only peer" {{ 'checked' if settings.show_xg_stats }}>
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                        </label>
+                    </div>
+
+                    <!-- Compact Tables -->
+                    <div class="flex items-center justify-between py-3 border-b border-border-dark">
+                        <div>
+                            <p class="text-white font-medium">Compact Tables</p>
+                            <p class="text-gray-500 text-sm">Use smaller row height in data tables</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" name="compact_tables" class="sr-only peer" {{ 'checked' if settings.compact_tables }}>
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                        </label>
+                    </div>
+
+                    <!-- FDR Lookahead -->
+                    <div class="flex items-center justify-between py-3">
+                        <div>
+                            <p class="text-white font-medium">Fixture Lookahead</p>
+                            <p class="text-gray-500 text-sm">Number of gameweeks to show in FDR</p>
+                        </div>
+                        <select name="fdr_lookahead" class="bg-background-dark border border-border-dark rounded-lg px-4 py-2 text-white focus:border-primary focus:ring-1 focus:ring-primary outline-none">
+                            <option value="3" {{ 'selected' if settings.fdr_lookahead == 3 }}>3 Gameweeks</option>
+                            <option value="5" {{ 'selected' if settings.fdr_lookahead == 5 }}>5 Gameweeks</option>
+                            <option value="8" {{ 'selected' if settings.fdr_lookahead == 8 }}>8 Gameweeks</option>
+                            <option value="10" {{ 'selected' if settings.fdr_lookahead == 10 }}>10 Gameweeks</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" class="mt-6 w-full bg-primary text-black font-bold py-3 rounded-lg hover:bg-primary/90 transition-colors font-condensed uppercase">
+                    Save Settings
+                </button>
+            </form>
+        </div>
+
+        <!-- Data Management -->
+        <div class="bg-card-dark border border-border-dark rounded-xl overflow-hidden shadow-lg">
+            <div class="p-5 border-b border-border-dark">
+                <h3 class="text-white font-condensed font-bold text-lg flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary">database</span>
+                    Data Management
+                </h3>
+            </div>
+            <div class="p-5">
+                <div class="flex items-center justify-between py-3">
+                    <div>
+                        <p class="text-white font-medium">Clear Cache</p>
+                        <p class="text-gray-500 text-sm">Force refresh all cached data (stats update every 5 min)</p>
+                    </div>
+                    <form action="{{ url_for('settings.clear_cache') }}" method="POST">
+                        <button type="submit" class="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm font-medium">
+                            Clear Cache
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="flex flex-col gap-6">
+        <!-- FPL Connection Status -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
+            <h3 class="text-white font-condensed font-bold text-base mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">link</span>
+                FPL Connection
+            </h3>
+            {% if team_connected %}
+            <div class="flex items-center gap-3 p-3 bg-green-500/10 border border-green-500/20 rounded-lg mb-4">
+                <span class="material-symbols-outlined text-green-500">check_circle</span>
+                <div>
+                    <p class="text-white font-medium text-sm">Connected</p>
+                    <p class="text-gray-400 text-xs">Team ID: {{ team_id }}</p>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2">
+                <a href="{{ url_for('settings.profile') }}" class="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
+                    <span class="text-gray-300 text-sm">View Profile</span>
+                    <span class="material-symbols-outlined text-primary text-lg">arrow_forward</span>
+                </a>
+                <a href="{{ url_for('my_team.my_team') }}" class="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
+                    <span class="text-gray-300 text-sm">My Team</span>
+                    <span class="material-symbols-outlined text-primary text-lg">arrow_forward</span>
+                </a>
+                <a href="{{ url_for('my_team.disconnect') }}" class="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors text-red-400 text-sm mt-2">
+                    <span class="material-symbols-outlined text-sm">link_off</span>
+                    Disconnect Team
+                </a>
+            </div>
+            {% else %}
+            <div class="flex items-center gap-3 p-3 bg-gray-500/10 border border-gray-500/20 rounded-lg mb-4">
+                <span class="material-symbols-outlined text-gray-500">link_off</span>
+                <div>
+                    <p class="text-white font-medium text-sm">Not Connected</p>
+                    <p class="text-gray-400 text-xs">Link your FPL team</p>
+                </div>
+            </div>
+            <a href="{{ url_for('my_team.connect') }}" class="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-primary text-black font-bold text-sm hover:bg-primary/90 transition-colors">
+                <span class="material-symbols-outlined text-sm">add_link</span>
+                Connect FPL Team
+            </a>
+            {% endif %}
+        </div>
+
+        <!-- About -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
+            <h3 class="text-white font-condensed font-bold text-base mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">info</span>
+                About Fanap
+            </h3>
+            <div class="text-gray-400 text-sm space-y-2">
+                <p>FPL Analytics Platform for the serious fantasy manager.</p>
+                <p class="text-xs text-gray-500 pt-2">Data sourced from official FPL API. Updated live during gameweeks.</p>
+            </div>
+            <div class="mt-4 pt-4 border-t border-border-dark">
+                <p class="text-xs text-gray-600">Version 1.0.0</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
