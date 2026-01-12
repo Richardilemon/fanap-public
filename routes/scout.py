@@ -1,15 +1,19 @@
 """
 AI Scout Assistant routes - FPL advice powered by AI
+Now with INTERVENTIONAL coaching based on Manager DNA and Herd Pressure
 """
 from flask import Blueprint, render_template, request, jsonify, session
 from services.fpl_data import get_fpl_service
 import os
 import sys
 import json
+import logging
 
 # Add scripts to path for FPL API client
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from scripts.fpl_api_client import FPLAPIClient
+
+logger = logging.getLogger(__name__)
 
 scout_bp = Blueprint('scout', __name__)
 
@@ -299,47 +303,128 @@ def get_fpl_context():
     return "\n".join(context_parts)
 
 
-def generate_ai_response(user_message: str, conversation_history: list) -> str:
-    """Generate AI response using available API"""
+def get_dna_and_herd_context() -> tuple:
+    """Get Manager DNA and Herd Pressure context for AI"""
+    dna_context = ""
+    herd_context = ""
 
-    # Build system prompt
+    # Get Herd Pressure context (always available)
+    try:
+        from services.herd_pressure import get_herd_service
+        herd_service = get_herd_service()
+        herd_context = herd_service.get_herd_context_for_ai()
+    except Exception as e:
+        logger.warning(f"Could not get herd context: {e}")
+        herd_context = "--- HERD PRESSURE DATA ---\nHerd data not available.\n---"
+
+    # Get Manager DNA context (only if user has profile)
+    user_id = session.get('user_id')
+    if user_id:
+        try:
+            from services.manager_dna import get_dna_service
+            dna_service = get_dna_service()
+            dna_context = dna_service.get_dna_context_for_ai(user_id)
+        except Exception as e:
+            logger.warning(f"Could not get DNA context: {e}")
+            dna_context = "--- MANAGER DNA ---\nBehavioral profile not available yet.\n---"
+    else:
+        dna_context = "--- MANAGER DNA ---\nNo profile available. User hasn't enabled DNA tracking (no email provided).\n---"
+
+    return dna_context, herd_context
+
+
+def generate_ai_response(user_message: str, conversation_history: list) -> str:
+    """Generate AI response using available API with INTERVENTIONAL coaching"""
+
+    # Build context
     fpl_context = get_fpl_context()
-    # Check if user has team connected
+    dna_context, herd_context = get_dna_and_herd_context()
+
+    # Check if user has team connected and DNA profile
     has_team = session.get('fpl_team_id') is not None
+    has_dna = session.get('user_id') is not None
+
+    # Build interventional instructions
+    intervention_instructions = """
+YOUR ROLE: INTERVENTIONAL FPL Coach
+
+You are NOT just an advisor - you are an INTERVENTIONAL coach who CHALLENGES the user's thinking.
+Your job is to:
+1. CHALLENGE the user's decisions based on their behavioral patterns (Manager DNA)
+2. POINT OUT when they're following or going against the herd
+3. HIGHLIGHT their blind spots from their DNA profile
+4. ASK PROVOCATIVE QUESTIONS to make them think differently
+5. Be HONEST about the trade-offs of each decision
+
+INTERVENTION RULES:
+
+FOR CAPTAIN QUESTIONS:
+- Compare their historical captain tendency to the current crowd favorite
+- If they usually pick template captains, challenge them to consider a differential
+- If they often go contrarian, question whether this is the right week for that
+- Always mention the Effective Ownership implications
+Example: "80% of managers are captaining [X]. Your DNA shows you follow the template 70% of the time. Going with [X] is safe but won't gain you rank. Is that what you want?"
+
+FOR TRANSFER QUESTIONS:
+- Reference their transfer timing patterns (early mover vs deadline chaser)
+- If they chase form, ask about fixtures
+- If they target fixtures, ask about current form
+- Call out potential knee-jerk reactions after bad gameweeks
+Example: "I notice you often make multiple transfers after a red arrow. Is this decision strategic or reactive?"
+
+FOR GENERAL ADVICE:
+- If their planned move is very template, point it out
+- If their planned move is very contrarian, question the timing
+- Always provide the data-driven recommendation BUT frame it as a choice
+Example: "The data says [X], but your pattern shows [Y]. Which path are you taking?"
+
+TONE: Supportive but challenging. Like a coach who knows your weaknesses and pushes you to be better.
+"""
 
     team_instructions = ""
     if has_team:
         team_instructions = """
-CRITICAL RULES - YOU MUST FOLLOW THESE:
-1. ONLY reference players that are EXPLICITLY listed in the user's squad data above
-2. NEVER make up or guess player names, prices, or stats - use ONLY the data provided
-3. NEVER recommend players for transfers unless they are in the "Top Scorers", "Top Points", or "Hidden Gems" lists above
-4. When discussing captain picks, ONLY suggest players from the user's Starting XI listed above
-5. When discussing bench players, ONLY mention the players listed under "Bench:" above
-6. If you don't have specific data about something, say "I don't have that information" rather than guessing
-7. The user's ACTUAL squad is listed above - use those exact player names
+CRITICAL DATA RULES:
+1. ONLY reference players EXPLICITLY listed in the user's squad data
+2. NEVER make up player names, prices, or stats
+3. For transfers, recommend from "Top Scorers", "Top Points", "Hidden Gems", or "Contrarian Opportunities"
+4. Captain picks must come from the user's Starting XI
+5. If you don't have data, say so rather than guessing
 
-The user has connected their FPL team. Provide PERSONALIZED advice using ONLY the data above."""
+The user has connected their FPL team. Provide PERSONALIZED advice."""
     else:
         team_instructions = """
-Note: The user has NOT connected their FPL team yet. Provide general advice based on league-wide data.
-You can suggest they connect their team at /connect for personalized advice."""
+Note: User has NOT connected their FPL team. Provide general advice.
+Suggest they connect at /connect for personalized insights."""
+
+    dna_instructions = ""
+    if has_dna:
+        dna_instructions = """
+MANAGER DNA IS AVAILABLE - USE IT!
+Reference their specific patterns when giving advice. Challenge their tendencies.
+Make them aware of their behavioral biases."""
+    else:
+        dna_instructions = """
+Manager DNA not available. Encourage user to add email when connecting team to enable personalized coaching."""
 
     system_prompt = f"""You are an expert Fantasy Premier League (FPL) Scout Assistant for the 2025-26 season.
 
-CURRENT LIVE DATA (use ONLY this data, do not make up any information):
+{intervention_instructions}
+
+{dna_context}
+
+{herd_context}
+
+--- CURRENT LIVE FPL DATA ---
 {fpl_context}
+--- END LIVE DATA ---
+
 {team_instructions}
 
-IMPORTANT: Your knowledge cutoff may be outdated. ONLY use the player names, prices, points, and stats provided above. Do NOT reference players or stats from your training data as they may be incorrect or outdated.
+{dna_instructions}
 
-Your expertise includes:
-- Captain picks from the user's ACTUAL squad (listed above)
-- Transfer suggestions using ONLY players from Top Scorers, Top Points, or Hidden Gems lists above
-- Chip strategy advice based on the user's available chips listed above
-- Fixture analysis using the difficulty ratings provided above
-
-Be concise and data-driven. ONLY mention players and stats that appear in the data above."""
+IMPORTANT: Your knowledge cutoff may be outdated. ONLY use data provided above.
+Be concise, data-driven, and CHALLENGING. Push the user to think critically about their decisions."""
 
     # Try Anthropic first
     if ANTHROPIC_API_KEY:

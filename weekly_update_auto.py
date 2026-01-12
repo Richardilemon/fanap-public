@@ -49,6 +49,7 @@ print(f"  2. Players (current status)")
 print(f"  3. Fixtures (all fixtures)")
 print(f"  4. Player stats for GW{current_gw}")
 print(f"  5. Team names")
+print(f"  6. Herd Pressure data")
 
 start_time = datetime.now()
 results = {}
@@ -176,6 +177,37 @@ try:
 except Exception as e:
     print(f"❌ Team names update failed: {e}")
     results['team_names'] = False
+
+# 6. Capture Herd Pressure Data
+print("\n" + "=" * 70)
+print("6️⃣ CAPTURING HERD PRESSURE DATA")
+print("=" * 70)
+try:
+    from services.herd_pressure import get_herd_service
+    herd_service = get_herd_service()
+
+    # Capture ownership snapshot
+    print(f"📊 Capturing ownership snapshot for GW{current_gw}...")
+    snapshot_count = herd_service.capture_ownership_snapshot(current_gw)
+    print(f"✅ Captured ownership for {snapshot_count} players")
+
+    # Calculate herd metrics
+    print(f"📈 Calculating herd metrics...")
+    metrics = herd_service.calculate_herd_metrics(current_gw)
+    if metrics:
+        print(f"✅ Top captain: {metrics.get('top_captain_name', 'Unknown')} ({metrics.get('top_captain_pct', 0):.1f}%)")
+        print(f"✅ Template players: {len(metrics.get('template_players', []))} tracked")
+        print(f"✅ Contrarian picks: {len(metrics.get('contrarian_picks', []))} identified")
+        results['herd_pressure'] = True
+    else:
+        print("⚠️ Could not calculate herd metrics")
+        results['herd_pressure'] = False
+
+except Exception as e:
+    print(f"❌ Herd pressure capture failed: {e}")
+    import traceback
+    traceback.print_exc()
+    results['herd_pressure'] = False
 
 # Summary
 duration = (datetime.now() - start_time).total_seconds()

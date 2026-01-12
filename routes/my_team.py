@@ -7,10 +7,13 @@ import sys
 import os
 import pickle
 import base64
+import logging
 
 # Add scripts to path for FPL API client
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from scripts.fpl_api_client import FPLAPIClient
+
+logger = logging.getLogger(__name__)
 
 my_team_bp = Blueprint('my_team', __name__)
 
@@ -325,6 +328,7 @@ def connect():
     """Connect FPL Team by ID"""
     if request.method == 'POST':
         team_id = request.form.get('team_id', '').strip()
+        email = request.form.get('email', '').strip()
 
         if not team_id:
             flash('Please enter your Team ID.', 'error')
@@ -344,7 +348,23 @@ def connect():
         if team_info:
             session['fpl_team_id'] = team_id
             manager = f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}"
-            flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})!", 'success')
+
+            # If email provided, create/update user for Manager DNA tracking
+            if email:
+                try:
+                    from services.manager_dna import get_dna_service
+                    dna_service = get_dna_service()
+                    user_id = dna_service.create_or_get_user(email, team_id)
+                    session['user_id'] = user_id
+                    session['user_email'] = email
+                    logger.info(f"User {user_id} connected with email {email} and team {team_id}")
+                    flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})! Manager DNA tracking enabled.", 'success')
+                except Exception as e:
+                    logger.error(f"Error creating user for DNA tracking: {e}")
+                    flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})!", 'success')
+            else:
+                flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})!", 'success')
+
             return redirect(url_for('my_team.my_team'))
 
         flash('Team not found. Please check your Team ID.', 'error')

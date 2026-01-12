@@ -1,0 +1,514 @@
+"""
+Herd Pressure Service
+Tracks crowd behavior, ownership trends, and contrarian opportunities
+"""
+import os
+import psycopg2
+from psycopg2 import pool
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional
+import logging
+import json
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# Import the FPL API client
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
+from fpl_api_client import FPLAPIClient
+
+
+class HerdPressureService:
+    """Tracks crowd behavior and ownership trends"""
+
+    CURRENT_SEASON = '2025-26'
+
+    def __init__(self):
+        self.database_url = os.getenv("DATABASE_URL")
+        if not self.database_url:
+            raise ValueError("DATABASE_URL not found in environment")
+        self.fpl_client = FPLAPIClient()
+
+    def get_connection(self):
+        """Get a database connection"""
+        return psycopg2.connect(self.database_url, sslmode='require')
+
+    def execute_query(self, query: str, params: tuple = None) -> List[Dict]:
+        """Execute a SELECT query and return results as list of dicts"""
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(query, params or ())
+            if cursor.description:
+                columns = [desc[0] for desc in cursor.description]
+                return [dict(zip(columns, row)) for row in cursor.fetchall()]
+            return []
+        finally:
+            conn.close()
+
+    def execute_write(self, query: str, params: tuple = None) -> None:
+        """Execute an INSERT/UPDATE query"""
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(query, params or ())
+            conn.commit()
+        finally:
+            conn.close()
+
+    def execute_many(self, query: str, params_list: List[tuple]) -> None:
+        """Execute multiple INSERT/UPDATE queries"""
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.executemany(query, params_list)
+            conn.commit()
+        finally:
+            conn.close()
+
+    # =========================================================================
+    # DATA CAPTURE METHODS
+    # =========================================================================
+
+    def capture_ownership_snapshot(self, gameweek: int) -> int:
+        """
+        Capture current ownership data for all players from FPL API.
+        Returns number of players captured.
+        """
+        logger.info(f"Capturing ownership snapshot for GW{gameweek}...")
+
+        # Fetch bootstrap data
+        bootstrap = self.fpl_client.get_bootstrap_static()
+        if not bootstrap:
+            logger.error("Failed to fetch bootstrap data")
+            return 0
+
+        players = bootstrap.get('elements', [])
+        teams = {t['id']: t for t in bootstrap.get('teams', [])}
+
+        # Prepare data for insert
+        snapshot_data = []
+        for player in players:
+            team = teams.get(player.get('team'))
+            team_name = team.get('name', 'Unknown') if team else 'Unknown'
+
+            # Map position
+            position_map = {1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+            position = position_map.get(player.get('element_type'), 'UNK')
+
+            # Get ownership percentage
+            ownership = float(player.get('selected_by_percent', 0))
+
+            # Get transfer data
+            transfers_in = player.get('transfers_in_event', 0)
+            transfers_out = player.get('transfers_out_event', 0)
+            net_transfers = transfers_in - transfers_out
+
+            # Determine flags
+            is_template = ownership >= 20  # Top owned players
+            is_rising = net_transfers > 50000
+            is_falling = net_transfers < -50000
+
+            snapshot_data.append((
+                self.CURRENT_SEASON,
+                gameweek,
+                player.get('id'),
+                player.get('web_name', 'Unknown'),
+                team_name,
+                position,
+                ownership,
+                net_transfers,
+                transfers_in,
+                transfers_out,
+                is_template,
+                is_rising,
+                is_falling
+            ))
+
+        # Insert into database (upsert)
+        query = """
+            INSERT INTO ownership_snapshots (
+                season, gameweek, player_id, player_name, team_name, position,
+                overall_ownership, net_transfers, transfers_in, transfers_out,
+                is_template, is_rising, is_falling, snapshot_date
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_DATE)
+            ON CONFLICT (season, gameweek, player_id, snapshot_date)
+            DO UPDATE SET
+                overall_ownership = EXCLUDED.overall_ownership,
+                net_transfers = EXCLUDED.net_transfers,
+                transfers_in = EXCLUDED.transfers_in,
+                transfers_out = EXCLUDED.transfers_out,
+                is_template = EXCLUDED.is_template,
+                is_rising = EXCLUDED.is_rising,
+                is_falling = EXCLUDED.is_falling,
+                snapshot_at = NOW()
+        """
+
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            for data in snapshot_data:
+                cursor.execute(query, data)
+            conn.commit()
+            logger.info(f"Captured ownership for {len(snapshot_data)} players")
+            return len(snapshot_data)
+        except Exception as e:
+            logger.error(f"Error capturing ownership snapshot: {e}")
+            conn.rollback()
+            return 0
+        finally:
+            conn.close()
+
+    def calculate_herd_metrics(self, gameweek: int) -> Dict:
+        """
+        Calculate and store weekly herd pressure metrics.
+        """
+        logger.info(f"Calculating herd metrics for GW{gameweek}...")
+
+        # Get template players (top 15 by ownership)
+        template_query = """
+            SELECT player_id, player_name, overall_ownership, position
+            FROM ownership_snapshots
+            WHERE season = %s AND gameweek = %s
+            ORDER BY overall_ownership DESC
+            LIMIT 15
+        """
+        template_players = self.execute_query(template_query, (self.CURRENT_SEASON, gameweek))
+
+        # Get biggest risers
+        risers_query = """
+            SELECT player_id, player_name, net_transfers, overall_ownership
+            FROM ownership_snapshots
+            WHERE season = %s AND gameweek = %s AND net_transfers > 0
+            ORDER BY net_transfers DESC
+            LIMIT 10
+        """
+        risers = self.execute_query(risers_query, (self.CURRENT_SEASON, gameweek))
+
+        # Get biggest fallers
+        fallers_query = """
+            SELECT player_id, player_name, net_transfers, overall_ownership
+            FROM ownership_snapshots
+            WHERE season = %s AND gameweek = %s AND net_transfers < 0
+            ORDER BY net_transfers ASC
+            LIMIT 10
+        """
+        fallers = self.execute_query(fallers_query, (self.CURRENT_SEASON, gameweek))
+
+        # Get contrarian opportunities (low ownership, good recent form)
+        # We'll join with player_gameweek_stats for form data
+        contrarian_query = """
+            SELECT
+                o.player_id,
+                o.player_name,
+                o.overall_ownership,
+                o.position,
+                o.team_name,
+                COALESCE(
+                    (SELECT SUM(total_points)
+                     FROM player_gameweek_stats pgs
+                     WHERE pgs.player_name = o.player_name
+                       AND pgs.season = o.season
+                       AND pgs.gameweek BETWEEN o.gameweek - 5 AND o.gameweek - 1
+                    ), 0
+                ) as recent_points
+            FROM ownership_snapshots o
+            WHERE o.season = %s
+              AND o.gameweek = %s
+              AND o.overall_ownership < 10
+              AND o.overall_ownership > 0.5
+            ORDER BY recent_points DESC
+            LIMIT 10
+        """
+        contrarians = self.execute_query(contrarian_query, (self.CURRENT_SEASON, gameweek))
+
+        # For captain data, we'll estimate from ownership (actual captain % needs live data)
+        # Top 3 by ownership are usually top captain choices
+        top_captains = template_players[:3] if len(template_players) >= 3 else template_players
+
+        # Prepare herd metrics record
+        metrics = {
+            'top_captain_id': top_captains[0]['player_id'] if top_captains else None,
+            'top_captain_name': top_captains[0]['player_name'] if top_captains else None,
+            'top_captain_pct': float(top_captains[0]['overall_ownership']) if top_captains else 0,
+            'second_captain_id': top_captains[1]['player_id'] if len(top_captains) > 1 else None,
+            'second_captain_name': top_captains[1]['player_name'] if len(top_captains) > 1 else None,
+            'second_captain_pct': float(top_captains[1]['overall_ownership']) if len(top_captains) > 1 else 0,
+            'third_captain_id': top_captains[2]['player_id'] if len(top_captains) > 2 else None,
+            'third_captain_name': top_captains[2]['player_name'] if len(top_captains) > 2 else None,
+            'third_captain_pct': float(top_captains[2]['overall_ownership']) if len(top_captains) > 2 else 0,
+            'template_players': template_players,
+            'biggest_risers': risers,
+            'biggest_fallers': fallers,
+            'contrarian_picks': contrarians
+        }
+
+        # Store in database
+        insert_query = """
+            INSERT INTO herd_metrics (
+                season, gameweek,
+                top_captain_id, top_captain_name, top_captain_pct,
+                second_captain_id, second_captain_name, second_captain_pct,
+                third_captain_id, third_captain_name, third_captain_pct,
+                template_players, biggest_risers, biggest_fallers, contrarian_picks
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (season, gameweek)
+            DO UPDATE SET
+                top_captain_id = EXCLUDED.top_captain_id,
+                top_captain_name = EXCLUDED.top_captain_name,
+                top_captain_pct = EXCLUDED.top_captain_pct,
+                second_captain_id = EXCLUDED.second_captain_id,
+                second_captain_name = EXCLUDED.second_captain_name,
+                second_captain_pct = EXCLUDED.second_captain_pct,
+                third_captain_id = EXCLUDED.third_captain_id,
+                third_captain_name = EXCLUDED.third_captain_name,
+                third_captain_pct = EXCLUDED.third_captain_pct,
+                template_players = EXCLUDED.template_players,
+                biggest_risers = EXCLUDED.biggest_risers,
+                biggest_fallers = EXCLUDED.biggest_fallers,
+                contrarian_picks = EXCLUDED.contrarian_picks,
+                calculated_at = NOW()
+        """
+
+        self.execute_write(insert_query, (
+            self.CURRENT_SEASON,
+            gameweek,
+            metrics['top_captain_id'],
+            metrics['top_captain_name'],
+            metrics['top_captain_pct'],
+            metrics['second_captain_id'],
+            metrics['second_captain_name'],
+            metrics['second_captain_pct'],
+            metrics['third_captain_id'],
+            metrics['third_captain_name'],
+            metrics['third_captain_pct'],
+            json.dumps(metrics['template_players']),
+            json.dumps(metrics['biggest_risers']),
+            json.dumps(metrics['biggest_fallers']),
+            json.dumps(metrics['contrarian_picks'])
+        ))
+
+        logger.info(f"Herd metrics calculated and stored for GW{gameweek}")
+        return metrics
+
+    # =========================================================================
+    # QUERY METHODS
+    # =========================================================================
+
+    def get_current_metrics(self, gameweek: int = None) -> Optional[Dict]:
+        """Get the latest herd metrics for a gameweek"""
+        if gameweek is None:
+            # Get current gameweek from FPL API
+            gw = self.fpl_client.get_current_gameweek()
+            gameweek = gw if gw else 1
+
+        query = """
+            SELECT * FROM herd_metrics
+            WHERE season = %s AND gameweek = %s
+        """
+        results = self.execute_query(query, (self.CURRENT_SEASON, gameweek))
+
+        if not results:
+            return None
+
+        metrics = results[0]
+        # Parse JSON fields
+        for field in ['template_players', 'biggest_risers', 'biggest_fallers', 'contrarian_picks']:
+            if metrics.get(field):
+                if isinstance(metrics[field], str):
+                    metrics[field] = json.loads(metrics[field])
+
+        return metrics
+
+    def identify_template_players(self, gameweek: int) -> List[Dict]:
+        """Get the current template squad (top 15 by ownership)"""
+        query = """
+            SELECT player_id, player_name, team_name, position, overall_ownership
+            FROM ownership_snapshots
+            WHERE season = %s AND gameweek = %s
+            ORDER BY overall_ownership DESC
+            LIMIT 15
+        """
+        return self.execute_query(query, (self.CURRENT_SEASON, gameweek))
+
+    def identify_captain_favorites(self, gameweek: int) -> List[Dict]:
+        """Get top captain choices based on ownership"""
+        metrics = self.get_current_metrics(gameweek)
+        if not metrics:
+            return []
+
+        return [
+            {'id': metrics['top_captain_id'], 'name': metrics['top_captain_name'], 'pct': metrics['top_captain_pct']},
+            {'id': metrics['second_captain_id'], 'name': metrics['second_captain_name'], 'pct': metrics['second_captain_pct']},
+            {'id': metrics['third_captain_id'], 'name': metrics['third_captain_name'], 'pct': metrics['third_captain_pct']}
+        ]
+
+    def get_rising_players(self, gameweek: int, limit: int = 5) -> List[Dict]:
+        """Get players with highest positive net transfers"""
+        query = """
+            SELECT player_id, player_name, team_name, position,
+                   net_transfers, overall_ownership
+            FROM ownership_snapshots
+            WHERE season = %s AND gameweek = %s AND net_transfers > 0
+            ORDER BY net_transfers DESC
+            LIMIT %s
+        """
+        return self.execute_query(query, (self.CURRENT_SEASON, gameweek, limit))
+
+    def get_falling_players(self, gameweek: int, limit: int = 5) -> List[Dict]:
+        """Get players with highest negative net transfers"""
+        query = """
+            SELECT player_id, player_name, team_name, position,
+                   net_transfers, overall_ownership
+            FROM ownership_snapshots
+            WHERE season = %s AND gameweek = %s AND net_transfers < 0
+            ORDER BY net_transfers ASC
+            LIMIT %s
+        """
+        return self.execute_query(query, (self.CURRENT_SEASON, gameweek, limit))
+
+    def find_contrarian_opportunities(self, gameweek: int, max_ownership: float = 10.0) -> List[Dict]:
+        """Find low-owned players with good recent form"""
+        metrics = self.get_current_metrics(gameweek)
+        if metrics and metrics.get('contrarian_picks'):
+            return metrics['contrarian_picks']
+
+        # Fallback query if no pre-calculated metrics
+        query = """
+            SELECT player_id, player_name, team_name, position, overall_ownership
+            FROM ownership_snapshots
+            WHERE season = %s AND gameweek = %s
+              AND overall_ownership < %s
+              AND overall_ownership > 0.5
+            ORDER BY overall_ownership DESC
+            LIMIT 10
+        """
+        return self.execute_query(query, (self.CURRENT_SEASON, gameweek, max_ownership))
+
+    def get_player_ownership_history(self, player_id: int, last_n_gw: int = 10) -> List[Dict]:
+        """Get ownership history for a specific player"""
+        query = """
+            SELECT gameweek, overall_ownership, net_transfers, transfers_in, transfers_out
+            FROM ownership_snapshots
+            WHERE season = %s AND player_id = %s
+            ORDER BY gameweek DESC
+            LIMIT %s
+        """
+        return self.execute_query(query, (self.CURRENT_SEASON, player_id, last_n_gw))
+
+    def calculate_user_template_score(self, user_player_ids: List[int], gameweek: int) -> float:
+        """
+        Calculate how 'template' a user's squad is (0-1).
+        1.0 = full template, 0.0 = all differentials
+        """
+        if not user_player_ids:
+            return 0.0
+
+        # Get template players
+        template = self.identify_template_players(gameweek)
+        template_ids = {p['player_id'] for p in template}
+
+        # Count overlap
+        overlap = len(set(user_player_ids) & template_ids)
+        return overlap / len(template_ids)
+
+    # =========================================================================
+    # CONTEXT BUILDING FOR AI
+    # =========================================================================
+
+    def get_herd_context_for_ai(self, gameweek: int = None) -> str:
+        """
+        Build a formatted context string for the AI Scout prompt.
+        """
+        if gameweek is None:
+            gw = self.fpl_client.get_current_gameweek()
+            gameweek = gw if gw else 1
+
+        metrics = self.get_current_metrics(gameweek)
+
+        if not metrics:
+            # Try to capture fresh data if none exists
+            self.capture_ownership_snapshot(gameweek)
+            self.calculate_herd_metrics(gameweek)
+            metrics = self.get_current_metrics(gameweek)
+
+        if not metrics:
+            return "--- HERD PRESSURE DATA ---\nNo herd data available for this gameweek.\n---"
+
+        # Format template players
+        template_str = ", ".join([
+            f"{p['player_name']} ({p['overall_ownership']:.1f}%)"
+            for p in (metrics.get('template_players') or [])[:8]
+        ])
+
+        # Format risers
+        risers_str = ", ".join([
+            f"{p['player_name']} (+{p['net_transfers']//1000}k)"
+            for p in (metrics.get('biggest_risers') or [])[:5]
+        ])
+
+        # Format fallers
+        fallers_str = ", ".join([
+            f"{p['player_name']} ({p['net_transfers']//1000}k)"
+            for p in (metrics.get('biggest_fallers') or [])[:5]
+        ])
+
+        # Format contrarians
+        contrarian_str = ", ".join([
+            f"{p['player_name']} ({p['overall_ownership']:.1f}%)"
+            for p in (metrics.get('contrarian_picks') or [])[:5]
+        ])
+
+        context = f"""--- HERD PRESSURE (Crowd Behavior) ---
+Top Captain Choices:
+  1. {metrics.get('top_captain_name', 'Unknown')} ({metrics.get('top_captain_pct', 0):.1f}% ownership)
+  2. {metrics.get('second_captain_name', 'Unknown')} ({metrics.get('second_captain_pct', 0):.1f}% ownership)
+  3. {metrics.get('third_captain_name', 'Unknown')} ({metrics.get('third_captain_pct', 0):.1f}% ownership)
+
+Template Squad (most owned): {template_str}
+
+Rising Fast (big transfers in): {risers_str}
+
+Falling Fast (big transfers out): {fallers_str}
+
+Contrarian Opportunities (low owned, good form): {contrarian_str}
+---"""
+
+        return context
+
+
+# Convenience function for quick access
+def get_herd_service() -> HerdPressureService:
+    """Get a HerdPressureService instance"""
+    return HerdPressureService()
+
+
+# CLI for testing
+if __name__ == "__main__":
+    print("Testing Herd Pressure Service")
+    print("=" * 50)
+
+    service = HerdPressureService()
+
+    # Get current gameweek
+    gw = service.fpl_client.get_current_gameweek() or 1
+    print(f"Current gameweek: {gw}")
+
+    # Capture snapshot
+    print(f"\nCapturing ownership snapshot for GW{gw}...")
+    count = service.capture_ownership_snapshot(gw)
+    print(f"Captured {count} players")
+
+    # Calculate metrics
+    print(f"\nCalculating herd metrics...")
+    metrics = service.calculate_herd_metrics(gw)
+    print(f"Top captain: {metrics.get('top_captain_name')} ({metrics.get('top_captain_pct')}%)")
+
+    # Get AI context
+    print("\n" + "=" * 50)
+    print("AI Context:")
+    print(service.get_herd_context_for_ai(gw))

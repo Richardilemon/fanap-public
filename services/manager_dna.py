@@ -1,0 +1,668 @@
+"""
+Manager DNA Service
+Tracks user FPL decisions and builds behavioral profiles
+"""
+import os
+import psycopg2
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional
+import logging
+import json
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# Import the FPL API client
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
+from fpl_api_client import FPLAPIClient
+
+
+class ManagerDNAService:
+    """Tracks and analyzes user FPL decisions to build behavioral profiles"""
+
+    CURRENT_SEASON = '2025-26'
+
+    # Manager archetypes
+    ARCHETYPES = {
+        'template_follower': 'Follows the crowd, picks popular players and captains',
+        'contrarian': 'Goes against the crowd, picks differentials',
+        'form_chaser': 'Transfers in players based on recent form',
+        'fixture_trader': 'Plans transfers around fixture difficulty',
+        'reactive_manager': 'Makes impulsive transfers after bad gameweeks',
+        'aggressive_trader': 'Takes lots of hits for transfers',
+        'set_and_forget': 'Rarely makes transfers, trusts the team',
+        'balanced': 'Mix of strategies, no dominant pattern'
+    }
+
+    def __init__(self):
+        self.database_url = os.getenv("DATABASE_URL")
+        if not self.database_url:
+            raise ValueError("DATABASE_URL not found in environment")
+        self.fpl_client = FPLAPIClient()
+
+    def get_connection(self):
+        """Get a database connection"""
+        return psycopg2.connect(self.database_url, sslmode='require')
+
+    def execute_query(self, query: str, params: tuple = None) -> List[Dict]:
+        """Execute a SELECT query and return results as list of dicts"""
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(query, params or ())
+            if cursor.description:
+                columns = [desc[0] for desc in cursor.description]
+                return [dict(zip(columns, row)) for row in cursor.fetchall()]
+            return []
+        finally:
+            conn.close()
+
+    def execute_write(self, query: str, params: tuple = None) -> Optional[int]:
+        """Execute an INSERT/UPDATE query, return last inserted ID if applicable"""
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(query, params or ())
+            conn.commit()
+            # Try to get the last inserted ID
+            try:
+                return cursor.fetchone()[0] if cursor.description else None
+            except:
+                return None
+        finally:
+            conn.close()
+
+    # =========================================================================
+    # USER MANAGEMENT
+    # =========================================================================
+
+    def create_or_get_user(self, email: str, fpl_team_id: int = None) -> int:
+        """
+        Create a new user or get existing user ID.
+        Returns user_id.
+        """
+        # Check if user exists
+        check_query = "SELECT id FROM users WHERE email = %s"
+        existing = self.execute_query(check_query, (email,))
+
+        if existing:
+            user_id = existing[0]['id']
+            # Update FPL team ID if provided
+            if fpl_team_id:
+                update_query = """
+                    UPDATE users SET fpl_team_id = %s, last_login = NOW()
+                    WHERE id = %s
+                """
+                self.execute_write(update_query, (fpl_team_id, user_id))
+            return user_id
+
+        # Create new user
+        insert_query = """
+            INSERT INTO users (email, fpl_team_id, created_at, last_login)
+            VALUES (%s, %s, NOW(), NOW())
+            RETURNING id
+        """
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(insert_query, (email, fpl_team_id))
+            user_id = cursor.fetchone()[0]
+            conn.commit()
+            logger.info(f"Created new user {user_id} for email {email}")
+            return user_id
+        finally:
+            conn.close()
+
+    def get_user_by_email(self, email: str) -> Optional[Dict]:
+        """Get user by email"""
+        query = "SELECT * FROM users WHERE email = %s"
+        results = self.execute_query(query, (email,))
+        return results[0] if results else None
+
+    def get_user_by_team_id(self, fpl_team_id: int) -> Optional[Dict]:
+        """Get user by FPL team ID"""
+        query = "SELECT * FROM users WHERE fpl_team_id = %s"
+        results = self.execute_query(query, (fpl_team_id,))
+        return results[0] if results else None
+
+    # =========================================================================
+    # DECISION TRACKING
+    # =========================================================================
+
+    def record_gameweek_snapshot(
+        self,
+        user_id: int,
+        fpl_team_id: int,
+        gameweek: int,
+        ownership_data: Dict = None
+    ) -> bool:
+        """
+        Capture user's decisions for a gameweek.
+        Should be called after deadline or when reviewing past decisions.
+        """
+        logger.info(f"Recording GW{gameweek} snapshot for user {user_id}")
+
+        try:
+            # Fetch team data from FPL API
+            picks_data = self.fpl_client.get_team_picks(fpl_team_id, gameweek)
+            transfers_data = self.fpl_client.get_team_transfers(fpl_team_id)
+            history_data = self.fpl_client.get_team_history(fpl_team_id)
+
+            if not picks_data:
+                logger.warning(f"No picks data for team {fpl_team_id} GW{gameweek}")
+                return False
+
+            # Get bootstrap for player names
+            bootstrap = self.fpl_client.get_bootstrap_static()
+            players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+
+            # Extract captain info
+            picks = picks_data.get('picks', [])
+            captain_pick = next((p for p in picks if p.get('is_captain')), None)
+            captain_id = captain_pick.get('element') if captain_pick else None
+            captain_player = players_map.get(captain_id, {})
+            captain_name = captain_player.get('web_name', 'Unknown')
+            captain_ownership = float(captain_player.get('selected_by_percent', 0))
+
+            # Determine if captain was a popular choice (top 3 by ownership among their picks)
+            pick_ownerships = [
+                (p.get('element'), float(players_map.get(p.get('element'), {}).get('selected_by_percent', 0)))
+                for p in picks
+            ]
+            pick_ownerships.sort(key=lambda x: x[1], reverse=True)
+            top_3_ids = [p[0] for p in pick_ownerships[:3]]
+            captain_was_popular = captain_id in top_3_ids
+
+            # Extract transfer info for this gameweek
+            gw_transfers = [t for t in (transfers_data or []) if t.get('event') == gameweek]
+            transfers_count = len(gw_transfers)
+
+            # Transfer timing (hours before deadline would require deadline data)
+            # For now, we'll estimate based on transfer order in the week
+            transfer_day = None
+            transfer_hours_before = None
+            if gw_transfers:
+                # Get first transfer time
+                first_transfer = min(gw_transfers, key=lambda x: x.get('time', ''))
+                transfer_time = first_transfer.get('time')
+                if transfer_time:
+                    # Parse ISO format time
+                    try:
+                        dt = datetime.fromisoformat(transfer_time.replace('Z', '+00:00'))
+                        transfer_day = dt.weekday()
+                    except:
+                        pass
+
+            # Calculate points hit
+            entry_history = picks_data.get('entry_history', {})
+            points_hit = entry_history.get('event_transfers_cost', 0)
+
+            # Build transfers in/out details
+            transfers_in = []
+            transfers_out = []
+            chased_form = False
+            targeted_fixtures = False
+
+            for t in gw_transfers:
+                player_in = players_map.get(t.get('element_in'), {})
+                player_out = players_map.get(t.get('element_out'), {})
+
+                transfers_in.append({
+                    'player_id': t.get('element_in'),
+                    'name': player_in.get('web_name', 'Unknown'),
+                    'ownership': float(player_in.get('selected_by_percent', 0)),
+                    'form': float(player_in.get('form', 0))
+                })
+
+                transfers_out.append({
+                    'player_id': t.get('element_out'),
+                    'name': player_out.get('web_name', 'Unknown'),
+                    'ownership': float(player_out.get('selected_by_percent', 0))
+                })
+
+                # Check if chasing form (player_in form > 5)
+                if float(player_in.get('form', 0)) > 5:
+                    chased_form = True
+
+            # Check chip usage
+            active_chip = picks_data.get('active_chip')
+
+            # Calculate team template score (how many template players in squad)
+            # Template = players with >15% ownership
+            template_count = sum(
+                1 for p in picks
+                if float(players_map.get(p.get('element'), {}).get('selected_by_percent', 0)) > 15
+            )
+            team_template_score = template_count / 15  # Normalize to 0-1
+
+            # Count differentials (< 5% ownership)
+            differentials_count = sum(
+                1 for p in picks
+                if float(players_map.get(p.get('element'), {}).get('selected_by_percent', 0)) < 5
+            )
+
+            # Get outcomes from history
+            gw_history = None
+            if history_data and 'current' in history_data:
+                gw_history = next(
+                    (h for h in history_data['current'] if h.get('event') == gameweek),
+                    None
+                )
+
+            gw_rank = gw_history.get('rank') if gw_history else None
+            gw_points = gw_history.get('points') if gw_history else entry_history.get('points')
+            overall_rank = gw_history.get('overall_rank') if gw_history else entry_history.get('overall_rank')
+
+            # Calculate rank change (need previous gameweek data)
+            rank_change = None
+            if history_data and 'current' in history_data and gameweek > 1:
+                prev_gw = next(
+                    (h for h in history_data['current'] if h.get('event') == gameweek - 1),
+                    None
+                )
+                if prev_gw and gw_history:
+                    prev_rank = prev_gw.get('overall_rank', 0)
+                    curr_rank = gw_history.get('overall_rank', 0)
+                    if prev_rank and curr_rank:
+                        rank_change = prev_rank - curr_rank  # Positive = green arrow
+
+            # Insert/update decision record
+            query = """
+                INSERT INTO manager_decisions (
+                    user_id, season, gameweek,
+                    captain_player_id, captain_name, captain_ownership, captain_was_popular,
+                    transfer_day_of_week, transfer_hours_before_deadline,
+                    transfers_count, points_hit,
+                    transfers_in, transfers_out, chased_form, targeted_fixtures,
+                    chip_used, team_template_score, differentials_count,
+                    gw_rank, gw_points, overall_rank, rank_change
+                ) VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                )
+                ON CONFLICT (user_id, season, gameweek)
+                DO UPDATE SET
+                    captain_player_id = EXCLUDED.captain_player_id,
+                    captain_name = EXCLUDED.captain_name,
+                    captain_ownership = EXCLUDED.captain_ownership,
+                    captain_was_popular = EXCLUDED.captain_was_popular,
+                    transfers_count = EXCLUDED.transfers_count,
+                    points_hit = EXCLUDED.points_hit,
+                    transfers_in = EXCLUDED.transfers_in,
+                    transfers_out = EXCLUDED.transfers_out,
+                    chased_form = EXCLUDED.chased_form,
+                    chip_used = EXCLUDED.chip_used,
+                    team_template_score = EXCLUDED.team_template_score,
+                    differentials_count = EXCLUDED.differentials_count,
+                    gw_rank = EXCLUDED.gw_rank,
+                    gw_points = EXCLUDED.gw_points,
+                    overall_rank = EXCLUDED.overall_rank,
+                    rank_change = EXCLUDED.rank_change,
+                    recorded_at = NOW()
+            """
+
+            self.execute_write(query, (
+                user_id, self.CURRENT_SEASON, gameweek,
+                captain_id, captain_name, captain_ownership, captain_was_popular,
+                transfer_day, transfer_hours_before,
+                transfers_count, points_hit,
+                json.dumps(transfers_in), json.dumps(transfers_out),
+                chased_form, targeted_fixtures,
+                active_chip, team_template_score, differentials_count,
+                gw_rank, gw_points, overall_rank, rank_change
+            ))
+
+            logger.info(f"Recorded GW{gameweek} snapshot for user {user_id}")
+            return True
+
+        except Exception as e:
+            logger.error(f"Error recording snapshot: {e}")
+            return False
+
+    # =========================================================================
+    # PROFILE CALCULATION
+    # =========================================================================
+
+    def update_profile(self, user_id: int) -> Dict:
+        """
+        Recalculate manager profile based on all recorded decisions.
+        """
+        logger.info(f"Updating profile for user {user_id}")
+
+        # Get all decisions for this season
+        decisions_query = """
+            SELECT * FROM manager_decisions
+            WHERE user_id = %s AND season = %s
+            ORDER BY gameweek
+        """
+        decisions = self.execute_query(decisions_query, (user_id, self.CURRENT_SEASON))
+
+        if not decisions:
+            logger.warning(f"No decisions found for user {user_id}")
+            return {}
+
+        total_gws = len(decisions)
+
+        # Captain tendencies
+        popular_captain_count = sum(1 for d in decisions if d.get('captain_was_popular'))
+        captain_template_rate = popular_captain_count / total_gws if total_gws > 0 else 0
+        captain_avg_ownership = sum(float(d.get('captain_ownership') or 0) for d in decisions) / total_gws if total_gws > 0 else 0
+
+        # Transfer tendencies
+        transfer_gws = [d for d in decisions if d.get('transfers_count', 0) > 0]
+        early_transfer_count = sum(1 for d in transfer_gws if (d.get('transfer_day_of_week') or 7) < 4)  # Mon-Wed
+        early_transfer_rate = early_transfer_count / len(transfer_gws) if transfer_gws else 0
+
+        form_chase_count = sum(1 for d in decisions if d.get('chased_form'))
+        form_chaser_rate = form_chase_count / len(transfer_gws) if transfer_gws else 0
+
+        fixture_target_count = sum(1 for d in decisions if d.get('targeted_fixtures'))
+        fixture_targeter_rate = fixture_target_count / len(transfer_gws) if transfer_gws else 0
+
+        hit_gws = sum(1 for d in decisions if (d.get('points_hit') or 0) > 0)
+        hit_taker_rate = hit_gws / total_gws if total_gws > 0 else 0
+
+        total_hits = sum(d.get('points_hit') or 0 for d in decisions)
+        avg_hits_per_season = total_hits / 4 if total_gws > 0 else 0  # Normalize to points
+
+        # Risk profile
+        avg_template_score = sum(float(d.get('team_template_score') or 0) for d in decisions) / total_gws if total_gws > 0 else 0
+        template_deviation = 1 - avg_template_score
+
+        avg_differentials = sum(d.get('differentials_count') or 0 for d in decisions) / total_gws if total_gws > 0 else 0
+        differentials_affinity = min(avg_differentials / 5, 1.0)  # Normalize to 0-1
+
+        # Reaction patterns
+        panic_transfers = 0
+        green_holds = 0
+        for i, d in enumerate(decisions[1:], 1):
+            prev = decisions[i-1]
+            prev_rank_change = prev.get('rank_change')
+            curr_transfers = d.get('transfers_count', 0)
+
+            if prev_rank_change is not None:
+                if prev_rank_change < 0 and curr_transfers > 1:  # Red arrow followed by multiple transfers
+                    panic_transfers += 1
+                elif prev_rank_change > 0 and curr_transfers == 0:  # Green arrow followed by hold
+                    green_holds += 1
+
+        panic_rate = panic_transfers / (total_gws - 1) if total_gws > 1 else 0
+        green_hold_rate = green_holds / (total_gws - 1) if total_gws > 1 else 0
+
+        # Classify archetype
+        archetype = self._classify_archetype(
+            captain_template_rate,
+            differentials_affinity,
+            form_chaser_rate,
+            fixture_targeter_rate,
+            panic_rate,
+            hit_taker_rate
+        )
+
+        # Confidence score based on sample size
+        confidence = min(total_gws / 10, 1.0)  # Full confidence after 10 GWs
+
+        # Store profile
+        query = """
+            INSERT INTO manager_profiles (
+                user_id, season,
+                captain_template_rate, captain_avg_ownership,
+                early_transfer_rate, form_chaser_rate, fixture_targeter_rate,
+                hit_taker_rate, avg_hits_per_season,
+                differentials_affinity, template_deviation,
+                panic_transfer_rate, green_arrow_hold_rate,
+                manager_archetype, confidence_score
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+            )
+            ON CONFLICT (user_id, season)
+            DO UPDATE SET
+                captain_template_rate = EXCLUDED.captain_template_rate,
+                captain_avg_ownership = EXCLUDED.captain_avg_ownership,
+                early_transfer_rate = EXCLUDED.early_transfer_rate,
+                form_chaser_rate = EXCLUDED.form_chaser_rate,
+                fixture_targeter_rate = EXCLUDED.fixture_targeter_rate,
+                hit_taker_rate = EXCLUDED.hit_taker_rate,
+                avg_hits_per_season = EXCLUDED.avg_hits_per_season,
+                differentials_affinity = EXCLUDED.differentials_affinity,
+                template_deviation = EXCLUDED.template_deviation,
+                panic_transfer_rate = EXCLUDED.panic_transfer_rate,
+                green_arrow_hold_rate = EXCLUDED.green_arrow_hold_rate,
+                manager_archetype = EXCLUDED.manager_archetype,
+                confidence_score = EXCLUDED.confidence_score,
+                updated_at = NOW()
+        """
+
+        self.execute_write(query, (
+            user_id, self.CURRENT_SEASON,
+            captain_template_rate, captain_avg_ownership,
+            early_transfer_rate, form_chaser_rate, fixture_targeter_rate,
+            hit_taker_rate, avg_hits_per_season,
+            differentials_affinity, template_deviation,
+            panic_rate, green_hold_rate,
+            archetype, confidence
+        ))
+
+        profile = {
+            'user_id': user_id,
+            'season': self.CURRENT_SEASON,
+            'captain_template_rate': captain_template_rate,
+            'captain_avg_ownership': captain_avg_ownership,
+            'early_transfer_rate': early_transfer_rate,
+            'form_chaser_rate': form_chaser_rate,
+            'fixture_targeter_rate': fixture_targeter_rate,
+            'hit_taker_rate': hit_taker_rate,
+            'differentials_affinity': differentials_affinity,
+            'template_deviation': template_deviation,
+            'panic_transfer_rate': panic_rate,
+            'green_arrow_hold_rate': green_hold_rate,
+            'manager_archetype': archetype,
+            'confidence_score': confidence,
+            'total_gameweeks': total_gws
+        }
+
+        logger.info(f"Updated profile for user {user_id}: {archetype}")
+        return profile
+
+    def _classify_archetype(
+        self,
+        captain_template_rate: float,
+        differentials_affinity: float,
+        form_chaser_rate: float,
+        fixture_targeter_rate: float,
+        panic_rate: float,
+        hit_taker_rate: float
+    ) -> str:
+        """Classify manager into an archetype based on behavioral metrics"""
+
+        # High template following + low differentials = template_follower
+        if captain_template_rate > 0.7 and differentials_affinity < 0.2:
+            return 'template_follower'
+
+        # Low template + high differentials = contrarian
+        if captain_template_rate < 0.3 and differentials_affinity > 0.4:
+            return 'contrarian'
+
+        # High form chasing = form_chaser
+        if form_chaser_rate > 0.6:
+            return 'form_chaser'
+
+        # High fixture targeting = fixture_trader
+        if fixture_targeter_rate > 0.6:
+            return 'fixture_trader'
+
+        # High panic rate = reactive_manager
+        if panic_rate > 0.4:
+            return 'reactive_manager'
+
+        # High hit rate = aggressive_trader
+        if hit_taker_rate > 0.4:
+            return 'aggressive_trader'
+
+        # Default
+        return 'balanced'
+
+    # =========================================================================
+    # QUERY METHODS
+    # =========================================================================
+
+    def get_profile(self, user_id: int) -> Optional[Dict]:
+        """Get manager profile for a user"""
+        query = """
+            SELECT * FROM manager_profiles
+            WHERE user_id = %s AND season = %s
+        """
+        results = self.execute_query(query, (user_id, self.CURRENT_SEASON))
+        return results[0] if results else None
+
+    def get_recent_decisions(self, user_id: int, limit: int = 5) -> List[Dict]:
+        """Get user's recent gameweek decisions"""
+        query = """
+            SELECT * FROM manager_decisions
+            WHERE user_id = %s AND season = %s
+            ORDER BY gameweek DESC
+            LIMIT %s
+        """
+        decisions = self.execute_query(query, (user_id, self.CURRENT_SEASON, limit))
+
+        # Parse JSON fields
+        for d in decisions:
+            for field in ['transfers_in', 'transfers_out']:
+                if d.get(field) and isinstance(d[field], str):
+                    d[field] = json.loads(d[field])
+
+        return decisions
+
+    def get_decision_streak(self, user_id: int) -> Dict:
+        """Calculate current streak of green/red arrows"""
+        decisions = self.get_recent_decisions(user_id, limit=10)
+
+        streak_type = None
+        streak_count = 0
+
+        for d in decisions:
+            rank_change = d.get('rank_change')
+            if rank_change is None:
+                break
+
+            current_type = 'green' if rank_change > 0 else 'red'
+
+            if streak_type is None:
+                streak_type = current_type
+                streak_count = 1
+            elif current_type == streak_type:
+                streak_count += 1
+            else:
+                break
+
+        return {
+            'type': streak_type,
+            'count': streak_count
+        }
+
+    # =========================================================================
+    # CONTEXT BUILDING FOR AI
+    # =========================================================================
+
+    def get_dna_context_for_ai(self, user_id: int) -> str:
+        """
+        Build a formatted context string for the AI Scout prompt.
+        """
+        profile = self.get_profile(user_id)
+
+        if not profile:
+            return "--- MANAGER DNA ---\nNo behavioral profile available yet. We need more gameweeks of data.\n---"
+
+        archetype = profile.get('manager_archetype', 'unknown')
+        archetype_desc = self.ARCHETYPES.get(archetype, 'Unknown play style')
+
+        # Get streak info
+        streak = self.get_decision_streak(user_id)
+        streak_str = f"{streak['count']} {streak['type']} arrows" if streak['type'] else "No streak data"
+
+        # Format risk profile
+        diff_affinity = float(profile.get('differentials_affinity', 0))
+        if diff_affinity > 0.5:
+            risk_level = "High (loves differentials)"
+        elif diff_affinity > 0.25:
+            risk_level = "Medium"
+        else:
+            risk_level = "Low (prefers template)"
+
+        # Format captain style
+        cap_template = float(profile.get('captain_template_rate', 0))
+        if cap_template > 0.7:
+            captain_style = "Template follower (usually picks popular captains)"
+        elif cap_template > 0.4:
+            captain_style = "Mixed (sometimes contrarian)"
+        else:
+            captain_style = "Contrarian (often picks differential captains)"
+
+        # Format transfer timing
+        early_rate = float(profile.get('early_transfer_rate', 0))
+        if early_rate > 0.6:
+            timing_style = "Early mover (transfers Mon-Wed)"
+        elif early_rate > 0.3:
+            timing_style = "Mid-week transfers"
+        else:
+            timing_style = "Deadline day trader"
+
+        context = f"""--- MANAGER DNA (Behavioral Profile) ---
+Archetype: {archetype.replace('_', ' ').title()}
+Description: {archetype_desc}
+Confidence: {float(profile.get('confidence_score', 0))*100:.0f}% (based on {int(profile.get('confidence_score', 0)*10)} gameweeks)
+
+Current Streak: {streak_str}
+
+Captain Style: {captain_style}
+  - Template rate: {cap_template*100:.0f}% of captains are popular picks
+  - Avg captain ownership: {float(profile.get('captain_avg_ownership', 0)):.1f}%
+
+Transfer Behavior:
+  - Timing: {timing_style}
+  - Form chasing: {float(profile.get('form_chaser_rate', 0))*100:.0f}% of transfers chase recent form
+  - Fixture trading: {float(profile.get('fixture_targeter_rate', 0))*100:.0f}% target easy fixtures
+  - Hit taking: {float(profile.get('hit_taker_rate', 0))*100:.0f}% of gameweeks involve hits
+
+Risk Profile: {risk_level}
+  - Differentials affinity: {diff_affinity*100:.0f}%
+  - Template deviation: {float(profile.get('template_deviation', 0))*100:.0f}%
+
+Reaction Patterns:
+  - Panic transfer rate: {float(profile.get('panic_transfer_rate', 0))*100:.0f}% (transfers after red arrows)
+  - Hold rate after green: {float(profile.get('green_arrow_hold_rate', 0))*100:.0f}%
+---"""
+
+        return context
+
+
+# Convenience function for quick access
+def get_dna_service() -> ManagerDNAService:
+    """Get a ManagerDNAService instance"""
+    return ManagerDNAService()
+
+
+# CLI for testing
+if __name__ == "__main__":
+    print("Testing Manager DNA Service")
+    print("=" * 50)
+
+    service = ManagerDNAService()
+
+    # Test user creation
+    print("\nTesting user creation...")
+    user_id = service.create_or_get_user("test@example.com", 12345)
+    print(f"User ID: {user_id}")
+
+    # Test profile (will be empty without recorded decisions)
+    print("\nTesting profile retrieval...")
+    profile = service.get_profile(user_id)
+    print(f"Profile: {profile}")
+
+    # Test AI context
+    print("\n" + "=" * 50)
+    print("AI Context:")
+    print(service.get_dna_context_for_ai(user_id))
