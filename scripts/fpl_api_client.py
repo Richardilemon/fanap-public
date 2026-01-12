@@ -6,6 +6,7 @@ import requests
 import time
 import logging
 from typing import Dict, List, Optional
+from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +15,48 @@ FPL_BASE_URL = "https://fantasy.premierleague.com/api"
 
 # Rate limiting - be respectful to the API
 REQUEST_DELAY = 0.5  # seconds between requests
+
+# Global cache for expensive API calls
+_api_cache = {}
+_cache_timestamps = {}
+
+# Cache TTL in seconds
+CACHE_TTL = {
+    'bootstrap-static': 300,  # 5 minutes - rarely changes
+    'team_info': 120,  # 2 minutes
+    'team_picks': 60,  # 1 minute
+    'default': 60
+}
+
+
+def get_cache_key(endpoint: str, *args) -> str:
+    """Generate cache key from endpoint and args"""
+    return f"{endpoint}:{':'.join(str(a) for a in args)}"
+
+
+def get_cached(key: str):
+    """Get value from cache if not expired"""
+    if key in _api_cache and key in _cache_timestamps:
+        # Determine TTL based on endpoint
+        endpoint = key.split(':')[0]
+        ttl = CACHE_TTL.get(endpoint, CACHE_TTL['default'])
+
+        if datetime.now() - _cache_timestamps[key] < timedelta(seconds=ttl):
+            return _api_cache[key]
+    return None
+
+
+def set_cached(key: str, value):
+    """Set value in cache with timestamp"""
+    _api_cache[key] = value
+    _cache_timestamps[key] = datetime.now()
+
+
+def clear_cache():
+    """Clear all cached data"""
+    global _api_cache, _cache_timestamps
+    _api_cache = {}
+    _cache_timestamps = {}
 
 
 class FPLAPIClient:
@@ -65,7 +108,16 @@ class FPLAPIClient:
         Returns:
             Dict with team overview
         """
-        return self._make_request(f'entry/{team_id}')
+        # Check cache first
+        cache_key = get_cache_key('team_info', team_id)
+        cached = get_cached(cache_key)
+        if cached:
+            return cached
+
+        data = self._make_request(f'entry/{team_id}')
+        if data:
+            set_cached(cache_key, data)
+        return data
 
     def get_team_history(self, team_id: int) -> Optional[Dict]:
         """
@@ -307,7 +359,7 @@ class FPLAPIClient:
     def get_bootstrap_static(self) -> Optional[Dict]:
         """
         Fetch bootstrap-static data (master data with teams, players, gameweeks)
-        
+
         Returns:
             Dict containing:
             - events: List of gameweeks
@@ -315,14 +367,22 @@ class FPLAPIClient:
             - elements: List of all players
             - element_types: Player positions
         """
+        # Check cache first
+        cache_key = get_cache_key('bootstrap-static')
+        cached = get_cached(cache_key)
+        if cached:
+            return cached
+
         logger.info("Fetching bootstrap-static data...")
         data = self._make_request('bootstrap-static')
-        
+
         if data:
             logger.info(f"✅ Fetched {len(data.get('teams', []))} teams, "
                        f"{len(data.get('elements', []))} players, "
                        f"{len(data.get('events', []))} gameweeks")
-        
+            # Cache the result
+            set_cached(cache_key, data)
+
         return data
     
     def get_fixtures(self) -> Optional[List[Dict]]:

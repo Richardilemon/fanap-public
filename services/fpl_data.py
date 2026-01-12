@@ -8,11 +8,41 @@ from psycopg2 import pool
 from functools import lru_cache
 from dotenv import load_dotenv
 import time
+from datetime import datetime, timedelta
 
 load_dotenv()
 
 # Global connection pool
 _connection_pool = None
+
+# Query result cache
+_query_cache = {}
+_query_cache_time = {}
+
+# Cache TTL in seconds
+QUERY_CACHE_TTL = {
+    'current_gameweek': 60,  # 1 minute
+    'next_deadline': 60,
+    'league_leaders': 300,  # 5 minutes
+    'all_teams': 300,
+    'default': 30
+}
+
+
+def get_query_cache(key: str):
+    """Get cached query result if not expired"""
+    if key in _query_cache and key in _query_cache_time:
+        cache_type = key.split(':')[0]
+        ttl = QUERY_CACHE_TTL.get(cache_type, QUERY_CACHE_TTL['default'])
+        if datetime.now() - _query_cache_time[key] < timedelta(seconds=ttl):
+            return _query_cache[key]
+    return None
+
+
+def set_query_cache(key: str, value):
+    """Set query result in cache"""
+    _query_cache[key] = value
+    _query_cache_time[key] = datetime.now()
 
 
 def get_connection_pool(force_new=False):
@@ -83,6 +113,11 @@ class FPLDataService:
 
     def get_current_gameweek(self):
         """Get the current gameweek based on game_weeks deadline"""
+        cache_key = 'current_gameweek'
+        cached = get_query_cache(cache_key)
+        if cached is not None:
+            return cached
+
         query = f"""
             SELECT gameweek
             FROM game_weeks
@@ -92,10 +127,17 @@ class FPLDataService:
             LIMIT 1
         """
         result = self.execute_query(query)
-        return result[0]['gameweek'] if result else 1
+        gw = result[0]['gameweek'] if result else 1
+        set_query_cache(cache_key, gw)
+        return gw
 
     def get_next_deadline(self):
         """Get the deadline for the next gameweek"""
+        cache_key = 'next_deadline'
+        cached = get_query_cache(cache_key)
+        if cached is not None:
+            return cached
+
         query = f"""
             SELECT gameweek, deadline
             FROM game_weeks
@@ -105,7 +147,9 @@ class FPLDataService:
             LIMIT 1
         """
         result = self.execute_query(query)
-        return result[0] if result else None
+        deadline = result[0] if result else None
+        set_query_cache(cache_key, deadline)
+        return deadline
 
     def get_top_gw_performers(self, gameweek, limit=10):
         """Get top performers for a specific gameweek"""
@@ -152,6 +196,11 @@ class FPLDataService:
         Fetch all league leaders data in a single optimized query.
         Returns dict with: current_gw, top_scorers, top_assisters, top_points, defense_stats, attack_stats
         """
+        cache_key = 'league_leaders'
+        cached = get_query_cache(cache_key)
+        if cached is not None:
+            return cached
+
         query = f"""
             WITH current_gw AS (
                 SELECT gameweek FROM game_weeks
@@ -255,6 +304,7 @@ class FPLDataService:
                     'games': row['col4']
                 })
 
+        set_query_cache(cache_key, data)
         return data
 
     def get_total_players(self):

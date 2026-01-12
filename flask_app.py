@@ -3,10 +3,16 @@ Fanap - Flask Application
 FPL Analytics Dashboard
 """
 import os
+import time
 from flask import Flask, render_template, redirect, url_for
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Context processor cache (shared across requests)
+_context_cache = {}
+_context_cache_time = 0
+CONTEXT_CACHE_TTL = 60  # 1 minute
 
 # Create Flask app
 app = Flask(__name__)
@@ -146,24 +152,26 @@ def dashboard():
     )
 
 
-@app.context_processor
-def inject_globals():
-    """Inject global variables into all templates"""
-    from flask import session
+def _get_cached_gw_context():
+    """Get cached gameweek context (shared across all requests)"""
+    global _context_cache, _context_cache_time
+
+    now = time.time()
+    if _context_cache and (now - _context_cache_time) < CONTEXT_CACHE_TTL:
+        return _context_cache
+
     from datetime import datetime
     from services.fpl_data import get_fpl_service
-    service = get_fpl_service()
+    from scripts.fpl_api_client import FPLAPIClient
 
+    service = get_fpl_service()
     current_gw = service.get_current_gameweek()
 
-    # Get gameweek status and next deadline
     gw_finished = False
     next_gw = None
-    next_deadline = None
     deadline_countdown = None
 
     try:
-        from scripts.fpl_api_client import FPLAPIClient
         client = FPLAPIClient()
         bootstrap = client.get_bootstrap_static()
         if bootstrap:
@@ -175,8 +183,8 @@ def inject_globals():
                     deadline_str = event.get('deadline_time')
                     if deadline_str:
                         next_deadline = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
-                        now = datetime.now(next_deadline.tzinfo)
-                        delta = next_deadline - now
+                        now_dt = datetime.now(next_deadline.tzinfo)
+                        delta = next_deadline - now_dt
                         if delta.total_seconds() > 0:
                             days = delta.days
                             hours = delta.seconds // 3600
@@ -190,7 +198,26 @@ def inject_globals():
     except Exception as e:
         print(f"Error getting gameweek status: {e}")
 
-    # Get manager info if team is connected
+    _context_cache = {
+        'current_gameweek': current_gw,
+        'gw_finished': gw_finished,
+        'next_gameweek': next_gw,
+        'deadline_countdown': deadline_countdown,
+        'season': service.CURRENT_SEASON,
+    }
+    _context_cache_time = now
+    return _context_cache
+
+
+@app.context_processor
+def inject_globals():
+    """Inject global variables into all templates"""
+    from flask import session
+
+    # Get cached gameweek context (doesn't change per-user)
+    context = _get_cached_gw_context().copy()
+
+    # Add user-specific data (not cached)
     manager_name = None
     team_name = None
     if 'fpl_team_id' in session:
@@ -204,16 +231,13 @@ def inject_globals():
         except Exception:
             pass
 
-    return {
-        'current_gameweek': current_gw,
-        'gw_finished': gw_finished,
-        'next_gameweek': next_gw,
-        'deadline_countdown': deadline_countdown,
-        'season': service.CURRENT_SEASON,
+    context.update({
         'manager_name': manager_name,
         'team_name': team_name,
         'team_connected': 'fpl_team_id' in session
-    }
+    })
+
+    return context
 
 
 # FDR color helper for templates

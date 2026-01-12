@@ -105,3 +105,33 @@ CREATE TABLE IF NOT EXISTS teams_history(
     position INTEGER,
     PRIMARY KEY (season, code)
 );
+
+-- ============================================================================
+-- INDEXES FOR PERFORMANCE OPTIMIZATION
+-- ============================================================================
+
+-- Fixtures indexes (common queries by season and gameweek)
+CREATE INDEX IF NOT EXISTS idx_fixtures_season ON fixtures(season);
+CREATE INDEX IF NOT EXISTS idx_fixtures_gameweek ON fixtures(gameweek);
+CREATE INDEX IF NOT EXISTS idx_fixtures_season_gameweek ON fixtures(season, gameweek);
+CREATE INDEX IF NOT EXISTS idx_fixtures_kickoff ON fixtures(kickoff_time);
+
+-- Player gameweek stats indexes
+CREATE INDEX IF NOT EXISTS idx_pgs_season ON player_gameweek_stats(season);
+CREATE INDEX IF NOT EXISTS idx_pgs_gameweek ON player_gameweek_stats(gameweek);
+CREATE INDEX IF NOT EXISTS idx_pgs_player ON player_gameweek_stats(player_name);
+CREATE INDEX IF NOT EXISTS idx_pgs_season_gameweek ON player_gameweek_stats(season, gameweek);
+
+-- Players indexes (common queries by team, position, status)
+CREATE INDEX IF NOT EXISTS idx_players_team ON players(team_code);
+CREATE INDEX IF NOT EXISTS idx_players_position ON players(position);
+CREATE INDEX IF NOT EXISTS idx_players_status ON players(status);
+CREATE INDEX IF NOT EXISTS idx_players_cost ON players(now_cost);
+
+-- Teams indexes
+CREATE INDEX IF NOT EXISTS idx_teams_season ON teams(season);
+CREATE INDEX IF NOT EXISTS idx_teams_id ON teams(id);
+CREATE INDEX IF NOT EXISTS idx_teams_season_id ON teams(season, id);
+
+-- Game weeks indexes
+CREATE INDEX IF NOT EXISTS idx_gw_deadline ON game_weeks(deadline);
