@@ -268,4 +268,10 @@ def fdr_border_filter(difficulty):
 
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5001)
+    is_production = os.environ.get('FLASK_ENV') == 'production'
+    
+    app.run(
+        debug=not is_production,
+        host='0.0.0.0',
+        port=int(os.environ.get('PORT', 5001))
+    )
