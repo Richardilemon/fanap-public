@@ -9,8 +9,17 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import logging
 import json
+from decimal import Decimal
 
 from dotenv import load_dotenv
+
+
+class DecimalEncoder(json.JSONEncoder):
+    """JSON encoder that handles Decimal types"""
+    def default(self, obj):
+        if isinstance(obj, Decimal):
+            return float(obj)
+        return super().default(obj)
 
 load_dotenv()
 
@@ -286,10 +295,10 @@ class HerdPressureService:
             metrics['third_captain_id'],
             metrics['third_captain_name'],
             metrics['third_captain_pct'],
-            json.dumps(metrics['template_players']),
-            json.dumps(metrics['biggest_risers']),
-            json.dumps(metrics['biggest_fallers']),
-            json.dumps(metrics['contrarian_picks'])
+            json.dumps(metrics['template_players'], cls=DecimalEncoder),
+            json.dumps(metrics['biggest_risers'], cls=DecimalEncoder),
+            json.dumps(metrics['biggest_fallers'], cls=DecimalEncoder),
+            json.dumps(metrics['contrarian_picks'], cls=DecimalEncoder)
         ))
 
         logger.info(f"Herd metrics calculated and stored for GW{gameweek}")
