@@ -174,12 +174,95 @@
             </div>
         </aside>
 
+        <!-- Mobile Sidebar Overlay -->
+        <div id="mobile-menu-overlay" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden" aria-hidden="true"></div>
+
+        <!-- Mobile Sidebar -->
+        <aside id="mobile-sidebar" class="fixed inset-y-0 left-0 w-72 bg-card-dark border-r border-border-dark flex-col z-50 hidden md:hidden transform transition-transform duration-300">
+            <div class="flex flex-col h-full p-4 justify-between">
+                <div class="flex flex-col gap-6">
+                    <!-- Header with close button -->
+                    <div class="flex justify-between items-center px-2">
+                        <div class="flex gap-3 items-center">
+                            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Fanap Logo" class="size-10 rounded-lg shadow-glow">
+                            <div class="flex flex-col">
+                                <h1 class="text-white text-xl font-condensed font-bold leading-none tracking-tight uppercase">Fanap</h1>
+                                <p class="text-primary text-[10px] font-medium tracking-wider uppercase">Pro Analytics</p>
+                            </div>
+                        </div>
+                        <button id="mobile-menu-close" class="text-gray-400 hover:text-white transition-colors">
+                            <span class="material-symbols-outlined">close</span>
+                        </button>
+                    </div>
+                    <!-- Navigation -->
+                    <nav class="flex flex-col gap-1">
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'dashboard' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('dashboard') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'dashboard' else '' }} group-hover:text-primary transition-colors">dashboard</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'dashboard' else 'font-medium' }}">Dashboard</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'league_leaders' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('league.league_leaders') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'league_leaders' else '' }} group-hover:text-primary transition-colors">trophy</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'league_leaders' else 'font-medium' }}">League Leaders</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'my_team' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('my_team.my_team') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'my_team' else '' }} group-hover:text-primary transition-colors">group</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'my_team' else 'font-medium' }}">My Team</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'fixtures' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('fixtures.fixtures') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'fixtures' else '' }} group-hover:text-primary transition-colors">calendar_month</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'fixtures' else 'font-medium' }}">Fixtures</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'transfers' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('transfers.transfers') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'transfers' else '' }} group-hover:text-primary transition-colors">compare_arrows</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'transfers' else 'font-medium' }}">Transfer Market</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'analysis' else 'font-medium' }}">Analysis</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'scout' else 'font-medium' }}">AI Scout</p>
+                        </a>
+                    </nav>
+                </div>
+                <!-- Bottom section -->
+                <div class="flex flex-col gap-2">
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'settings' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.settings') }}">
+                        <span class="material-symbols-outlined {{ 'text-primary' if active_page == 'settings' else 'group-hover:text-primary' }} transition-colors">settings</span>
+                        <p class="text-sm font-medium">Settings</p>
+                    </a>
+                    {% if team_connected %}
+                    <a href="{{ url_for('settings.profile') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
+                        <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center">
+                            <span class="text-primary text-sm font-bold">{{ manager_name[:2] | upper if manager_name else 'FP' }}</span>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                            <p class="text-xs text-gray-500 truncate">{{ team_name or 'Season ' ~ season }}</p>
+                        </div>
+                    </a>
+                    {% else %}
+                    <a href="{{ url_for('my_team.connect') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
+                        <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center">
+                            <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                            <p class="text-xs text-gray-600">Season {{ season }}</p>
+                        </div>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </aside>
+
         <!-- Main Content Area -->
         <div class="flex flex-1 flex-col h-full overflow-hidden relative bg-background-dark">
             <!-- Header -->
             <header class="flex items-center justify-between border-b border-border-dark bg-card-dark/80 backdrop-blur-md px-6 py-3 z-10 sticky top-0">
                 <div class="flex items-center gap-4">
-                    <button class="md:hidden text-white">
+                    <button id="mobile-menu-btn" class="md:hidden text-white hover:text-primary transition-colors">
                         <span class="material-symbols-outlined">menu</span>
                     </button>
                     <!-- Current GW Status -->
@@ -224,5 +307,33 @@
             </main>
         </div>
     </div>
+
+    <!-- Mobile Menu Script -->
+    <script>
+        (function() {
+            const menuBtn = document.getElementById('mobile-menu-btn');
+            const closeBtn = document.getElementById('mobile-menu-close');
+            const sidebar = document.getElementById('mobile-sidebar');
+            const overlay = document.getElementById('mobile-menu-overlay');
+
+            function openMenu() {
+                sidebar.classList.remove('hidden');
+                sidebar.classList.add('flex');
+                overlay.classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+            }
+
+            function closeMenu() {
+                sidebar.classList.add('hidden');
+                sidebar.classList.remove('flex');
+                overlay.classList.add('hidden');
+                document.body.style.overflow = '';
+            }
+
+            menuBtn.addEventListener('click', openMenu);
+            closeBtn.addEventListener('click', closeMenu);
+            overlay.addEventListener('click', closeMenu);
+        })();
+    </script>
 </body>
 </html>
