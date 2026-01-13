@@ -3,141 +3,355 @@
 {% block title %}Fanap: Analysis - Comparison{% endblock %}
 
 {% block content %}
-<!-- Page Header -->
 <div class="flex flex-col gap-6">
-    <div class="flex justify-between items-end">
-        <div>
-            <div class="flex items-center gap-2 text-sm font-condensed mb-1 uppercase tracking-wider">
-                <span class="text-gray-500 font-semibold">Analysis</span>
-                <span class="material-symbols-outlined text-gray-600 text-xs">chevron_right</span>
-                <span class="text-primary font-bold">Comparison</span>
-            </div>
-            <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">Player Comparison</h1>
-            <p class="text-gray-400 text-sm mt-1">Head-to-head analysis of two players.</p>
+    <!-- Page Header -->
+    <div class="flex flex-col gap-2">
+        <div class="flex items-center gap-2 text-sm text-gray-400 mb-1">
+            <span>Analysis</span>
+            <span class="material-symbols-outlined text-[12px]">chevron_right</span>
+            <span class="text-white font-medium">Comparison</span>
         </div>
+        <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">Player Comparison</h1>
+        <p class="text-gray-400">Deep dive into player statistics, performance metrics, and match-up analysis.</p>
     </div>
-</div>
 
-<!-- Player Selection -->
-<div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
-    <form action="{{ url_for('analysis.compare') }}" method="get" class="flex flex-col md:flex-row gap-4 items-end">
-        <div class="flex-1">
-            <label class="text-xs text-gray-400 uppercase tracking-wider mb-2 block font-condensed">Player 1</label>
-            <input type="text" name="p1" value="{{ player1_name }}" placeholder="e.g., Haaland"
-                   class="w-full bg-background-dark border border-border-dark rounded-lg px-4 py-3 text-white focus:border-primary focus:ring-1 focus:ring-primary outline-none"/>
-        </div>
-        <div class="flex items-center justify-center text-gray-500 font-bold text-xl px-4">
-            <span class="material-symbols-outlined">compare_arrows</span>
-        </div>
-        <div class="flex-1">
-            <label class="text-xs text-gray-400 uppercase tracking-wider mb-2 block font-condensed">Player 2</label>
-            <input type="text" name="p2" value="{{ player2_name }}" placeholder="e.g., Salah"
-                   class="w-full bg-background-dark border border-border-dark rounded-lg px-4 py-3 text-white focus:border-primary focus:ring-1 focus:ring-primary outline-none"/>
-        </div>
-        <button type="submit" class="bg-primary text-black font-bold px-8 py-3 rounded-lg hover:bg-primary/90 transition-colors font-condensed uppercase">
-            Compare
-        </button>
-    </form>
-</div>
-
-{% if comparison and comparison | length >= 2 %}
-<!-- Comparison Results -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    {% for player in comparison %}
-    <div class="bg-card-dark border {{ 'border-primary/30' if loop.index == 1 else 'border-border-dark' }} rounded-xl overflow-hidden shadow-lg">
-        <!-- Player Header -->
-        <div class="p-6 border-b border-border-dark {{ 'bg-primary/5' if loop.index == 1 else '' }}">
-            <div class="flex items-center gap-4">
-                <div class="size-16 rounded-full bg-gray-600 flex items-center justify-center text-2xl font-bold text-white border-2 {{ 'border-primary' if loop.index == 1 else 'border-border-dark' }}">
-                    {{ player.player_name[:2] | upper }}
-                </div>
-                <div>
-                    <h3 class="text-white font-condensed font-bold text-2xl uppercase">{{ player.player_name }}</h3>
-                    <p class="text-gray-400 text-sm">{{ player.team }} · <span class="text-primary">{{ player.position or '?' }}</span></p>
-                </div>
-            </div>
+    <!-- Player Selection Cards -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 relative">
+        <!-- VS Badge -->
+        <div class="absolute left-1/2 top-[120px] -translate-x-1/2 -translate-y-1/2 z-10 hidden lg:flex items-center justify-center size-12 bg-background-dark border-4 border-card-dark rounded-full text-white font-bold text-xs shadow-xl">
+            VS
         </div>
 
-        <!-- Stats Grid -->
-        <div class="p-6">
-            <div class="grid grid-cols-2 gap-4">
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Total Points</p>
-                    <p class="text-3xl font-bold {{ 'text-primary' if loop.index == 1 else 'text-white' }}">{{ player.points }}</p>
-                </div>
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Pts/Game</p>
-                    <p class="text-3xl font-bold text-white">{{ player.points_per_game }}</p>
-                </div>
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Goals</p>
-                    <p class="text-2xl font-bold text-white">{{ player.goals }}</p>
-                </div>
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Assists</p>
-                    <p class="text-2xl font-bold text-white">{{ player.assists }}</p>
-                </div>
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">xG</p>
-                    <p class="text-2xl font-bold text-primary">{{ player.avg_xg }}</p>
-                </div>
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">xA</p>
-                    <p class="text-2xl font-bold text-primary">{{ player.avg_xa }}</p>
-                </div>
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Bonus</p>
-                    <p class="text-2xl font-bold text-white">{{ player.bonus }}</p>
-                </div>
-                <div class="bg-background-dark rounded-lg p-4 text-center">
-                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Games</p>
-                    <p class="text-2xl font-bold text-white">{{ player.games_played }}</p>
-                </div>
+        <!-- Player 1 Selection -->
+        <form action="{{ url_for('analysis.compare') }}" method="get" class="flex flex-col gap-4">
+            <input type="hidden" name="p2" value="{{ player2_name }}"/>
+            <div class="relative">
+                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-primary material-symbols-outlined">search</span>
+                <input name="p1" value="{{ player1_name }}"
+                       class="w-full bg-card-dark border border-border-dark rounded-xl py-4 pl-12 pr-12 text-white focus:ring-1 focus:ring-primary focus:border-primary placeholder:text-gray-600 font-medium shadow-sm transition-all"
+                       placeholder="Select Player 1..." type="text"/>
+                {% if player1_name %}
+                <a href="{{ url_for('analysis.compare', p2=player2_name) }}" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white">
+                    <span class="material-symbols-outlined">close</span>
+                </a>
+                {% else %}
+                <button type="submit" class="absolute right-3 top-1/2 -translate-y-1/2 text-primary hover:text-white">
+                    <span class="material-symbols-outlined">arrow_forward</span>
+                </button>
+                {% endif %}
             </div>
 
-            <!-- Upcoming Fixtures -->
-            <div class="mt-6">
-                <h4 class="text-white font-condensed font-bold uppercase text-sm mb-3 flex items-center gap-2">
-                    <span class="material-symbols-outlined text-primary text-sm">calendar_month</span>
-                    Upcoming Fixtures
-                </h4>
-                <div class="flex gap-2">
-                    {% set fixtures = player1_fixtures if loop.index == 1 else player2_fixtures %}
-                    {% for fixture in fixtures[:5] %}
-                    <div class="flex-1 rounded-lg p-2 text-center {{ 'bg-fdr-2' if fixture.difficulty <= 2 else 'bg-fdr-3' if fixture.difficulty == 3 else 'bg-fdr-4' if fixture.difficulty == 4 else 'bg-fdr-5' }}">
-                        <p class="text-[10px] {{ 'text-black' if fixture.difficulty <= 3 else 'text-white' }} font-bold">{{ fixture.opponent }}</p>
-                        <p class="text-[8px] {{ 'text-black/60' if fixture.difficulty <= 3 else 'text-white/60' }}">{{ fixture.venue }}</p>
+            {% if comparison and comparison | length >= 1 %}
+            {% set p1 = comparison[0] %}
+            <div class="bg-card-dark border border-primary/30 rounded-xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-48 h-48 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+                <div class="flex items-center gap-6 relative z-10">
+                    <div class="size-24 rounded-full bg-gray-800 border-2 border-primary/50 flex items-center justify-center flex-shrink-0">
+                        <span class="text-3xl font-bold text-white">{{ p1.player_name[:2] | upper }}</span>
                     </div>
-                    {% else %}
-                    <p class="text-gray-500 text-sm">No upcoming fixtures</p>
-                    {% endfor %}
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="bg-primary/20 text-primary text-[10px] px-2 py-0.5 rounded border border-primary/30 font-bold uppercase tracking-wider">{{ p1.team }}</span>
+                            <span class="bg-gray-800 text-gray-400 text-[10px] px-2 py-0.5 rounded border border-gray-700 font-bold uppercase tracking-wider">{{ p1.position or '?' }}</span>
+                        </div>
+                        <h2 class="text-2xl font-bold text-white leading-tight font-condensed">{{ p1.player_name }}</h2>
+                        <div class="flex items-center gap-4 mt-2">
+                            <div>
+                                <p class="text-xs text-gray-500">Price</p>
+                                <p class="text-white font-bold">&pound;{{ p1.current_price }}m</p>
+                            </div>
+                            <div class="w-px h-6 bg-border-dark"></div>
+                            <div>
+                                <p class="text-xs text-gray-500">Selected</p>
+                                <p class="text-primary font-bold">{{ p1.ownership }}%</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </form>
+
+        <!-- Player 2 Selection -->
+        <form action="{{ url_for('analysis.compare') }}" method="get" class="flex flex-col gap-4">
+            <input type="hidden" name="p1" value="{{ player1_name }}"/>
+            <div class="relative">
+                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-primary material-symbols-outlined">search</span>
+                <input name="p2" value="{{ player2_name }}"
+                       class="w-full bg-card-dark border border-border-dark rounded-xl py-4 pl-12 pr-12 text-white focus:ring-1 focus:ring-primary focus:border-primary placeholder:text-gray-600 font-medium shadow-sm transition-all"
+                       placeholder="Select Player 2..." type="text"/>
+                {% if player2_name %}
+                <a href="{{ url_for('analysis.compare', p1=player1_name) }}" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white">
+                    <span class="material-symbols-outlined">close</span>
+                </a>
+                {% else %}
+                <button type="submit" class="absolute right-3 top-1/2 -translate-y-1/2 text-primary hover:text-white">
+                    <span class="material-symbols-outlined">arrow_forward</span>
+                </button>
+                {% endif %}
+            </div>
+
+            {% if comparison and comparison | length >= 2 %}
+            {% set p2 = comparison[1] %}
+            <div class="bg-card-dark border border-border-dark rounded-xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-48 h-48 bg-red-500/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+                <div class="flex items-center gap-6 relative z-10">
+                    <div class="size-24 rounded-full bg-gray-800 border-2 border-gray-700 flex items-center justify-center flex-shrink-0">
+                        <span class="text-3xl font-bold text-white">{{ p2.player_name[:2] | upper }}</span>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="bg-red-900/40 text-red-300 text-[10px] px-2 py-0.5 rounded border border-red-500/20 font-bold uppercase tracking-wider">{{ p2.team }}</span>
+                            <span class="bg-gray-800 text-gray-400 text-[10px] px-2 py-0.5 rounded border border-gray-700 font-bold uppercase tracking-wider">{{ p2.position or '?' }}</span>
+                        </div>
+                        <h2 class="text-2xl font-bold text-white leading-tight font-condensed">{{ p2.player_name }}</h2>
+                        <div class="flex items-center gap-4 mt-2">
+                            <div>
+                                <p class="text-xs text-gray-500">Price</p>
+                                <p class="text-white font-bold">&pound;{{ p2.current_price }}m</p>
+                            </div>
+                            <div class="w-px h-6 bg-border-dark"></div>
+                            <div>
+                                <p class="text-xs text-gray-500">Selected</p>
+                                <p class="text-white font-bold">{{ p2.ownership }}%</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if comparison and comparison | length >= 2 %}
+    {% set p1 = comparison[0] %}
+    {% set p2 = comparison[1] %}
+
+    <!-- Head-to-Head Stats Grid -->
+    <div>
+        <h3 class="text-white font-bold text-lg mb-4 flex items-center gap-2 font-condensed uppercase">
+            <span class="material-symbols-outlined text-primary">compare_arrows</span> Head-to-Head Stats
+        </h3>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <!-- Total Points -->
+            <div class="bg-card-dark border border-border-dark rounded-lg p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-xs text-gray-400 font-medium uppercase tracking-wider mb-2">Total Points</p>
+                <div class="flex items-center justify-center gap-4 w-full">
+                    <span class="text-xl font-bold {{ 'text-primary' if p1.points >= p2.points else 'text-gray-500' }}">{{ p1.points }}</span>
+                    <div class="h-4 w-px bg-border-dark"></div>
+                    <span class="text-xl font-bold {{ 'text-primary' if p2.points > p1.points else 'text-gray-500' }}">{{ p2.points }}</span>
+                </div>
+            </div>
+            <!-- Goals -->
+            <div class="bg-card-dark border border-border-dark rounded-lg p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-xs text-gray-400 font-medium uppercase tracking-wider mb-2">Goals</p>
+                <div class="flex items-center justify-center gap-4 w-full">
+                    <span class="text-xl font-bold {{ 'text-primary' if p1.goals >= p2.goals else 'text-gray-500' }}">{{ p1.goals }}</span>
+                    <div class="h-4 w-px bg-border-dark"></div>
+                    <span class="text-xl font-bold {{ 'text-primary' if p2.goals > p1.goals else 'text-gray-500' }}">{{ p2.goals }}</span>
+                </div>
+            </div>
+            <!-- Assists -->
+            <div class="bg-card-dark border border-border-dark rounded-lg p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-xs text-gray-400 font-medium uppercase tracking-wider mb-2">Assists</p>
+                <div class="flex items-center justify-center gap-4 w-full">
+                    <span class="text-xl font-bold {{ 'text-primary' if p1.assists >= p2.assists else 'text-gray-500' }}">{{ p1.assists }}</span>
+                    <div class="h-4 w-px bg-border-dark"></div>
+                    <span class="text-xl font-bold {{ 'text-primary' if p2.assists > p1.assists else 'text-gray-500' }}">{{ p2.assists }}</span>
+                </div>
+            </div>
+            <!-- xG -->
+            <div class="bg-card-dark border border-border-dark rounded-lg p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-xs text-gray-400 font-medium uppercase tracking-wider mb-2">xG (Expected)</p>
+                <div class="flex items-center justify-center gap-4 w-full">
+                    <span class="text-xl font-bold {{ 'text-primary' if p1.avg_xg >= p2.avg_xg else 'text-gray-500' }}">{{ p1.avg_xg }}</span>
+                    <div class="h-4 w-px bg-border-dark"></div>
+                    <span class="text-xl font-bold {{ 'text-primary' if p2.avg_xg > p1.avg_xg else 'text-gray-500' }}">{{ p2.avg_xg }}</span>
+                </div>
+            </div>
+            <!-- Pts/Game -->
+            <div class="bg-card-dark border border-border-dark rounded-lg p-4 flex flex-col items-center justify-center text-center col-span-2 md:col-span-1">
+                <p class="text-xs text-gray-400 font-medium uppercase tracking-wider mb-2">Pts/Game</p>
+                <div class="flex items-center justify-center gap-4 w-full">
+                    <span class="text-xl font-bold {{ 'text-primary' if (p1.points_per_game or 0) >= (p2.points_per_game or 0) else 'text-gray-500' }}">{{ p1.points_per_game or '0' }}</span>
+                    <div class="h-4 w-px bg-border-dark"></div>
+                    <span class="text-xl font-bold {{ 'text-primary' if (p2.points_per_game or 0) > (p1.points_per_game or 0) else 'text-gray-500' }}">{{ p2.points_per_game or '0' }}</span>
                 </div>
             </div>
         </div>
     </div>
-    {% endfor %}
-</div>
 
-{% elif player1_name and player2_name %}
-<!-- No results -->
-<div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center">
-    <span class="material-symbols-outlined text-4xl text-gray-500 mb-2">person_search</span>
-    <p class="text-gray-400">Could not find both players. Please check the names and try again.</p>
-</div>
-{% else %}
-<!-- Empty state -->
-<div class="bg-card-dark border border-border-dark rounded-xl p-12 text-center">
-    <span class="material-symbols-outlined text-6xl text-gray-600 mb-4">compare</span>
-    <h3 class="text-white font-condensed font-bold text-xl mb-2 uppercase">Compare Two Players</h3>
-    <p class="text-gray-400 max-w-md mx-auto">Enter two player names above to see a detailed head-to-head comparison of their stats, form, and upcoming fixtures.</p>
-    <div class="flex justify-center gap-4 mt-6">
-        <a href="{{ url_for('analysis.compare', p1='Haaland', p2='Salah') }}" class="text-primary hover:text-white text-sm font-medium transition-colors">
-            Try: Haaland vs Salah
-        </a>
-        <a href="{{ url_for('analysis.compare', p1='Palmer', p2='Saka') }}" class="text-primary hover:text-white text-sm font-medium transition-colors">
-            Try: Palmer vs Saka
-        </a>
+    <!-- Three Column Layout: Fixtures + Visual Comparison -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Player 1 Fixtures -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 flex flex-col">
+            <h4 class="text-white font-bold text-sm mb-4 border-b border-border-dark pb-2 font-condensed">{{ p1.player_name }}: Upcoming</h4>
+            <div class="flex flex-col gap-2">
+                {% for fixture in player1_fixtures[:4] %}
+                <div class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors">
+                    <div class="flex items-center gap-3">
+                        <span class="text-gray-400 text-xs font-mono">GW{{ fixture.gameweek }}</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-white font-medium text-sm">{{ fixture.opponent }}</span>
+                            <span class="text-xs text-gray-500">({{ fixture.venue }})</span>
+                        </div>
+                    </div>
+                    <div class="px-2 py-1 rounded text-[10px] font-bold
+                        {% if fixture.difficulty <= 2 %}bg-primary/20 text-primary border border-primary/20
+                        {% elif fixture.difficulty == 3 %}bg-gray-700 text-white
+                        {% else %}bg-red-500/20 text-red-500 border border-red-500/20{% endif %}">
+                        {{ fixture.difficulty }}
+                    </div>
+                </div>
+                {% else %}
+                <p class="text-gray-500 text-sm text-center py-4">No upcoming fixtures</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Visual Comparison (Center) -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 flex flex-col justify-between shadow-lg lg:order-2">
+            <h4 class="text-white font-bold text-sm mb-6 flex items-center gap-2 font-condensed">
+                <span class="material-symbols-outlined text-primary text-base">bar_chart</span> Visual Comparison
+            </h4>
+            <div class="flex flex-col justify-center gap-6 h-full">
+                <!-- Threat -->
+                {% set threat_total = (p1.threat or 0) + (p2.threat or 0) %}
+                {% set threat_p1_pct = ((p1.threat or 0) / threat_total * 100) if threat_total > 0 else 50 %}
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">
+                        <span>Threat</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold {{ 'text-white' if (p1.threat or 0) >= (p2.threat or 0) else 'text-gray-400' }} w-10 text-right">{{ (p1.threat or 0)|int }}</span>
+                        <div class="flex-1 h-2 bg-gray-800 rounded-full flex overflow-hidden">
+                            <div class="bg-primary h-full" style="width: {{ threat_p1_pct }}%"></div>
+                            <div class="bg-gray-600 h-full" style="width: {{ 100 - threat_p1_pct }}%"></div>
+                        </div>
+                        <span class="text-xs font-bold {{ 'text-white' if (p2.threat or 0) > (p1.threat or 0) else 'text-gray-400' }} w-10">{{ (p2.threat or 0)|int }}</span>
+                    </div>
+                </div>
+                <!-- Creativity -->
+                {% set crea_total = (p1.creativity or 0) + (p2.creativity or 0) %}
+                {% set crea_p1_pct = ((p1.creativity or 0) / crea_total * 100) if crea_total > 0 else 50 %}
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">
+                        <span>Creativity</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold {{ 'text-white' if (p1.creativity or 0) >= (p2.creativity or 0) else 'text-gray-400' }} w-10 text-right">{{ (p1.creativity or 0)|int }}</span>
+                        <div class="flex-1 h-2 bg-gray-800 rounded-full flex overflow-hidden">
+                            <div class="bg-primary h-full" style="width: {{ crea_p1_pct }}%"></div>
+                            <div class="bg-gray-600 h-full" style="width: {{ 100 - crea_p1_pct }}%"></div>
+                        </div>
+                        <span class="text-xs font-bold {{ 'text-white' if (p2.creativity or 0) > (p1.creativity or 0) else 'text-gray-400' }} w-10">{{ (p2.creativity or 0)|int }}</span>
+                    </div>
+                </div>
+                <!-- Influence -->
+                {% set infl_total = (p1.influence or 0) + (p2.influence or 0) %}
+                {% set infl_p1_pct = ((p1.influence or 0) / infl_total * 100) if infl_total > 0 else 50 %}
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">
+                        <span>Influence</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold {{ 'text-white' if (p1.influence or 0) >= (p2.influence or 0) else 'text-gray-400' }} w-10 text-right">{{ (p1.influence or 0)|int }}</span>
+                        <div class="flex-1 h-2 bg-gray-800 rounded-full flex overflow-hidden">
+                            <div class="bg-primary h-full" style="width: {{ infl_p1_pct }}%"></div>
+                            <div class="bg-gray-600 h-full" style="width: {{ 100 - infl_p1_pct }}%"></div>
+                        </div>
+                        <span class="text-xs font-bold {{ 'text-white' if (p2.influence or 0) > (p1.influence or 0) else 'text-gray-400' }} w-10">{{ (p2.influence or 0)|int }}</span>
+                    </div>
+                </div>
+                <!-- ICT Index -->
+                {% set ict_total = (p1.ict_index or 0) + (p2.ict_index or 0) %}
+                {% set ict_p1_pct = ((p1.ict_index or 0) / ict_total * 100) if ict_total > 0 else 50 %}
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">
+                        <span>ICT Index</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold {{ 'text-white' if (p1.ict_index or 0) >= (p2.ict_index or 0) else 'text-gray-400' }} w-10 text-right">{{ (p1.ict_index or 0)|int }}</span>
+                        <div class="flex-1 h-2 bg-gray-800 rounded-full flex overflow-hidden">
+                            <div class="bg-primary h-full" style="width: {{ ict_p1_pct }}%"></div>
+                            <div class="bg-gray-600 h-full" style="width: {{ 100 - ict_p1_pct }}%"></div>
+                        </div>
+                        <span class="text-xs font-bold {{ 'text-white' if (p2.ict_index or 0) > (p1.ict_index or 0) else 'text-gray-400' }} w-10">{{ (p2.ict_index or 0)|int }}</span>
+                    </div>
+                </div>
+            </div>
+            <!-- Legend -->
+            <div class="flex justify-center gap-6 mt-4 pt-4 border-t border-border-dark">
+                <div class="flex items-center gap-2">
+                    <div class="size-2 rounded-full bg-primary"></div>
+                    <span class="text-[10px] text-gray-400">{{ p1.player_name }}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="size-2 rounded-full bg-gray-600"></div>
+                    <span class="text-[10px] text-gray-400">{{ p2.player_name }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Player 2 Fixtures -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 flex flex-col lg:order-3">
+            <h4 class="text-white font-bold text-sm mb-4 border-b border-border-dark pb-2 font-condensed">{{ p2.player_name }}: Upcoming</h4>
+            <div class="flex flex-col gap-2">
+                {% for fixture in player2_fixtures[:4] %}
+                <div class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors">
+                    <div class="flex items-center gap-3">
+                        <span class="text-gray-400 text-xs font-mono">GW{{ fixture.gameweek }}</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-white font-medium text-sm">{{ fixture.opponent }}</span>
+                            <span class="text-xs text-gray-500">({{ fixture.venue }})</span>
+                        </div>
+                    </div>
+                    <div class="px-2 py-1 rounded text-[10px] font-bold
+                        {% if fixture.difficulty <= 2 %}bg-primary/20 text-primary border border-primary/20
+                        {% elif fixture.difficulty == 3 %}bg-gray-700 text-white
+                        {% else %}bg-red-500/20 text-red-500 border border-red-500/20{% endif %}">
+                        {{ fixture.difficulty }}
+                    </div>
+                </div>
+                {% else %}
+                <p class="text-gray-500 text-sm text-center py-4">No upcoming fixtures</p>
+                {% endfor %}
+            </div>
+        </div>
     </div>
+
+    {% elif player1_name and player2_name %}
+    <!-- No results -->
+    <div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center">
+        <span class="material-symbols-outlined text-4xl text-gray-500 mb-2">person_search</span>
+        <p class="text-gray-400">Could not find both players. Please check the names and try again.</p>
+    </div>
+
+    {% elif player1_name or player2_name %}
+    <!-- One player entered -->
+    <div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center">
+        <span class="material-symbols-outlined text-4xl text-gray-500 mb-2">person_add</span>
+        <p class="text-gray-400">Enter a second player to compare.</p>
+    </div>
+
+    {% else %}
+    <!-- Empty state -->
+    <div class="bg-card-dark border border-border-dark rounded-xl p-12 text-center">
+        <span class="material-symbols-outlined text-6xl text-gray-600 mb-4">compare</span>
+        <h3 class="text-white font-condensed font-bold text-xl mb-2 uppercase">Compare Two Players</h3>
+        <p class="text-gray-400 max-w-md mx-auto">Enter two player names above to see a detailed head-to-head comparison of their stats, form, and upcoming fixtures.</p>
+        <div class="flex flex-wrap justify-center gap-4 mt-6">
+            <a href="{{ url_for('analysis.compare', p1='Haaland', p2='Salah') }}" class="px-4 py-2 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 text-sm font-medium transition-colors border border-primary/20">
+                Haaland vs Salah
+            </a>
+            <a href="{{ url_for('analysis.compare', p1='Palmer', p2='Saka') }}" class="px-4 py-2 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 text-sm font-medium transition-colors border border-primary/20">
+                Palmer vs Saka
+            </a>
+            <a href="{{ url_for('analysis.compare', p1='Isak', p2='Watkins') }}" class="px-4 py-2 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 text-sm font-medium transition-colors border border-primary/20">
+                Isak vs Watkins
+            </a>
+        </div>
+    </div>
+    {% endif %}
 </div>
-{% endif %}
 {% endblock %}

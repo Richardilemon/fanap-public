@@ -691,7 +691,11 @@ class FPLDataService:
                     COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0) as games_played,
                     ROUND(SUM(pgs.total_points)::numeric / NULLIF(COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0), 0), 1) as points_per_game,
                     ROUND(MAX(pgs.value) / 10.0, 1) as current_price,
-                    ROUND(MAX(pgs.selected)::numeric / (SELECT total FROM total_mgrs) * 100, 1) as ownership
+                    ROUND(MAX(pgs.selected)::numeric / (SELECT total FROM total_mgrs) * 100, 1) as ownership,
+                    ROUND(SUM(pgs.influence), 1) as influence,
+                    ROUND(SUM(pgs.creativity), 1) as creativity,
+                    ROUND(SUM(pgs.threat), 1) as threat,
+                    ROUND(SUM(pgs.ict_index), 1) as ict_index
                 FROM player_gameweek_stats pgs
                 WHERE pgs.season = '{self.CURRENT_SEASON}'
                   AND (pgs.player_name ILIKE %s OR pgs.player_name ILIKE %s)
