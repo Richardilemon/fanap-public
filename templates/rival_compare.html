@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: {{ my_squad.team_name }} vs {{ opponent_squad.team_name }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+    <!-- Back Button & Header -->
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div class="flex items-center gap-4">
+            <a href="{{ url_for('rival.rival') }}" class="text-gray-400 hover:text-white transition-colors">
+                <span class="material-symbols-outlined">arrow_back</span>
+            </a>
+            <div>
+                <h1 class="text-white text-2xl md:text-3xl font-condensed font-bold uppercase tracking-wide flex items-center gap-3">
+                    <span class="material-symbols-outlined text-primary">swords</span>
+                    Head-to-Head
+                </h1>
+                <p class="text-gray-400 mt-1">GW{{ current_gw }} Squad Comparison</p>
+            </div>
+        </div>
+        <a href="{{ url_for('rival.clear_rival') }}" class="text-gray-400 hover:text-red-400 text-sm transition-colors flex items-center gap-1">
+            <span class="material-symbols-outlined text-sm">close</span>
+            Clear Rival
+        </a>
+    </div>
+
+    <!-- Strategy Banner -->
+    <div class="bg-gradient-to-r from-{{ 'green' if strategy.strategy == 'safe' else 'yellow' if strategy.strategy == 'balanced' else 'orange' if strategy.strategy == 'attack' else 'red' }}-500/20 to-transparent border border-{{ 'green' if strategy.strategy == 'safe' else 'yellow' if strategy.strategy == 'balanced' else 'orange' if strategy.strategy == 'attack' else 'red' }}-500/30 rounded-xl p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="material-symbols-outlined text-2xl {% if strategy.strategy == 'safe' %}text-green-400{% elif strategy.strategy == 'balanced' %}text-yellow-400{% elif strategy.strategy == 'attack' %}text-orange-400{% else %}text-red-400{% endif %}">
+                        {% if strategy.strategy == 'safe' %}shield{% elif strategy.strategy == 'balanced' %}balance{% elif strategy.strategy == 'attack' %}bolt{% else %}local_fire_department{% endif %}
+                    </span>
+                    <h2 class="text-white text-xl font-condensed font-bold uppercase">{{ strategy.strategy_name }}</h2>
+                    <span class="px-2 py-0.5 rounded-full text-xs font-bold uppercase {% if strategy.risk_level == 'low' %}bg-green-500/30 text-green-400{% elif strategy.risk_level == 'medium' %}bg-yellow-500/30 text-yellow-400{% elif strategy.risk_level == 'medium-high' %}bg-orange-500/30 text-orange-400{% elif strategy.risk_level == 'high' %}bg-red-500/30 text-red-400{% else %}bg-red-600/30 text-red-300{% endif %}">
+                        {{ strategy.risk_level }} risk
+                    </span>
+                </div>
+                <p class="text-gray-300">{{ strategy.reasoning }}</p>
+                <p class="text-gray-400 text-sm mt-2"><strong class="text-white">Captain Advice:</strong> {{ strategy.captain_advice }}</p>
+            </div>
+            <div class="flex-shrink-0 text-center p-4 bg-black/30 rounded-xl">
+                <p class="text-gray-400 text-sm uppercase tracking-wider">Points Gap</p>
+                <p class="text-3xl font-bold font-mono {% if comparison.points_gap > 0 %}text-green-400{% elif comparison.points_gap < 0 %}text-red-400{% else %}text-gray-400{% endif %}">
+                    {{ '+' if comparison.points_gap > 0 else '' }}{{ comparison.points_gap }}
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Team Comparison Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- My Team -->
+        <div class="bg-card-dark border border-primary/30 rounded-xl overflow-hidden">
+            <div class="bg-primary/10 px-6 py-4 border-b border-primary/20">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-primary text-xs uppercase tracking-wider font-bold">Your Team</p>
+                        <h3 class="text-white text-lg font-bold font-condensed">{{ my_squad.team_name }}</h3>
+                        <p class="text-gray-400 text-sm">{{ my_squad.player_name }}</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-2xl font-bold text-white">{{ "{:,}".format(my_squad.total_points) }}</p>
+                        <p class="text-gray-400 text-xs">Rank #{{ "{:,}".format(my_squad.overall_rank or 0) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="p-4">
+                <!-- Starting XI -->
+                <p class="text-gray-400 text-xs uppercase tracking-wider mb-2">Starting XI</p>
+                <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-4">
+                    {% for player in my_squad.starting_xi %}
+                    <div class="relative bg-background-dark rounded-lg p-2 text-center {% if player.player_id in comparison.shared_players | map(attribute='player_id') | list %}border border-gray-600{% else %}border border-primary/40{% endif %}">
+                        {% if player.is_captain %}
+                        <span class="absolute -top-1 -right-1 bg-yellow-500 text-black text-[10px] font-bold px-1 rounded">C</span>
+                        {% elif player.is_vice_captain %}
+                        <span class="absolute -top-1 -right-1 bg-gray-500 text-white text-[10px] font-bold px-1 rounded">V</span>
+                        {% endif %}
+                        <p class="text-white text-xs font-medium truncate">{{ player.player_name }}</p>
+                        <p class="text-gray-500 text-[10px]">{{ player.team_name }}</p>
+                        {% if player.player_id not in comparison.shared_players | map(attribute='player_id') | list %}
+                        <span class="inline-block mt-1 px-1 py-0.5 bg-primary/20 text-primary text-[8px] rounded uppercase">Diff</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <!-- Bench -->
+                <p class="text-gray-400 text-xs uppercase tracking-wider mb-2">Bench</p>
+                <div class="grid grid-cols-4 gap-2">
+                    {% for player in my_squad.bench %}
+                    <div class="bg-background-dark/50 rounded-lg p-2 text-center border border-border-dark opacity-60">
+                        <p class="text-white text-[10px] font-medium truncate">{{ player.player_name }}</p>
+                        <p class="text-gray-500 text-[8px]">{{ player.team_name }}</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Opponent Team -->
+        <div class="bg-card-dark border border-red-500/30 rounded-xl overflow-hidden">
+            <div class="bg-red-500/10 px-6 py-4 border-b border-red-500/20">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-red-400 text-xs uppercase tracking-wider font-bold">Opponent</p>
+                        <h3 class="text-white text-lg font-bold font-condensed">{{ opponent_squad.team_name }}</h3>
+                        <p class="text-gray-400 text-sm">{{ opponent_squad.player_name }}</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-2xl font-bold text-white">{{ "{:,}".format(opponent_squad.total_points) }}</p>
+                        <p class="text-gray-400 text-xs">Rank #{{ "{:,}".format(opponent_squad.overall_rank or 0) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="p-4">
+                <!-- Starting XI -->
+                <p class="text-gray-400 text-xs uppercase tracking-wider mb-2">Starting XI</p>
+                <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-4">
+                    {% for player in opponent_squad.starting_xi %}
+                    <div class="relative bg-background-dark rounded-lg p-2 text-center {% if player.player_id in comparison.shared_players | map(attribute='player_id') | list %}border border-gray-600{% else %}border border-red-500/40{% endif %}">
+                        {% if player.is_captain %}
+                        <span class="absolute -top-1 -right-1 bg-yellow-500 text-black text-[10px] font-bold px-1 rounded">C</span>
+                        {% elif player.is_vice_captain %}
+                        <span class="absolute -top-1 -right-1 bg-gray-500 text-white text-[10px] font-bold px-1 rounded">V</span>
+                        {% endif %}
+                        <p class="text-white text-xs font-medium truncate">{{ player.player_name }}</p>
+                        <p class="text-gray-500 text-[10px]">{{ player.team_name }}</p>
+                        {% if player.player_id not in comparison.shared_players | map(attribute='player_id') | list %}
+                        <span class="inline-block mt-1 px-1 py-0.5 bg-red-500/20 text-red-400 text-[8px] rounded uppercase">Diff</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <!-- Bench -->
+                <p class="text-gray-400 text-xs uppercase tracking-wider mb-2">Bench</p>
+                <div class="grid grid-cols-4 gap-2">
+                    {% for player in opponent_squad.bench %}
+                    <div class="bg-background-dark/50 rounded-lg p-2 text-center border border-border-dark opacity-60">
+                        <p class="text-white text-[10px] font-medium truncate">{{ player.player_name }}</p>
+                        <p class="text-gray-500 text-[8px]">{{ player.team_name }}</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Analysis Section -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Shared Players -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+            <h3 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-gray-400">group</span>
+                Shared Players
+                <span class="text-gray-500 text-sm font-normal ml-auto">({{ comparison.shared_count }})</span>
+            </h3>
+            <p class="text-gray-500 text-xs mb-4">These players cancel out - no swing potential</p>
+            {% if comparison.shared_players %}
+            <div class="flex flex-wrap gap-2">
+                {% for player in comparison.shared_players %}
+                <span class="px-3 py-1.5 bg-gray-700/50 text-gray-300 rounded-lg text-sm">
+                    {{ player.player_name }}
+                    <span class="text-gray-500 text-xs">({{ player.team_name }})</span>
+                </span>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-gray-600 text-sm">No shared players - maximum variance!</p>
+            {% endif %}
+        </div>
+
+        <!-- Your Differentials -->
+        <div class="bg-card-dark border border-primary/30 rounded-xl p-6">
+            <h3 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">trending_up</span>
+                Your Differentials
+                <span class="text-gray-500 text-sm font-normal ml-auto">({{ comparison.my_differential_count }})</span>
+            </h3>
+            <p class="text-gray-500 text-xs mb-4">You gain when these players score</p>
+            {% if comparison.my_differentials %}
+            <div class="flex flex-col gap-2">
+                {% for player in comparison.my_differentials %}
+                <div class="flex items-center justify-between px-3 py-2 bg-primary/10 rounded-lg border border-primary/20">
+                    <div>
+                        <span class="text-white text-sm font-medium">{{ player.player_name }}</span>
+                        <span class="text-gray-500 text-xs ml-1">({{ player.team_name }})</span>
+                    </div>
+                    <span class="text-primary text-xs">Form: {{ player.form }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-gray-600 text-sm">No unique players</p>
+            {% endif %}
+        </div>
+
+        <!-- Opponent's Differentials -->
+        <div class="bg-card-dark border border-red-500/30 rounded-xl p-6">
+            <h3 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-red-400">trending_down</span>
+                Their Differentials
+                <span class="text-gray-500 text-sm font-normal ml-auto">({{ comparison.opponent_differential_count }})</span>
+            </h3>
+            <p class="text-gray-500 text-xs mb-4">They gain when these players score</p>
+            {% if comparison.opponent_differentials %}
+            <div class="flex flex-col gap-2">
+                {% for player in comparison.opponent_differentials %}
+                <div class="flex items-center justify-between px-3 py-2 bg-red-500/10 rounded-lg border border-red-500/20">
+                    <div>
+                        <span class="text-white text-sm font-medium">{{ player.player_name }}</span>
+                        <span class="text-gray-500 text-xs ml-1">({{ player.team_name }})</span>
+                    </div>
+                    <span class="text-red-400 text-xs">Form: {{ player.form }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-gray-600 text-sm">No unique players</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Captain Comparison -->
+    <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+        <h3 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+            <span class="material-symbols-outlined text-yellow-500">star</span>
+            Captain Comparison
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- Your Captain -->
+            <div class="text-center p-4 bg-primary/10 rounded-xl border border-primary/20">
+                <p class="text-primary text-xs uppercase tracking-wider mb-2">Your Captain</p>
+                {% if comparison.my_captain %}
+                <p class="text-white text-xl font-bold">{{ comparison.my_captain.player_name }}</p>
+                <p class="text-gray-400 text-sm">{{ comparison.my_captain.team_name }}</p>
+                <p class="text-primary text-xs mt-2">Form: {{ comparison.my_captain.form }}</p>
+                {% else %}
+                <p class="text-gray-500">None set</p>
+                {% endif %}
+            </div>
+
+            <!-- VS -->
+            <div class="flex flex-col items-center justify-center">
+                {% if comparison.captain_same %}
+                <span class="material-symbols-outlined text-4xl text-gray-500">handshake</span>
+                <p class="text-gray-400 text-sm mt-2">Same Captain</p>
+                <p class="text-gray-500 text-xs">No captain swing</p>
+                {% else %}
+                <span class="material-symbols-outlined text-4xl text-yellow-500">bolt</span>
+                <p class="text-yellow-400 text-sm mt-2 font-bold">Different Captains!</p>
+                <p class="text-gray-400 text-xs">Potential 2x swing</p>
+                {% endif %}
+            </div>
+
+            <!-- Their Captain -->
+            <div class="text-center p-4 bg-red-500/10 rounded-xl border border-red-500/20">
+                <p class="text-red-400 text-xs uppercase tracking-wider mb-2">Their Captain</p>
+                {% if comparison.opponent_captain %}
+                <p class="text-white text-xl font-bold">{{ comparison.opponent_captain.player_name }}</p>
+                <p class="text-gray-400 text-sm">{{ comparison.opponent_captain.team_name }}</p>
+                <p class="text-red-400 text-xs mt-2">Form: {{ comparison.opponent_captain.form }}</p>
+                {% else %}
+                <p class="text-gray-500">None set</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Key Battles -->
+    {% if strategy.key_battles %}
+    <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+        <h3 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+            <span class="material-symbols-outlined text-orange-500">local_fire_department</span>
+            Key Battles
+        </h3>
+        <div class="flex flex-col gap-3">
+            {% for battle in strategy.key_battles %}
+            <div class="flex items-center gap-4 p-3 bg-background-dark rounded-lg border border-border-dark">
+                <span class="px-2 py-1 rounded text-xs font-bold uppercase {% if battle.importance == 'critical' %}bg-red-500/20 text-red-400{% elif battle.importance == 'high' %}bg-orange-500/20 text-orange-400{% else %}bg-yellow-500/20 text-yellow-400{% endif %}">
+                    {{ battle.importance }}
+                </span>
+                <div class="flex-1">
+                    <p class="text-white font-medium">{{ battle.description }}</p>
+                    <p class="text-gray-400 text-sm">{{ battle.note }}</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- AI Scout CTA -->
+    <div class="bg-gradient-to-r from-primary/20 to-transparent border border-primary/30 rounded-xl p-6">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <span class="material-symbols-outlined text-primary text-4xl">smart_toy</span>
+                <div>
+                    <h3 class="text-white text-lg font-bold">Need More Advice?</h3>
+                    <p class="text-gray-400">Ask AI Scout for detailed head-to-head strategy</p>
+                </div>
+            </div>
+            <a href="{{ url_for('scout.scout') }}" class="px-6 py-3 bg-primary text-black rounded-lg font-bold hover:bg-white transition-colors flex items-center gap-2">
+                <span class="material-symbols-outlined">chat</span>
+                Ask AI Scout
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

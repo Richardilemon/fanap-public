@@ -515,22 +515,130 @@ class FPLAPIClient:
     def get_finished_gameweeks(self) -> List[int]:
         """
         Get list of finished gameweek numbers
-        
+
         Returns:
             List of gameweek numbers that are finished
         """
         data = self.get_bootstrap_static()
-        
+
         if not data or 'events' not in data:
             return []
-        
+
         finished = [
-            event['id'] 
-            for event in data['events'] 
+            event['id']
+            for event in data['events']
             if event.get('finished', False)
         ]
-        
+
         return finished
+
+    def get_league_standings(self, league_id: int, page: int = 1) -> Optional[Dict]:
+        """
+        Fetch classic league standings
+
+        Args:
+            league_id: FPL league ID
+            page: Page number for pagination (50 entries per page)
+
+        Returns:
+            Dict containing:
+            - league: League info (name, id, etc.)
+            - standings: Results with entries (rank, player_name, entry, total, etc.)
+            - new_entries: New entries to the league
+        """
+        logger.info(f"Fetching league {league_id} standings (page {page})...")
+        data = self._make_request(f'leagues-classic/{league_id}/standings',
+                                  params={'page_standings': page})
+
+        if data:
+            results = data.get('standings', {}).get('results', [])
+            logger.info(f"✅ Fetched {len(results)} entries from league {league_id}")
+
+        return data
+
+    def get_h2h_league_standings(self, league_id: int, page: int = 1) -> Optional[Dict]:
+        """
+        Fetch head-to-head league standings
+
+        Args:
+            league_id: FPL H2H league ID
+            page: Page number for pagination
+
+        Returns:
+            Dict containing league info and standings
+        """
+        logger.info(f"Fetching H2H league {league_id} standings (page {page})...")
+        data = self._make_request(f'leagues-h2h/{league_id}/standings',
+                                  params={'page_standings': page})
+
+        if data:
+            results = data.get('standings', {}).get('results', [])
+            logger.info(f"✅ Fetched {len(results)} entries from H2H league {league_id}")
+
+        return data
+
+    def get_cup_status(self, team_id: int) -> Optional[Dict]:
+        """
+        Fetch FPL Cup status for a team
+
+        Args:
+            team_id: FPL team ID
+
+        Returns:
+            Dict containing:
+            - cup_matches: List of cup matches (with opponent info)
+            - cup_status: Overall cup status
+            - qualification_event: When they qualified
+            - qualification_rank: Rank when they qualified
+        """
+        logger.info(f"Fetching cup status for team {team_id}...")
+        data = self._make_request(f'entry/{team_id}/cup')
+
+        if data:
+            matches = data.get('cup_matches', [])
+            logger.info(f"✅ Fetched cup status with {len(matches)} matches")
+
+        return data
+
+    def get_entry_leagues(self, team_id: int) -> Optional[List[Dict]]:
+        """
+        Get all leagues that a team is part of
+
+        Args:
+            team_id: FPL team ID
+
+        Returns:
+            List of leagues (classic and h2h) from team info
+        """
+        team_info = self.get_team_info(team_id)
+        if not team_info:
+            return None
+
+        leagues = []
+
+        # Classic leagues
+        classic = team_info.get('leagues', {}).get('classic', [])
+        for league in classic:
+            leagues.append({
+                'id': league.get('id'),
+                'name': league.get('name'),
+                'type': 'classic',
+                'entry_rank': league.get('entry_rank'),
+                'entry_last_rank': league.get('entry_last_rank')
+            })
+
+        # H2H leagues
+        h2h = team_info.get('leagues', {}).get('h2h', [])
+        for league in h2h:
+            leagues.append({
+                'id': league.get('id'),
+                'name': league.get('name'),
+                'type': 'h2h',
+                'entry_rank': league.get('entry_rank'),
+                'entry_last_rank': league.get('entry_last_rank')
+            })
+
+        return leagues
 
 
 # Convenience functions for quick access

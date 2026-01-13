@@ -26,6 +26,7 @@ from routes.my_team import my_team_bp
 from routes.scout import scout_bp
 from routes.transfers import transfers_bp
 from routes.settings import settings_bp
+from routes.rival import rival_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -34,6 +35,7 @@ app.register_blueprint(my_team_bp)
 app.register_blueprint(scout_bp)
 app.register_blueprint(transfers_bp)
 app.register_blueprint(settings_bp)
+app.register_blueprint(rival_bp)
 
 
 @app.route('/')

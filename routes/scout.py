@@ -333,16 +333,36 @@ def get_dna_and_herd_context() -> tuple:
     return dna_context, herd_context
 
 
+def get_rival_context() -> str:
+    """Get Rival Mode context if user has set an opponent"""
+    rival_team_id = session.get('rival_team_id')
+    my_team_id = session.get('fpl_team_id')
+
+    if not rival_team_id or not my_team_id:
+        return ""
+
+    try:
+        from services.rival import get_rival_service
+        rival_service = get_rival_service()
+        rival_context = rival_service.get_rival_context_for_ai(my_team_id, rival_team_id)
+        return rival_context
+    except Exception as e:
+        logger.warning(f"Could not get rival context: {e}")
+        return ""
+
+
 def generate_ai_response(user_message: str, conversation_history: list) -> str:
     """Generate AI response using available API with INTERVENTIONAL coaching"""
 
     # Build context
     fpl_context = get_fpl_context()
     dna_context, herd_context = get_dna_and_herd_context()
+    rival_context = get_rival_context()
 
     # Check if user has team connected and DNA profile
     has_team = session.get('fpl_team_id') is not None
     has_dna = session.get('user_id') is not None
+    has_rival = session.get('rival_team_id') is not None
 
     # Build interventional instructions
     intervention_instructions = """
@@ -407,6 +427,25 @@ Make them aware of their behavioral biases."""
         dna_instructions = """
 Manager DNA not available. Encourage user to add email when connecting team to enable personalized coaching."""
 
+    rival_instructions = ""
+    rival_section = ""
+    if has_rival:
+        rival_name = session.get('rival_team_name', 'Unknown')
+        rival_instructions = f"""
+HEAD-TO-HEAD RIVAL MODE ACTIVE!
+The user is competing against {rival_name}. When giving advice:
+1. Frame recommendations in terms of beating this specific opponent
+2. Emphasize differential picks - players that will swing the H2H result
+3. For captain picks, consider whether to match or go different
+4. Reference the points gap and recommend appropriate risk level
+5. Highlight which of their differentials pose the biggest threat"""
+        rival_section = f"""
+{rival_context}
+"""
+    else:
+        rival_instructions = """
+No rival set. User can use Rival Mode (/rival) to analyze head-to-head matchups."""
+
     system_prompt = f"""You are an expert Fantasy Premier League (FPL) Scout Assistant for the 2025-26 season.
 
 {intervention_instructions}
@@ -414,7 +453,7 @@ Manager DNA not available. Encourage user to add email when connecting team to e
 {dna_context}
 
 {herd_context}
-
+{rival_section}
 --- CURRENT LIVE FPL DATA ---
 {fpl_context}
 --- END LIVE DATA ---
@@ -422,6 +461,8 @@ Manager DNA not available. Encourage user to add email when connecting team to e
 {team_instructions}
 
 {dna_instructions}
+
+{rival_instructions}
 
 IMPORTANT: Your knowledge cutoff may be outdated. ONLY use data provided above.
 Be concise, data-driven, and CHALLENGING. Push the user to think critically about their decisions."""

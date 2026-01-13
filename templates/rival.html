@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: Rival Mode{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+            <h1 class="text-white text-2xl md:text-3xl font-condensed font-bold uppercase tracking-wide flex items-center gap-3">
+                <span class="material-symbols-outlined text-primary text-3xl">swords</span>
+                Rival Mode
+            </h1>
+            <p class="text-gray-400 mt-1">Head-to-head analysis for Cup, H2H leagues, and mini-league battles</p>
+        </div>
+        <div class="flex items-center gap-2 text-gray-400 bg-card-dark px-4 py-2 rounded-lg border border-border-dark">
+            <span class="material-symbols-outlined text-primary">person</span>
+            <span class="text-sm">{{ user_name }}</span>
+            <span class="text-gray-600">|</span>
+            <span class="text-primary font-bold">{{ "{:,}".format(user_points) }} pts</span>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+            <div class="p-3 rounded-lg {% if category == 'error' %}bg-red-500/10 border border-red-500/20 text-red-400{% elif category == 'success' %}bg-green-500/10 border border-green-500/20 text-green-400{% else %}bg-primary/10 border border-primary/20 text-primary{% endif %}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left Column: Enter Opponent -->
+        <div class="lg:col-span-1 flex flex-col gap-6">
+            <!-- Manual Entry Card -->
+            <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+                <h2 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary">search</span>
+                    Find Opponent
+                </h2>
+                <form method="POST" action="{{ url_for('rival.compare_post') }}" class="flex flex-col gap-4">
+                    <div>
+                        <label class="block text-gray-400 text-sm font-medium mb-2">Opponent Team ID</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 material-symbols-outlined text-[20px]">tag</span>
+                            <input
+                                type="text"
+                                name="opponent_id"
+                                required
+                                pattern="[0-9]+"
+                                class="w-full bg-background-dark border border-border-dark rounded-lg py-3 pl-10 pr-4 text-white focus:outline-none focus:border-primary transition-colors placeholder:text-gray-600"
+                                placeholder="e.g. 123456"
+                            />
+                        </div>
+                        <p class="text-gray-500 text-xs mt-1">Enter any FPL Team ID to compare squads</p>
+                    </div>
+                    <button
+                        type="submit"
+                        class="w-full py-3 bg-primary text-black rounded-lg font-bold hover:bg-white transition-colors shadow-glow flex items-center justify-center gap-2"
+                    >
+                        <span class="material-symbols-outlined text-[20px]">compare</span>
+                        Compare Squads
+                    </button>
+                </form>
+            </div>
+
+            <!-- Cup Opponent Card -->
+            {% if cup_opponent %}
+            <div class="bg-card-dark border border-yellow-500/30 rounded-xl p-6">
+                <h2 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-yellow-500">emoji_events</span>
+                    FPL Cup Opponent
+                </h2>
+                <div class="flex items-center justify-between p-3 bg-yellow-500/10 rounded-lg border border-yellow-500/20">
+                    <div>
+                        <p class="text-white font-bold">{{ cup_opponent.team_name }}</p>
+                        <p class="text-gray-400 text-sm">{{ cup_opponent.player_name }}</p>
+                        <p class="text-yellow-500 text-xs mt-1">Round {{ cup_opponent.cup_round }}</p>
+                    </div>
+                    <a
+                        href="{{ url_for('rival.compare', opponent_id=cup_opponent.team_id) }}"
+                        class="px-4 py-2 bg-yellow-500 text-black rounded-lg font-bold hover:bg-yellow-400 transition-colors flex items-center gap-2"
+                    >
+                        <span class="material-symbols-outlined text-[18px]">swords</span>
+                        Battle
+                    </a>
+                </div>
+            </div>
+            {% else %}
+            <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+                <h2 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-gray-500">emoji_events</span>
+                    FPL Cup
+                </h2>
+                <div class="text-center py-4">
+                    <span class="material-symbols-outlined text-gray-600 text-4xl">sports_kabaddi</span>
+                    <p class="text-gray-500 text-sm mt-2">No active Cup match</p>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Right Column: League Rivals -->
+        <div class="lg:col-span-2">
+            <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+                <h2 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary">leaderboard</span>
+                    Mini-League Rivals
+                </h2>
+
+                {% if rivals %}
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                            <tr class="border-b border-border-dark">
+                                <th class="text-left text-gray-400 text-xs font-medium uppercase tracking-wider py-3 px-2">Manager</th>
+                                <th class="text-left text-gray-400 text-xs font-medium uppercase tracking-wider py-3 px-2">League</th>
+                                <th class="text-center text-gray-400 text-xs font-medium uppercase tracking-wider py-3 px-2">Gap</th>
+                                <th class="text-right text-gray-400 text-xs font-medium uppercase tracking-wider py-3 px-2">Points</th>
+                                <th class="text-right text-gray-400 text-xs font-medium uppercase tracking-wider py-3 px-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rival in rivals[:15] %}
+                            <tr class="border-b border-border-dark/50 hover:bg-white/5 transition-colors">
+                                <td class="py-3 px-2">
+                                    <div>
+                                        <p class="text-white font-medium">{{ rival.player_name }}</p>
+                                        <p class="text-gray-500 text-xs">{{ rival.team_name }}</p>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-2">
+                                    <span class="text-gray-400 text-sm">{{ rival.league_name }}</span>
+                                    {% if rival.league_type == 'h2h' %}
+                                    <span class="ml-1 px-1.5 py-0.5 bg-purple-500/20 text-purple-400 text-[10px] rounded-full uppercase">H2H</span>
+                                    {% endif %}
+                                </td>
+                                <td class="py-3 px-2 text-center">
+                                    {% if rival.is_above %}
+                                    <span class="text-red-400 font-mono text-sm">{{ rival.position_diff }} <span class="material-symbols-outlined text-xs align-middle">arrow_upward</span></span>
+                                    {% else %}
+                                    <span class="text-green-400 font-mono text-sm">+{{ rival.position_diff }} <span class="material-symbols-outlined text-xs align-middle">arrow_downward</span></span>
+                                    {% endif %}
+                                </td>
+                                <td class="py-3 px-2 text-right">
+                                    <span class="text-white font-bold">{{ "{:,}".format(rival.total_points) }}</span>
+                                </td>
+                                <td class="py-3 px-2 text-right">
+                                    <a
+                                        href="{{ url_for('rival.compare', opponent_id=rival.team_id) }}"
+                                        class="inline-flex items-center gap-1 px-3 py-1.5 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors text-sm font-medium"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px]">swords</span>
+                                        Compare
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-8">
+                    <span class="material-symbols-outlined text-gray-600 text-5xl">group_off</span>
+                    <p class="text-gray-500 mt-2">No mini-league rivals found</p>
+                    <p class="text-gray-600 text-sm mt-1">Join some mini-leagues to see rivals here</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- How It Works -->
+    <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+        <h2 class="text-white text-lg font-condensed font-bold uppercase tracking-wide mb-4 flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary">help</span>
+            How Rival Mode Works
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="flex gap-4">
+                <div class="flex-shrink-0 w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
+                    <span class="text-primary font-bold">1</span>
+                </div>
+                <div>
+                    <h3 class="text-white font-bold">Select Opponent</h3>
+                    <p class="text-gray-400 text-sm mt-1">Enter a Team ID, pick from your Cup opponent, or choose a mini-league rival</p>
+                </div>
+            </div>
+            <div class="flex gap-4">
+                <div class="flex-shrink-0 w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
+                    <span class="text-primary font-bold">2</span>
+                </div>
+                <div>
+                    <h3 class="text-white font-bold">Compare Squads</h3>
+                    <p class="text-gray-400 text-sm mt-1">See shared players, differentials, and captain choices side-by-side</p>
+                </div>
+            </div>
+            <div class="flex gap-4">
+                <div class="flex-shrink-0 w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
+                    <span class="text-primary font-bold">3</span>
+                </div>
+                <div>
+                    <h3 class="text-white font-bold">Get Strategy</h3>
+                    <p class="text-gray-400 text-sm mt-1">Receive tactical advice based on your points gap and squad composition</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
