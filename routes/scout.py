@@ -150,6 +150,31 @@ def get_user_team_context():
             else:
                 chips_unavailable.append(chip_label)
 
+        # Get leagues information
+        leagues_data = team_info.get('leagues', {})
+        leagues = []
+
+        # Classic leagues
+        for league in leagues_data.get('classic', []):
+            # Skip very large global leagues
+            if league.get('league_type') == 's' and league.get('rank_count', 0) > 100000:
+                continue
+            leagues.append({
+                'name': league.get('name', 'Unknown'),
+                'type': 'classic',
+                'rank': league.get('entry_rank', 0),
+                'total_entries': league.get('rank_count', 0),
+            })
+
+        # H2H leagues
+        for league in leagues_data.get('h2h', []):
+            leagues.append({
+                'name': league.get('name', 'Unknown'),
+                'type': 'h2h',
+                'rank': league.get('entry_rank', 0),
+                'total_entries': league.get('rank_count', 0),
+            })
+
         return {
             'manager_name': f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}".strip(),
             'team_name': team_info.get('name', 'Unknown'),
@@ -166,6 +191,7 @@ def get_user_team_context():
             'team_fixtures': team_fixtures,
             'chips_available': chips_available,
             'chips_used': chips_unavailable,
+            'leagues': leagues,
         }
     except Exception as e:
         print(f"[SCOUT DEBUG] Error fetching user team context: {e}")
@@ -227,6 +253,13 @@ def get_fpl_context():
             fixtures = user_team['team_fixtures'].get(p['team'], [])
             fixtures_str = ", ".join([f"{f['opponent']}({f['difficulty']})" for f in fixtures[:3]]) if fixtures else "N/A"
             context_parts.append(f"  - {p['name']} ({p['team']}, {p['position']}) - £{p['price']}m, {p['total_points']} pts | Next: {fixtures_str}")
+
+        # Leagues
+        if user_team.get('leagues'):
+            context_parts.append(f"\nLeagues:")
+            for league in user_team['leagues'][:10]:  # Limit to top 10 leagues
+                league_type = "(H2H)" if league['type'] == 'h2h' else ""
+                context_parts.append(f"  - {league['name']} {league_type}: Rank {league['rank']:,} of {league['total_entries']:,}")
 
         context_parts.append(f"--- END USER'S TEAM ---\n")
 
