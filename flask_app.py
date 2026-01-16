@@ -79,6 +79,24 @@ def dashboard():
     # Get upcoming fixtures
     upcoming_fixtures = service.get_fixtures_by_gameweek(current_gw + 1)
 
+    # Get player ID map for watchlist status
+    try:
+        client = FPLAPIClient()
+        bootstrap = client.get_bootstrap_static()
+        name_to_id = {}
+        if bootstrap:
+            for p in bootstrap.get('elements', []):
+                name_to_id[p.get('web_name', '').lower()] = p['id']
+
+        # Add watchlist status to top performers
+        user_watchlist = session.get('watchlist', [])
+        for player in top_performers:
+            player_name = player.get('player_name', '').lower()
+            player['player_id'] = name_to_id.get(player_name)
+            player['in_watchlist'] = player.get('player_id') in user_watchlist
+    except Exception:
+        pass
+
     # Initialize user-specific data
     summary = None
     watchlist = []
