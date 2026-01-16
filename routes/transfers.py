@@ -81,10 +81,11 @@ def transfers():
     # Get FDR matrix for fixtures (5 games for predictions)
     fdr_matrix = cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
 
-    # Build team fixtures map
+    # Build team fixtures map (keyed by short_name to match player data)
     team_fixtures_map = {}
     for team_data in fdr_matrix.get('teams', []):
-        team_fixtures_map[team_data.get('name', '')] = team_data.get('fixtures', [])[:5]
+        short_name = team_data.get('short_name', '')
+        team_fixtures_map[short_name] = team_data.get('fixtures', [])[:5]
 
     # Add fixtures and predicted points to top players
     for player in top_players:
@@ -100,6 +101,7 @@ def transfers():
         # Calculate predicted points for next 5 games based on form and FDR
         ppg = player['form']
         predicted_total = 0
+        predictions_breakdown = []
         fixtures = player['fixtures'][:5]
         for fix in fixtures:
             fdr = fix.get('difficulty', 3)
@@ -110,8 +112,17 @@ def transfers():
                 multiplier = 1.0
             else:
                 multiplier = 0.75
-            predicted_total += ppg * multiplier
+            gw_pred = round(ppg * multiplier, 1)
+            predicted_total += gw_pred
+            predictions_breakdown.append({
+                'gameweek': fix.get('gameweek'),
+                'opponent': fix.get('opponent'),
+                'venue': fix.get('venue'),
+                'difficulty': fdr,
+                'predicted': gw_pred
+            })
         player['predicted_pts'] = round(predicted_total, 1) if fixtures else None
+        player['predictions'] = predictions_breakdown
 
     # Add fixtures and predicted points to differentials
     for diff in differentials:
@@ -120,6 +131,7 @@ def transfers():
         # Calculate predicted points based on recent form (points_last_5 / 5 games = PPG)
         ppg = diff.get('points_last_5', 0) / 5 if diff.get('points_last_5') else 0
         predicted_total = 0
+        predictions_breakdown = []
         fixtures = diff['fixtures'][:5]
         for fix in fixtures:
             fdr = fix.get('difficulty', 3)
@@ -129,8 +141,17 @@ def transfers():
                 multiplier = 1.0
             else:
                 multiplier = 0.75
-            predicted_total += ppg * multiplier
+            gw_pred = round(ppg * multiplier, 1)
+            predicted_total += gw_pred
+            predictions_breakdown.append({
+                'gameweek': fix.get('gameweek'),
+                'opponent': fix.get('opponent'),
+                'venue': fix.get('venue'),
+                'difficulty': fdr,
+                'predicted': gw_pred
+            })
         diff['predicted_pts'] = round(predicted_total, 1) if fixtures else None
+        diff['predictions'] = predictions_breakdown
 
     # Mock data for price changes (would need live API integration)
     price_risers = [
