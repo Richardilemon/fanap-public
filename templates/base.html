@@ -3,6 +3,10 @@
 <head>
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <!-- Cache control for mobile refresh -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+    <meta http-equiv="Pragma" content="no-cache"/>
+    <meta http-equiv="Expires" content="0"/>
     <title>{% block title %}Fanap{% endblock %}</title>
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
@@ -220,10 +224,30 @@
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'transfers' else '' }} group-hover:text-primary transition-colors">compare_arrows</span>
                             <p class="text-sm {{ 'font-bold' if active_page == 'transfers' else 'font-medium' }}">Transfer Market</p>
                         </a>
-                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
-                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
-                            <p class="text-sm {{ 'font-bold' if active_page == 'analysis' else 'font-medium' }}">Analysis</p>
-                        </a>
+                        <div class="flex flex-col gap-1">
+                            <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
+                                <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
+                                <div class="flex-1 flex justify-between items-center">
+                                    <p class="text-sm {{ 'font-bold' if active_page == 'analysis' else 'font-medium' }}">Analysis</p>
+                                    {% if active_page == 'analysis' %}
+                                    <span class="material-symbols-outlined text-gray-400 text-[18px]">expand_less</span>
+                                    {% endif %}
+                                </div>
+                            </a>
+                            {% if active_page == 'analysis' %}
+                            <div class="flex flex-col gap-1 pl-11">
+                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'discovery' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.discovery') }}">
+                                    <p class="text-sm {{ 'font-bold' if active_sub == 'discovery' else 'font-medium' }}">Discovery</p>
+                                </a>
+                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'compare' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.compare') }}">
+                                    <p class="text-sm {{ 'font-bold' if active_sub == 'compare' else 'font-medium' }}">Comparison</p>
+                                </a>
+                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'player' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.player_research') }}">
+                                    <p class="text-sm {{ 'font-bold' if active_sub == 'player' else 'font-medium' }}">Player Research</p>
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'rival' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('rival.rival') }}">
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'rival' else '' }} group-hover:text-primary transition-colors">swords</span>
                             <p class="text-sm {{ 'font-bold' if active_page == 'rival' else 'font-medium' }}">Rival Mode</p>

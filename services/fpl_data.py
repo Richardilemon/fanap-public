@@ -480,6 +480,138 @@ class FPLDataService:
         """
         return self.execute_query(query)
 
+    def get_top_by_position(self, position: str, limit: int = 5):
+        """
+        Get top players by position from database
+        Position: 'GKP', 'DEF', 'MID', 'FWD'
+        """
+        query = f"""
+            WITH total_mgrs AS (
+                SELECT COALESCE(total_players, 10000000) as total
+                FROM game_weeks
+                WHERE season = '{self.CURRENT_SEASON}' AND total_players IS NOT NULL
+                ORDER BY gameweek DESC LIMIT 1
+            ),
+            player_stats AS (
+                SELECT
+                    pgs.player_name,
+                    pgs.player_team_name as team,
+                    SUM(pgs.total_points) as total_points,
+                    COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0) as games,
+                    ROUND(SUM(pgs.total_points)::numeric / NULLIF(COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0), 0), 2) as ppg,
+                    ROUND(MAX(pgs.value) / 10.0, 1) as price,
+                    ROUND(MAX(pgs.selected)::numeric / (SELECT total FROM total_mgrs) * 100, 1) as ownership
+                FROM player_gameweek_stats pgs
+                WHERE pgs.season = '{self.CURRENT_SEASON}'
+                GROUP BY pgs.player_name, pgs.player_team_name
+            )
+            SELECT
+                ps.player_name,
+                ps.team,
+                ps.total_points,
+                ps.games,
+                ps.ppg,
+                ps.price,
+                ps.ownership,
+                p.position
+            FROM player_stats ps
+            LEFT JOIN players p ON p.web_name = ps.player_name
+                                OR (p.first_name || ' ' || p.second_name) = ps.player_name
+            WHERE p.position = %s
+            ORDER BY ps.total_points DESC
+            LIMIT {limit};
+        """
+        return self.execute_query(query, (position,))
+
+    def get_budget_picks(self, position: str, max_price: float = 6.0, limit: int = 5):
+        """
+        Get best value players by position (points per million)
+        """
+        query = f"""
+            WITH total_mgrs AS (
+                SELECT COALESCE(total_players, 10000000) as total
+                FROM game_weeks
+                WHERE season = '{self.CURRENT_SEASON}' AND total_players IS NOT NULL
+                ORDER BY gameweek DESC LIMIT 1
+            ),
+            player_stats AS (
+                SELECT
+                    pgs.player_name,
+                    pgs.player_team_name as team,
+                    SUM(pgs.total_points) as total_points,
+                    COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0) as games,
+                    ROUND(MAX(pgs.value) / 10.0, 1) as price,
+                    ROUND(MAX(pgs.selected)::numeric / (SELECT total FROM total_mgrs) * 100, 1) as ownership
+                FROM player_gameweek_stats pgs
+                WHERE pgs.season = '{self.CURRENT_SEASON}'
+                GROUP BY pgs.player_name, pgs.player_team_name
+                HAVING SUM(pgs.total_points) > 20
+            )
+            SELECT
+                ps.player_name,
+                ps.team,
+                ps.total_points,
+                ps.games,
+                ps.price,
+                ps.ownership,
+                p.position,
+                ROUND(ps.total_points / NULLIF(ps.price, 0), 2) as value_score
+            FROM player_stats ps
+            LEFT JOIN players p ON p.web_name = ps.player_name
+                                OR (p.first_name || ' ' || p.second_name) = ps.player_name
+            WHERE p.position = %s
+              AND ps.price <= {max_price}
+            ORDER BY value_score DESC
+            LIMIT {limit};
+        """
+        return self.execute_query(query, (position,))
+
+    def get_in_form_players(self, min_points_last_5: int = 20, limit: int = 10):
+        """
+        Get players with best recent form (last 5 gameweeks)
+        """
+        current_gw = self.get_current_gameweek()
+        start_gw = max(1, current_gw - 4)
+
+        query = f"""
+            WITH total_mgrs AS (
+                SELECT COALESCE(total_players, 10000000) as total
+                FROM game_weeks
+                WHERE season = '{self.CURRENT_SEASON}' AND total_players IS NOT NULL
+                ORDER BY gameweek DESC LIMIT 1
+            ),
+            recent_form AS (
+                SELECT
+                    pgs.player_name,
+                    pgs.player_team_name as team,
+                    SUM(pgs.total_points) as points_last_5,
+                    COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0) as games_played,
+                    ROUND(AVG(pgs.total_points), 2) as avg_points,
+                    ROUND(MAX(pgs.value) / 10.0, 1) as price,
+                    ROUND(MAX(pgs.selected)::numeric / (SELECT total FROM total_mgrs) * 100, 1) as ownership
+                FROM player_gameweek_stats pgs
+                WHERE pgs.season = '{self.CURRENT_SEASON}'
+                  AND pgs.gameweek >= {start_gw}
+                GROUP BY pgs.player_name, pgs.player_team_name
+                HAVING SUM(pgs.total_points) >= {min_points_last_5}
+            )
+            SELECT
+                rf.player_name,
+                rf.team,
+                rf.points_last_5,
+                rf.games_played,
+                rf.avg_points,
+                rf.price,
+                rf.ownership,
+                p.position
+            FROM recent_form rf
+            LEFT JOIN players p ON p.web_name = rf.player_name
+                                OR (p.first_name || ' ' || p.second_name) = rf.player_name
+            ORDER BY rf.points_last_5 DESC
+            LIMIT {limit};
+        """
+        return self.execute_query(query)
+
     def get_player_form(self, player_name, last_n_games=10):
         """Get player's recent form"""
         query = f"""

@@ -297,10 +297,10 @@
                 <span class="material-symbols-outlined text-primary text-4xl">smart_toy</span>
                 <div>
                     <h3 class="text-white text-lg font-bold">Need More Advice?</h3>
-                    <p class="text-gray-400">Ask AI Scout for detailed head-to-head strategy</p>
+                    <p class="text-gray-400">Ask AI Scout for detailed head-to-head strategy against {{ opponent_squad.team_name }}</p>
                 </div>
             </div>
-            <a href="{{ url_for('scout.scout') }}" class="px-6 py-3 bg-primary text-black rounded-lg font-bold hover:bg-white transition-colors flex items-center gap-2">
+            <a href="{{ url_for('scout.scout', context='rival', rival_name=opponent_squad.team_name, rival_id=opponent_squad.team_id) }}" class="px-6 py-3 bg-primary text-black rounded-lg font-bold hover:bg-white transition-colors flex items-center gap-2">
                 <span class="material-symbols-outlined">chat</span>
                 Ask AI Scout
             </a>

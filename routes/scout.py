@@ -281,57 +281,45 @@ def get_fpl_context():
         gems_str = ", ".join([f"{g['player_name']} (£{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5)" for g in gems])
         context_parts.append(f"Hidden Gems (under 5% ownership): {gems_str}")
 
-    # Add top players by position for transfer recommendations
+    # Add top players by position for transfer recommendations (FROM DATABASE)
     try:
-        client = get_fpl_client()
-        bootstrap = client.get_bootstrap_static()
-        if bootstrap:
-            elements = bootstrap.get('elements', [])
-            teams_map = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
-            positions_map = {1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+        context_parts.append(f"\n--- TRANSFER TARGETS BY POSITION (from database) ---")
 
-            context_parts.append(f"\n--- TRANSFER TARGETS BY POSITION ---")
+        positions = ['GKP', 'DEF', 'MID', 'FWD']
+        budget_thresholds = {'GKP': 5.5, 'DEF': 5.5, 'MID': 7.0, 'FWD': 7.5}
 
-            for pos_id, pos_name in positions_map.items():
-                # Filter players by position, sort by total_points
-                pos_players = [p for p in elements if p['element_type'] == pos_id and p.get('status') == 'a']
-                pos_players.sort(key=lambda x: x.get('total_points', 0), reverse=True)
-
-                # Get top 5 by points
-                top_by_points = pos_players[:5]
-                if top_by_points:
-                    players_str = ", ".join([
-                        f"{p['web_name']} ({teams_map.get(p['team'], '???')}, £{p['now_cost']/10}m, {p['total_points']}pts, form {p.get('form', '0')})"
-                        for p in top_by_points
-                    ])
-                    context_parts.append(f"Top {pos_name}: {players_str}")
-
-                # Get best value (points per million) for budget options
-                budget_threshold = {'GKP': 5.5, 'DEF': 5.5, 'MID': 7.0, 'FWD': 7.5}
-                budget_players = [p for p in pos_players if p['now_cost'] / 10 <= budget_threshold[pos_name] and p['total_points'] > 30]
-                budget_players.sort(key=lambda x: x.get('total_points', 0) / max(x['now_cost'] / 10, 0.1), reverse=True)
-                top_budget = budget_players[:3]
-                if top_budget:
-                    budget_str = ", ".join([
-                        f"{p['web_name']} ({teams_map.get(p['team'], '???')}, £{p['now_cost']/10}m, {p['total_points']}pts)"
-                        for p in top_budget
-                    ])
-                    context_parts.append(f"Budget {pos_name} (value picks): {budget_str}")
-
-            # In-form players (highest form rating)
-            in_form = sorted([p for p in elements if p.get('status') == 'a' and float(p.get('form', 0)) > 5],
-                           key=lambda x: float(x.get('form', 0)), reverse=True)[:8]
-            if in_form:
-                form_str = ", ".join([
-                    f"{p['web_name']} ({teams_map.get(p['team'], '???')}, {positions_map.get(p['element_type'], '?')}, form {p.get('form', '0')})"
-                    for p in in_form
+        for pos in positions:
+            # Top players by total points
+            top_players = service.get_top_by_position(pos, limit=5)
+            if top_players:
+                players_str = ", ".join([
+                    f"{p['player_name']} ({p['team']}, £{p['price']}m, {p['total_points']}pts, {p['ppg']} ppg)"
+                    for p in top_players
                 ])
-                context_parts.append(f"In-Form Players: {form_str}")
+                context_parts.append(f"Top {pos}: {players_str}")
 
-            context_parts.append(f"--- END TRANSFER TARGETS ---")
+            # Budget value picks
+            budget_players = service.get_budget_picks(pos, max_price=budget_thresholds[pos], limit=3)
+            if budget_players:
+                budget_str = ", ".join([
+                    f"{p['player_name']} ({p['team']}, £{p['price']}m, {p['total_points']}pts, value: {p['value_score']})"
+                    for p in budget_players
+                ])
+                context_parts.append(f"Budget {pos}: {budget_str}")
+
+        # In-form players (last 5 GWs)
+        in_form = service.get_in_form_players(min_points_last_5=20, limit=8)
+        if in_form:
+            form_str = ", ".join([
+                f"{p['player_name']} ({p['team']}, {p['position']}, {p['points_last_5']}pts last 5, avg {p['avg_points']})"
+                for p in in_form
+            ])
+            context_parts.append(f"In-Form Players: {form_str}")
+
+        context_parts.append(f"--- END TRANSFER TARGETS ---")
 
     except Exception as e:
-        print(f"Error fetching transfer targets: {e}")
+        print(f"Error fetching transfer targets from database: {e}")
 
     return "\n".join(context_parts)
 
@@ -384,153 +372,457 @@ def get_rival_context() -> str:
         return ""
 
 
-def generate_ai_response(user_message: str, conversation_history: list) -> str:
-    """Generate AI response using available API with INTERVENTIONAL coaching"""
+def detect_query_type(message: str) -> str:
+    """Detect the type of query to route to appropriate handler"""
+    import re
+    message_lower = message.lower()
 
-    # Build context
+    # Watchlist ADD - check with regex first for "add X to watchlist" pattern
+    if re.search(r'add\s+.+\s+to\s+(?:my\s+)?watchlist', message_lower):
+        return 'watchlist_add'
+
+    # Watchlist REMOVE - check with regex for "remove X from watchlist" pattern
+    if re.search(r'remove\s+.+\s+from\s+(?:my\s+)?watchlist', message_lower):
+        return 'watchlist_remove'
+
+    # Watchlist commands - simpler patterns
+    if any(phrase in message_lower for phrase in ['watchlist add', 'add player', 'watch ']):
+        return 'watchlist_add'
+
+    if any(phrase in message_lower for phrase in ['watchlist remove', 'unwatch']):
+        return 'watchlist_remove'
+
+    # Only match SHOW if it's specifically asking to see the watchlist (not add/remove)
+    if any(phrase in message_lower for phrase in ['show watchlist', 'my watchlist', 'view watchlist', 'see watchlist']):
+        return 'watchlist_show'
+
+    # "watchlist" alone without add/remove context = show
+    if message_lower.strip() == 'watchlist':
+        return 'watchlist_show'
+
+    # H2H / Rival queries
+    if any(word in message_lower for word in ['rival', 'h2h', 'head to head', 'beat', 'opponent', 'versus', 'vs']):
+        return 'h2h'
+
+    # Captain queries
+    if any(word in message_lower for word in ['captain', 'cap', 'armband', 'triple']):
+        return 'captain'
+
+    # Transfer queries
+    if any(word in message_lower for word in ['transfer', 'buy', 'sell', 'bring in', 'get rid', 'replace']):
+        return 'transfer'
+
+    # Differential queries
+    if any(word in message_lower for word in ['differential', 'punt', 'unique', 'low owned']):
+        return 'differential'
+
+    # Fixture queries
+    if any(word in message_lower for word in ['fixture', 'schedule', 'fdr', 'difficulty']):
+        return 'fixture'
+
+    return 'general'
+
+
+def normalize_name(name: str) -> str:
+    """Normalize player name for fuzzy matching"""
+    import re
+    # Convert to lowercase
+    name = name.lower().strip()
+    # Replace hyphens, underscores with empty string
+    name = re.sub(r'[-_]', '', name)
+    # Remove common suffixes/variations
+    name = name.replace('é', 'e').replace('ö', 'o').replace('ü', 'u').replace('ä', 'a')
+    name = name.replace('í', 'i').replace('ñ', 'n').replace('ç', 'c').replace('ø', 'o')
+    # Remove extra spaces
+    name = re.sub(r'\s+', ' ', name).strip()
+    return name
+
+
+def calculate_similarity(s1: str, s2: str) -> float:
+    """Calculate similarity ratio between two strings (0.0 to 1.0)"""
+    # Simple character-based similarity
+    s1_norm = normalize_name(s1)
+    s2_norm = normalize_name(s2)
+
+    if s1_norm == s2_norm:
+        return 1.0
+
+    # Check if one contains the other
+    if s1_norm in s2_norm or s2_norm in s1_norm:
+        return 0.9
+
+    # Character set overlap (Jaccard-like similarity)
+    set1 = set(s1_norm)
+    set2 = set(s2_norm)
+    intersection = len(set1 & set2)
+    union = len(set1 | set2)
+    char_similarity = intersection / union if union > 0 else 0
+
+    # Substring matching - count matching characters in order
+    matches = 0
+    s2_idx = 0
+    for c in s1_norm:
+        while s2_idx < len(s2_norm):
+            if s2_norm[s2_idx] == c:
+                matches += 1
+                s2_idx += 1
+                break
+            s2_idx += 1
+
+    seq_similarity = matches / max(len(s1_norm), len(s2_norm)) if max(len(s1_norm), len(s2_norm)) > 0 else 0
+
+    # Combine both methods
+    return (char_similarity * 0.4) + (seq_similarity * 0.6)
+
+
+def find_player_by_name(player_name: str) -> dict:
+    """Find a player by name and return their info - with fuzzy matching for typos"""
+    try:
+        client = get_fpl_client()
+        bootstrap = client.get_bootstrap_static()
+        if not bootstrap:
+            return None
+
+        players = bootstrap.get('elements', [])
+        teams_map = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
+
+        player_name_lower = player_name.lower().strip()
+        player_name_normalized = normalize_name(player_name)
+
+        def make_player_result(player):
+            return {
+                'id': player['id'],
+                'name': player['web_name'],
+                'full_name': f"{player.get('first_name', '')} {player.get('second_name', '')}".strip(),
+                'team': teams_map.get(player.get('team'), '???'),
+                'price': player.get('now_cost', 0) / 10,
+                'form': player.get('form', '0.0'),
+            }
+
+        # Try exact web_name match first
+        for player in players:
+            if player.get('web_name', '').lower() == player_name_lower:
+                return make_player_result(player)
+
+        # Try normalized exact match
+        for player in players:
+            web_name_normalized = normalize_name(player.get('web_name', ''))
+            full_name_normalized = normalize_name(f"{player.get('first_name', '')} {player.get('second_name', '')}")
+            second_name_normalized = normalize_name(player.get('second_name', ''))
+
+            if player_name_normalized == web_name_normalized:
+                return make_player_result(player)
+            if player_name_normalized == full_name_normalized:
+                return make_player_result(player)
+            if player_name_normalized == second_name_normalized:
+                return make_player_result(player)
+
+        # Try partial/contains match
+        for player in players:
+            web_name = player.get('web_name', '').lower()
+            full_name = f"{player.get('first_name', '')} {player.get('second_name', '')}".lower()
+            if player_name_lower in web_name or player_name_lower in full_name:
+                return make_player_result(player)
+
+        # Fuzzy matching - find best match above threshold
+        best_match = None
+        best_score = 0.7  # Minimum threshold for fuzzy match
+
+        for player in players:
+            web_name = player.get('web_name', '')
+            full_name = f"{player.get('first_name', '')} {player.get('second_name', '')}".strip()
+            second_name = player.get('second_name', '')
+
+            # Calculate similarity for each name variant
+            scores = [
+                calculate_similarity(player_name, web_name),
+                calculate_similarity(player_name, full_name),
+                calculate_similarity(player_name, second_name),
+            ]
+            max_score = max(scores)
+
+            if max_score > best_score:
+                best_score = max_score
+                best_match = player
+
+        if best_match:
+            return make_player_result(best_match)
+
+        return None
+    except Exception as e:
+        print(f"Error finding player: {e}")
+        return None
+
+
+def extract_player_name_from_message(message: str) -> str:
+    """Extract player name from watchlist command"""
+    import re
+    message_lower = message.lower().strip()
+
+    # Pattern: "add X to watchlist" or "add X to my watchlist"
+    match = re.search(r'add\s+(.+?)\s+to\s+(?:my\s+)?watchlist', message_lower)
+    if match:
+        return match.group(1).strip()
+
+    # Pattern: "watchlist add X" or "watch X"
+    match = re.search(r'(?:watchlist\s+add|watch)\s+(.+)', message_lower)
+    if match:
+        return match.group(1).strip()
+
+    # Pattern: "remove X from watchlist"
+    match = re.search(r'remove\s+(.+?)\s+from\s+(?:my\s+)?watchlist', message_lower)
+    if match:
+        return match.group(1).strip()
+
+    # Pattern: "can you add X to watchlist"
+    match = re.search(r'(?:can you|please|could you)\s+add\s+(.+?)\s+to', message_lower)
+    if match:
+        return match.group(1).strip()
+
+    # Fallback: Remove common command phrases
+    for phrase in ['add to watchlist', 'to watchlist', 'watchlist add', 'add player',
+                   'remove from watchlist', 'from watchlist', 'watchlist remove', 'unwatch',
+                   'can you add', 'please add', 'add']:
+        message_lower = message_lower.replace(phrase, '')
+
+    # Clean up common words
+    player_name = message_lower.strip()
+    for word in ['please', 'can you', 'i want to', 'the', 'my']:
+        player_name = player_name.replace(word, '')
+
+    return player_name.strip()
+
+
+def handle_watchlist_command(query_type: str, message: str) -> str:
+    """Handle watchlist add/remove/show commands"""
+
+    if query_type == 'watchlist_show':
+        watchlist = session.get('watchlist', [])
+        if not watchlist:
+            return "**Your watchlist is empty.**\n\nTry saying: \"Add Haaland to watchlist\" or \"Watch Salah\""
+
+        # Get player details
+        client = get_fpl_client()
+        bootstrap = client.get_bootstrap_static()
+        if not bootstrap:
+            return "Could not fetch player data."
+
+        players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+        teams_map = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
+
+        response = "**Your Watchlist:**\n\n"
+        for pid in watchlist:
+            player = players_map.get(pid)
+            if player:
+                team = teams_map.get(player.get('team'), '???')
+                response += f"- **{player['web_name']}** ({team}) - £{player['now_cost']/10}m, Form: {player.get('form', '0.0')}\n"
+
+        response += f"\n*{len(watchlist)} players watched*"
+        return response
+
+    if query_type == 'watchlist_add':
+        player_name = extract_player_name_from_message(message)
+        if not player_name:
+            return "Please specify a player name. Example: \"Add Haaland to watchlist\""
+
+        player = find_player_by_name(player_name)
+        if not player:
+            return f"Could not find player **{player_name}**. Try using their FPL name (e.g., 'Haaland' not 'Erling Haaland')."
+
+        # Add to watchlist
+        watchlist = session.get('watchlist', [])
+        if player['id'] in watchlist:
+            return f"**{player['name']}** ({player['team']}) is already on your watchlist."
+
+        watchlist.append(player['id'])
+        session['watchlist'] = watchlist
+        session.modified = True  # Mark session as modified for Flask to persist
+
+        return f"**Added to watchlist:** {player['name']} ({player['team']})\n\n" \
+               f"- Price: £{player['price']}m\n" \
+               f"- Form: {player['form']}\n\n" \
+               f"*You now have {len(watchlist)} players on your watchlist. View them on My Team page.*"
+
+    if query_type == 'watchlist_remove':
+        player_name = extract_player_name_from_message(message)
+        if not player_name:
+            return "Please specify a player name. Example: \"Remove Haaland from watchlist\""
+
+        player = find_player_by_name(player_name)
+        if not player:
+            return f"Could not find player **{player_name}**."
+
+        watchlist = session.get('watchlist', [])
+        if player['id'] not in watchlist:
+            return f"**{player['name']}** is not on your watchlist."
+
+        watchlist.remove(player['id'])
+        session['watchlist'] = watchlist
+        session.modified = True  # Mark session as modified for Flask to persist
+
+        return f"**Removed from watchlist:** {player['name']} ({player['team']})\n\n" \
+               f"*You now have {len(watchlist)} players on your watchlist.*"
+
+    return None
+
+
+def generate_algorithmic_response(query_type: str, user_message: str) -> str:
+    """
+    Generate response using algorithms and database - NO AI NEEDED
+    Returns None if AI synthesis is required
+    """
+    service = get_fpl_service()
+    my_team_id = session.get('fpl_team_id')
+    rival_team_id = session.get('rival_team_id')
+
+    # Watchlist commands - handle first
+    if query_type in ['watchlist_add', 'watchlist_remove', 'watchlist_show']:
+        return handle_watchlist_command(query_type, user_message)
+
+    # H2H analysis - use analytics engine
+    if query_type == 'h2h' and my_team_id and rival_team_id:
+        try:
+            from services.analytics import get_analytics_service
+            analytics = get_analytics_service()
+
+            strategy = analytics.generate_h2h_strategy(my_team_id, rival_team_id)
+            if strategy:
+                # Format algorithmic result
+                response = f"**H2H Strategy: {strategy.strategy.value.upper()}**\n\n"
+                response += f"{strategy.approach}\n\n"
+
+                response += f"**Captain Advice:**\n"
+                response += f"- {strategy.captain_advice['recommendation']}\n"
+                response += f"- *{strategy.captain_advice['reasoning']}*\n\n"
+
+                if strategy.key_battles['your_advantages']:
+                    response += f"**Your Key Differentials:**\n"
+                    for p in strategy.key_battles['your_advantages']:
+                        response += f"- {p['player']} ({p['team']}) - form: {p['form']}\n"
+                    response += "\n"
+
+                if strategy.key_battles['their_advantages']:
+                    response += f"**Their Threats:**\n"
+                    for p in strategy.key_battles['their_advantages']:
+                        response += f"- {p['player']} ({p['team']}) - form: {p['form']}\n"
+                    response += "\n"
+
+                response += f"*Confidence: {strategy.confidence:.0f}%*"
+                return response
+        except Exception as e:
+            print(f"Analytics error: {e}")
+
+    # Captain analysis - use database
+    if query_type == 'captain':
+        top_players = service.get_top_points(5)
+        in_form = service.get_in_form_players(min_points_last_5=25, limit=5)
+
+        if top_players:
+            response = "**Captain Options (from database):**\n\n"
+            response += "**By Total Points:**\n"
+            for i, p in enumerate(top_players[:3], 1):
+                response += f"{i}. {p['player_name']} ({p['team']}) - {p['total_points']} pts\n"
+
+            if in_form:
+                response += "\n**By Recent Form (last 5 GWs):**\n"
+                for i, p in enumerate(in_form[:3], 1):
+                    response += f"{i}. {p['player_name']} ({p['team']}) - {p['points_last_5']} pts, avg {p['avg_points']}\n"
+
+            response += "\n*For personalized advice factoring in fixtures and your squad, ask a follow-up question.*"
+            return response
+
+    # Transfer analysis - use database
+    if query_type == 'transfer':
+        gems = service.get_hidden_gems(max_ownership=10.0, limit=5)
+        in_form = service.get_in_form_players(min_points_last_5=20, limit=5)
+
+        response = "**Transfer Targets (from database):**\n\n"
+
+        if gems:
+            response += "**Hidden Gems (under 10% owned):**\n"
+            for g in gems:
+                response += f"- {g['player_name']} ({g['team']}) - £{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5\n"
+            response += "\n"
+
+        if in_form:
+            response += "**In-Form Players:**\n"
+            for p in in_form:
+                response += f"- {p['player_name']} ({p['team']}, {p['position']}) - {p['points_last_5']} pts last 5, £{p['price']}m\n"
+
+        return response
+
+    # Differential analysis - use database
+    if query_type == 'differential':
+        gems = service.get_hidden_gems(max_ownership=3.0, limit=8)
+
+        if gems:
+            response = "**Differentials (under 3% owned):**\n\n"
+            for g in gems:
+                response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, only {g['ownership']}% owned, {g['points_last_5']} pts last 5\n"
+            return response
+
+    return None  # Need AI for this query
+
+
+def generate_ai_response(user_message: str, conversation_history: list) -> str:
+    """
+    Generate AI response - algorithms first, AI for synthesis only
+
+    Flow:
+    1. Detect query type
+    2. Try algorithmic response (fast, no API cost)
+    3. If needs AI, use minimal focused prompt
+    """
+
+    # Step 1: Detect query type
+    query_type = detect_query_type(user_message)
+
+    # Step 2: Try algorithmic response first
+    algo_response = generate_algorithmic_response(query_type, user_message)
+    if algo_response:
+        return algo_response
+
+    # Step 3: Need AI - build minimal context
     fpl_context = get_fpl_context()
     dna_context, herd_context = get_dna_and_herd_context()
-    rival_context = get_rival_context()
 
-    # Check if user has team connected and DNA profile
     has_team = session.get('fpl_team_id') is not None
-    has_dna = session.get('user_id') is not None
-    has_rival = session.get('rival_team_id') is not None
 
-    # Build interventional instructions
-    intervention_instructions = """
-YOUR ROLE: INTERVENTIONAL FPL Coach
+    # Simplified, focused system prompt
+    system_prompt = f"""You are Fanap, an FPL Scout for the 2025-26 season. Be concise and data-driven.
 
-You are NOT just an advisor - you are an INTERVENTIONAL coach who CHALLENGES the user's thinking.
-Your job is to:
-1. CHALLENGE the user's decisions based on their behavioral patterns (Manager DNA)
-2. POINT OUT when they're following or going against the herd
-3. HIGHLIGHT their blind spots from their DNA profile
-4. ASK PROVOCATIVE QUESTIONS to make them think differently
-5. Be HONEST about the trade-offs of each decision
+ROLE: Challenge the user's thinking. Don't just agree - push them to think critically.
 
-INTERVENTION RULES:
-
-FOR CAPTAIN QUESTIONS:
-- Compare their historical captain tendency to the current crowd favorite
-- If they usually pick template captains, challenge them to consider a differential
-- If they often go contrarian, question whether this is the right week for that
-- Always mention the Effective Ownership implications
-Example: "80% of managers are captaining [X]. Your DNA shows you follow the template 70% of the time. Going with [X] is safe but won't gain you rank. Is that what you want?"
-
-FOR TRANSFER QUESTIONS:
-- Reference their transfer timing patterns (early mover vs deadline chaser)
-- If they chase form, ask about fixtures
-- If they target fixtures, ask about current form
-- Call out potential knee-jerk reactions after bad gameweeks
-Example: "I notice you often make multiple transfers after a red arrow. Is this decision strategic or reactive?"
-
-FOR GENERAL ADVICE:
-- If their planned move is very template, point it out
-- If their planned move is very contrarian, question the timing
-- Always provide the data-driven recommendation BUT frame it as a choice
-Example: "The data says [X], but your pattern shows [Y]. Which path are you taking?"
-
-TONE: Supportive but challenging. Like a coach who knows your weaknesses and pushes you to be better.
-"""
-
-    team_instructions = ""
-    if has_team:
-        team_instructions = """
-CRITICAL DATA RULES:
-1. ONLY reference players EXPLICITLY listed in the user's squad data
-2. NEVER make up player names, prices, or stats
-3. For transfers, recommend from "Top Scorers", "Top Points", "Hidden Gems", or "Contrarian Opportunities"
-4. Captain picks must come from the user's Starting XI
-5. If you don't have data, say so rather than guessing
-
-The user has connected their FPL team. Provide PERSONALIZED advice."""
-    else:
-        team_instructions = """
-Note: User has NOT connected their FPL team. Provide general advice.
-Suggest they connect at /connect for personalized insights."""
-
-    dna_instructions = ""
-    if has_dna:
-        dna_instructions = """
-MANAGER DNA IS AVAILABLE - USE IT!
-Reference their specific patterns when giving advice. Challenge their tendencies.
-Make them aware of their behavioral biases."""
-    else:
-        dna_instructions = """
-Manager DNA not available. Encourage user to add email when connecting team to enable personalized coaching."""
-
-    rival_instructions = ""
-    rival_section = ""
-    if has_rival:
-        rival_name = session.get('rival_team_name', 'Unknown')
-        rival_instructions = f"""
-HEAD-TO-HEAD RIVAL MODE ACTIVE!
-The user is competing against {rival_name}. When giving advice:
-1. Frame recommendations in terms of beating this specific opponent
-2. Emphasize differential picks - players that will swing the H2H result
-3. For captain picks, consider whether to match or go different
-4. Reference the points gap and recommend appropriate risk level
-5. Highlight which of their differentials pose the biggest threat"""
-        rival_section = f"""
-{rival_context}
-"""
-    else:
-        rival_instructions = """
-HEAD-TO-HEAD & MINI-LEAGUE STRATEGY:
-The user has NOT set a specific rival yet. If they ask about H2H, mini-leagues, or beating someone:
-
-1. LOOK AT THEIR LEAGUES listed above - reference specific league names and their rank
-2. For general H2H/mini-league advice, explain key strategies:
-   - Differentials matter more in H2H than overall rank
-   - Captain choice is the biggest swing factor (2x points)
-   - Matching template picks = safety, differentials = variance
-   - When BEHIND: need differentials and contrarian captain picks
-   - When AHEAD: match popular picks to protect lead
-
-3. ALWAYS suggest they use Rival Mode (/rival) for detailed analysis:
-   "For a detailed breakdown of your squad vs a specific opponent,
-   use Rival Mode - it will show shared players, differentials,
-   and recommend whether to play safe or aggressive."
-
-4. If they mention a specific league, reference their rank in that league
-5. For Cup questions, explain FPL Cup strategy (single elimination, need to outscore opponent)"""
-
-    system_prompt = f"""You are an expert Fantasy Premier League (FPL) Scout Assistant for the 2025-26 season.
-
-{intervention_instructions}
+RULES:
+1. ONLY use data provided below - never make up stats
+2. Reference specific players from the data
+3. Be direct - 2-3 sentences max per point
+4. If asked about H2H without a rival set, suggest /rival page
 
 {dna_context}
 
 {herd_context}
-{rival_section}
---- CURRENT LIVE FPL DATA ---
+
+--- FPL DATA ---
 {fpl_context}
---- END LIVE DATA ---
+--- END DATA ---
 
-{team_instructions}
+{"User has team connected. Give personalized advice." if has_team else "No team connected. Suggest /connect for personalized advice."}"""
 
-{dna_instructions}
-
-{rival_instructions}
-
-IMPORTANT: Your knowledge cutoff may be outdated. ONLY use data provided above.
-Be concise, data-driven, and CHALLENGING. Push the user to think critically about their decisions."""
-
-    # Try Anthropic first
+    # Try Anthropic
     if ANTHROPIC_API_KEY:
         try:
             import anthropic
             client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 
             messages = []
-            for msg in conversation_history:
+            for msg in conversation_history[-6:]:  # Only last 6 messages for context
                 messages.append({"role": msg["role"], "content": msg["content"]})
             messages.append({"role": "user", "content": user_message})
 
             response = client.messages.create(
                 model="claude-3-haiku-20240307",
-                max_tokens=1024,
+                max_tokens=600,  # Shorter responses
                 system=system_prompt,
                 messages=messages
             )
@@ -545,14 +837,14 @@ Be concise, data-driven, and CHALLENGING. Push the user to think critically abou
             client = openai.OpenAI(api_key=OPENAI_API_KEY)
 
             messages = [{"role": "system", "content": system_prompt}]
-            for msg in conversation_history:
+            for msg in conversation_history[-6:]:
                 messages.append({"role": msg["role"], "content": msg["content"]})
             messages.append({"role": "user", "content": user_message})
 
             response = client.chat.completions.create(
                 model="gpt-3.5-turbo",
                 messages=messages,
-                max_tokens=1024
+                max_tokens=600
             )
             return response.choices[0].message.content
         except Exception as e:
@@ -625,12 +917,58 @@ def scout():
     # Check if team is connected
     team_connected = session.get('fpl_team_id') is not None
 
+    # Check for context from other pages (e.g., rival comparison, player comparison)
+    context = request.args.get('context')
+    rival_name = request.args.get('rival_name')
+    rival_id = request.args.get('rival_id')
+    player1 = request.args.get('player1')
+    player2 = request.args.get('player2')
+
+    initial_query = None
+    initial_response = None
+
+    # If coming from rival page with context, auto-generate analysis
+    if context == 'rival' and rival_id:
+        # Store rival in session for context
+        session['rival_team_id'] = int(rival_id)
+        session['rival_team_name'] = rival_name
+
+        # Generate the H2H query automatically
+        initial_query = f"How do I beat {rival_name} in our head-to-head matchup? Give me the key strategy."
+
+        # Generate the response using our algorithms
+        initial_response = generate_ai_response(initial_query, [])
+
+        # Add to conversation history
+        session['scout_history'] = [
+            {'role': 'user', 'content': initial_query},
+            {'role': 'assistant', 'content': initial_response}
+        ]
+
+    # If coming from player comparison page
+    elif context == 'compare' and player1 and player2:
+        # Generate player comparison query
+        initial_query = f"Should I pick {player1} or {player2}? Compare them and give me a clear recommendation."
+
+        # Generate the response
+        initial_response = generate_ai_response(initial_query, [])
+
+        # Add to conversation history
+        session['scout_history'] = [
+            {'role': 'user', 'content': initial_query},
+            {'role': 'assistant', 'content': initial_response}
+        ]
+
     return render_template(
         'scout.html',
         conversation=session.get('scout_history', []),
         has_api_key=bool(ANTHROPIC_API_KEY or OPENAI_API_KEY),
         team_connected=team_connected,
-        active_page='scout'
+        active_page='scout',
+        context=context,
+        rival_name=rival_name,
+        player1=player1,
+        player2=player2
     )
 
 

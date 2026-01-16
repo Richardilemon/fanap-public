@@ -390,6 +390,7 @@ def watchlist_add(player_id):
     if player_id not in watchlist:
         watchlist.append(player_id)
         session['watchlist'] = watchlist
+        session.modified = True
     # Return JSON for AJAX calls
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return {'status': 'added', 'player_id': player_id}
@@ -403,6 +404,7 @@ def watchlist_remove(player_id):
     if player_id in watchlist:
         watchlist.remove(player_id)
         session['watchlist'] = watchlist
+        session.modified = True
     # Return JSON for AJAX calls
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return {'status': 'removed', 'player_id': player_id}
@@ -441,6 +443,7 @@ def watchlist_add_by_name():
     if player_id not in watchlist:
         watchlist.append(player_id)
         session['watchlist'] = watchlist
+        session.modified = True  # Ensure Flask persists the session change
         flash(f'{player_name} added to watchlist', 'success')
     else:
         flash(f'{player_name} already in watchlist', 'info')

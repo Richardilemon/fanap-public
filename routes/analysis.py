@@ -1,11 +1,40 @@
 """
 Analysis routes - Discovery, Comparison, Player Research
 """
-from flask import Blueprint, render_template, request
+from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
+from scripts.fpl_api_client import FPLAPIClient
 import time
 
 analysis_bp = Blueprint('analysis', __name__, url_prefix='/analysis')
+
+# Shared FPL client
+_fpl_client = None
+
+
+def get_fpl_client() -> FPLAPIClient:
+    """Get shared FPL client"""
+    global _fpl_client
+    if _fpl_client is None:
+        _fpl_client = FPLAPIClient()
+    return _fpl_client
+
+
+def get_player_id_map():
+    """Get mapping of player names to IDs"""
+    try:
+        client = get_fpl_client()
+        bootstrap = client.get_bootstrap_static()
+        if not bootstrap:
+            return {}
+
+        name_to_id = {}
+        for player in bootstrap.get('elements', []):
+            web_name = player.get('web_name', '').lower()
+            name_to_id[web_name] = player['id']
+        return name_to_id
+    except Exception:
+        return {}
 
 # Simple in-memory cache
 _cache = {}
@@ -56,10 +85,18 @@ def discovery():
         team_name = team_data.get('name', '')
         team_fixtures_map[team_name] = team_data.get('fixtures', [])[:3]
 
-    # Add fixtures to each gem from cached FDR matrix
+    # Get watchlist and player ID mapping
+    watchlist = session.get('watchlist', [])
+    name_to_id = get_player_id_map()
+
+    # Add fixtures and watchlist status to each gem from cached FDR matrix
     for gem in gems:
         gem_team = gem.get('team', '')
         gem['fixtures'] = team_fixtures_map.get(gem_team, [])
+        # Add player_id and watchlist status
+        player_name = gem.get('player_name', '').lower()
+        gem['player_id'] = name_to_id.get(player_name)
+        gem['in_watchlist'] = gem.get('player_id') in watchlist
 
     # Calculate summary stats
     summary = {
@@ -73,6 +110,7 @@ def discovery():
         gems=gems,
         summary=summary,
         max_ownership=max_ownership,
+        watchlist=watchlist,
         active_page='analysis',
         active_sub='discovery'
     )
@@ -121,6 +159,9 @@ def compare():
 @analysis_bp.route('/player')
 def player_research():
     """Player Research / Deep Dive page"""
+    from flask import session
+    from scripts.fpl_api_client import FPLAPIClient
+
     service = get_fpl_service()
 
     player_name = request.args.get('name', default='')
@@ -128,6 +169,8 @@ def player_research():
     player_data = None
     player_form = []
     player_fixtures = []
+    player_id = None
+    in_watchlist = False
 
     if player_name:
         # Cache player stats
@@ -142,10 +185,29 @@ def player_research():
         fix_key = f'player_fix_{player_name}'
         player_fixtures = cached_data(fix_key, lambda: service.get_player_fixtures(player_name, next_n=5))
 
+        # Check if player is in watchlist
+        try:
+            client = FPLAPIClient()
+            bootstrap = client.get_bootstrap_static()
+            if bootstrap:
+                for p in bootstrap.get('elements', []):
+                    if (p.get('web_name', '').lower() == player_name.lower() or
+                        f"{p.get('first_name', '')} {p.get('second_name', '')}".lower() == player_name.lower()):
+                        player_id = p['id']
+                        break
+
+                if player_id:
+                    watchlist = session.get('watchlist', [])
+                    in_watchlist = player_id in watchlist
+        except Exception as e:
+            print(f"Error checking watchlist: {e}")
+
     return render_template(
         'analysis3.html',
         player_name=player_name,
         player=player_data,
+        player_id=player_id,
+        in_watchlist=in_watchlist,
         form=player_form or [],
         fixtures=player_fixtures or [],
         active_page='analysis',

@@ -320,6 +320,23 @@
         </div>
     </div>
 
+    <!-- AI Scout CTA -->
+    <div class="bg-gradient-to-r from-primary/20 to-transparent border border-primary/30 rounded-xl p-6 mt-6">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <span class="material-symbols-outlined text-primary text-4xl">smart_toy</span>
+                <div>
+                    <h3 class="text-white text-lg font-bold">Who Should I Pick?</h3>
+                    <p class="text-gray-400">Ask AI Scout for a recommendation between {{ p1.player_name }} and {{ p2.player_name }}</p>
+                </div>
+            </div>
+            <a href="{{ url_for('scout.scout', context='compare', player1=p1.player_name, player2=p2.player_name) }}" class="px-6 py-3 bg-primary text-black rounded-lg font-bold hover:bg-white transition-colors flex items-center gap-2">
+                <span class="material-symbols-outlined">chat</span>
+                Ask AI Scout
+            </a>
+        </div>
+    </div>
+
     {% elif player1_name and player2_name %}
     <!-- No results -->
     <div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center">

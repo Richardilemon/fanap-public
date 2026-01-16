@@ -8,7 +8,7 @@
     <div>
         <h1 class="text-white text-3xl md:text-4xl font-bold font-condensed tracking-tight uppercase mb-1">Manager Dashboard</h1>
         {% if team_connected and manager_name %}
-        <p class="text-gray-400 text-sm">Welcome back, {{ manager_name.split()[0] }}. Gameweek {{ current_gameweek + 1 }} deadline in <span class="text-white font-mono">{{ deadline_countdown or 'TBD' }}</span>.</p>
+        <p class="text-gray-400 text-sm">Welcome back, {{ manager_name.split()[0] }}. {% if next_gameweek and deadline_countdown %}Gameweek {{ next_gameweek }} deadline in <span class="text-white font-mono">{{ deadline_countdown }}</span>.{% else %}Gameweek {{ current_gameweek }} in progress.{% endif %}</p>
         {% else %}
         <p class="text-gray-400 text-sm">Connect your FPL team to see personalized insights.</p>
         {% endif %}
@@ -174,7 +174,7 @@
         <div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
             <h3 class="text-white font-bold font-condensed text-lg mb-5 flex items-center justify-between uppercase tracking-wide">
                 <span>Upcoming Fixtures</span>
-                <span class="text-xs bg-white/10 text-white px-2 py-1 rounded">GW {{ current_gameweek + 1 }}</span>
+                <span class="text-xs bg-white/10 text-white px-2 py-1 rounded">GW {{ next_gameweek or (current_gameweek + 1) }}</span>
             </h3>
             <div class="flex flex-col gap-3">
                 {% for fixture in upcoming_fixtures[:5] %}

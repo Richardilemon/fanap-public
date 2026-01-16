@@ -1,11 +1,40 @@
 """
 Transfer Market routes - player analysis and transfer suggestions
 """
-from flask import Blueprint, render_template, request
+from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
+from scripts.fpl_api_client import FPLAPIClient
 import time
 
 transfers_bp = Blueprint('transfers', __name__)
+
+# Shared FPL client
+_fpl_client = None
+
+
+def get_fpl_client() -> FPLAPIClient:
+    """Get shared FPL client"""
+    global _fpl_client
+    if _fpl_client is None:
+        _fpl_client = FPLAPIClient()
+    return _fpl_client
+
+
+def get_player_id_map():
+    """Get mapping of player names to IDs"""
+    try:
+        client = get_fpl_client()
+        bootstrap = client.get_bootstrap_static()
+        if not bootstrap:
+            return {}
+
+        name_to_id = {}
+        for player in bootstrap.get('elements', []):
+            web_name = player.get('web_name', '').lower()
+            name_to_id[web_name] = player['id']
+        return name_to_id
+    except Exception:
+        return {}
 
 # Simple in-memory cache
 _cache = {}
@@ -81,6 +110,22 @@ def transfers():
         {'name': 'K. Mitoma', 'team': 'BHA', 'position': 'MID', 'change_pct': -95.0},
     ]
 
+    # Get watchlist and player ID mapping
+    watchlist = session.get('watchlist', [])
+    name_to_id = get_player_id_map()
+
+    # Add player_id to top_players and check watchlist status
+    for player in top_players:
+        player_name = player.get('player_name', '').lower()
+        player['player_id'] = name_to_id.get(player_name)
+        player['in_watchlist'] = player.get('player_id') in watchlist
+
+    # Add player_id to differentials and check watchlist status
+    for diff in differentials:
+        diff_name = diff.get('player_name', '').lower()
+        diff['player_id'] = name_to_id.get(diff_name)
+        diff['in_watchlist'] = diff.get('player_id') in watchlist
+
     return render_template(
         'transfer_market.html',
         gameweek=current_gw,
@@ -89,5 +134,6 @@ def transfers():
         price_risers=price_risers,
         price_fallers=price_fallers,
         position_filter=position_filter,
+        watchlist=watchlist,
         active_page='transfers'
     )
