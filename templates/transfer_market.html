@@ -43,8 +43,9 @@
                         <tr>
                             <th class="px-6 py-3 font-medium">Player</th>
                             <th class="px-4 py-3 font-medium text-center">Form</th>
-                            <th class="px-4 py-3 font-medium text-center">Fixtures (Next 3)</th>
+                            <th class="px-4 py-3 font-medium text-center">Fixtures (Next 5)</th>
                             <th class="px-4 py-3 font-medium text-right">Points</th>
+                            <th class="px-4 py-3 font-medium text-right text-primary">Pred. (5GW)</th>
                             <th class="px-4 py-3 font-medium text-right"></th>
                         </tr>
                     </thead>
@@ -69,7 +70,7 @@
                             </td>
                             <td class="px-4 py-4">
                                 <div class="flex justify-center gap-1">
-                                    {% for fix in player.fixtures[:3] %}
+                                    {% for fix in player.fixtures[:5] %}
                                     <div class="size-6 rounded flex items-center justify-center text-[9px] font-bold shadow-sm
                                         {% if fix.difficulty <= 2 %}bg-fdr-1 text-black
                                         {% elif fix.difficulty == 3 %}bg-fdr-3 text-black
@@ -81,7 +82,8 @@
                                     {% endfor %}
                                 </div>
                             </td>
-                            <td class="px-4 py-4 text-right font-bold text-primary">{{ player.total_points }}</td>
+                            <td class="px-4 py-4 text-right font-bold text-white">{{ player.total_points }}</td>
+                            <td class="px-4 py-4 text-right font-bold text-primary">{{ player.predicted_pts or '-' }}</td>
                             <td class="px-4 py-4 text-right">
                                 <div class="flex items-center justify-end gap-1">
                                     {% if player.in_watchlist and player.player_id %}
@@ -148,7 +150,10 @@
                     <div class="flex items-center justify-between">
                         <div class="flex gap-2">
                             <div class="bg-black/30 px-1.5 py-0.5 rounded text-[10px] text-gray-300">Own: <span class="text-white font-bold">{{ diff.ownership }}%</span></div>
-                            <div class="bg-black/30 px-1.5 py-0.5 rounded text-[10px] text-gray-300">Pts: <span class="text-primary font-bold">{{ diff.points_last_5 }}</span></div>
+                            <div class="bg-black/30 px-1.5 py-0.5 rounded text-[10px] text-gray-300">Pts: <span class="text-white font-bold">{{ diff.points_last_5 }}</span></div>
+                            {% if diff.predicted_pts %}
+                            <div class="bg-primary/20 px-1.5 py-0.5 rounded text-[10px] text-gray-300">Pred: <span class="text-primary font-bold">{{ diff.predicted_pts }}</span></div>
+                            {% endif %}
                         </div>
                         <a href="{{ url_for('analysis.player_research', name=diff.player_name) }}" class="text-gray-600 hover:text-primary transition-colors">
                             <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
@@ -156,7 +161,7 @@
                     </div>
                     {% if diff.fixtures %}
                     <div class="flex gap-1 mt-2">
-                        {% for fix in diff.fixtures[:3] %}
+                        {% for fix in diff.fixtures[:5] %}
                         <div class="h-5 flex-1 rounded flex items-center justify-center text-[8px] font-bold
                             {% if fix.difficulty <= 2 %}bg-fdr-1 text-black
                             {% elif fix.difficulty == 3 %}bg-fdr-3 text-black

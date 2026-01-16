@@ -355,18 +355,27 @@ class FPLDataService:
         """
         return self.execute_query(query)
 
-    def get_top_points(self, limit=10):
-        """Get highest points scorers"""
+    def get_top_points(self, limit=10, position=None):
+        """Get highest points scorers, optionally filtered by position"""
+        position_filter = ""
+        if position and position.upper() in ('GK', 'DEF', 'MID', 'FWD'):
+            position_filter = f"AND p.position = '{position.upper()}'"
+
         query = f"""
             SELECT
-                player_name,
-                player_team_name as team,
-                SUM(total_points) as total_points,
-                SUM(minutes) as minutes,
-                COUNT(DISTINCT gameweek) FILTER (WHERE minutes > 0) as games
-            FROM player_gameweek_stats
-            WHERE season = '{self.CURRENT_SEASON}'
-            GROUP BY player_name, player_team_name
+                pgs.player_name,
+                COALESCE(t.short_name, pgs.player_team_name) as team,
+                p.position,
+                SUM(pgs.total_points) as total_points,
+                SUM(pgs.minutes) as minutes,
+                COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0) as games
+            FROM player_gameweek_stats pgs
+            LEFT JOIN players p ON (p.first_name || ' ' || p.second_name) = pgs.player_name
+                                OR p.web_name = pgs.player_name
+            LEFT JOIN teams t ON p.team_code = t.code AND t.season = '{self.CURRENT_SEASON}'
+            WHERE pgs.season = '{self.CURRENT_SEASON}'
+            {position_filter}
+            GROUP BY pgs.player_name, t.short_name, pgs.player_team_name, p.position
             ORDER BY total_points DESC
             LIMIT {limit};
         """
@@ -423,8 +432,12 @@ class FPLDataService:
         """
         return self.execute_query(query)
 
-    def get_hidden_gems(self, max_ownership=5.0, limit=15):
-        """Find low-owned players performing well"""
+    def get_hidden_gems(self, max_ownership=5.0, limit=15, position=None):
+        """Find low-owned players performing well, optionally filtered by position"""
+        position_filter = ""
+        if position and position.upper() in ('GK', 'DEF', 'MID', 'FWD'):
+            position_filter = f"AND p.position = '{position.upper()}'"
+
         query = f"""
             WITH total_mgrs AS (
                 SELECT COALESCE(total_players, 10000000) as total
@@ -460,7 +473,7 @@ class FPLDataService:
             )
             SELECT
                 ps.player_name,
-                lo.team,
+                COALESCE(t.short_name, lo.team) as team,
                 p.position,
                 lo.price as current_price,
                 ROUND(lo.ownership_pct, 2) as ownership,
@@ -473,8 +486,10 @@ class FPLDataService:
             JOIN latest_ownership lo ON ps.player_name = lo.player_name
             LEFT JOIN players p ON p.web_name = ps.player_name
                                 OR (p.first_name || ' ' || p.second_name) = ps.player_name
+            LEFT JOIN teams t ON p.team_code = t.code AND t.season = '{self.CURRENT_SEASON}'
             WHERE lo.ownership_pct < {max_ownership}
               AND ps.total_points > 20
+              {position_filter}
             ORDER BY ps.total_points DESC
             LIMIT {limit};
         """

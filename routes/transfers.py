@@ -65,25 +65,28 @@ def transfers():
 
     # Get filter
     position_filter = request.args.get('pos', 'all')
+    pos_arg = position_filter if position_filter != 'all' else None
 
     # Get current gameweek
     current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
 
-    # Get top points players (our "smart targets")
-    top_players = cached_data('top_players_30', lambda: service.get_top_points(30))
+    # Get top points players (our "smart targets") - filtered by position
+    cache_key = f'top_players_30_{position_filter}'
+    top_players = cached_data(cache_key, lambda: service.get_top_points(30, position=pos_arg))
 
-    # Get hidden gems for differentials
-    differentials = cached_data('differentials', lambda: service.get_hidden_gems(max_ownership=10.0, limit=10))
+    # Get hidden gems for differentials - filtered by position
+    diff_cache_key = f'differentials_{position_filter}'
+    differentials = cached_data(diff_cache_key, lambda: service.get_hidden_gems(max_ownership=10.0, limit=10, position=pos_arg))
 
-    # Get FDR matrix for fixtures
-    fdr_matrix = cached_data('fdr_matrix_3', lambda: service.get_fixture_difficulty_matrix(3))
+    # Get FDR matrix for fixtures (5 games for predictions)
+    fdr_matrix = cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
 
     # Build team fixtures map
     team_fixtures_map = {}
     for team_data in fdr_matrix.get('teams', []):
-        team_fixtures_map[team_data.get('name', '')] = team_data.get('fixtures', [])[:3]
+        team_fixtures_map[team_data.get('name', '')] = team_data.get('fixtures', [])[:5]
 
-    # Add fixtures to top players
+    # Add fixtures and predicted points to top players
     for player in top_players:
         team_name = player.get('team', '')
         player['fixtures'] = team_fixtures_map.get(team_name, [])
@@ -94,10 +97,40 @@ def transfers():
         else:
             player['form'] = 0
 
-    # Add fixtures to differentials
+        # Calculate predicted points for next 5 games based on form and FDR
+        ppg = player['form']
+        predicted_total = 0
+        fixtures = player['fixtures'][:5]
+        for fix in fixtures:
+            fdr = fix.get('difficulty', 3)
+            # FDR multiplier: easy (1-2) = 1.3x, medium (3) = 1.0x, hard (4-5) = 0.75x
+            if fdr <= 2:
+                multiplier = 1.3
+            elif fdr == 3:
+                multiplier = 1.0
+            else:
+                multiplier = 0.75
+            predicted_total += ppg * multiplier
+        player['predicted_pts'] = round(predicted_total, 1) if fixtures else None
+
+    # Add fixtures and predicted points to differentials
     for diff in differentials:
         team_name = diff.get('team', '')
         diff['fixtures'] = team_fixtures_map.get(team_name, [])
+        # Calculate predicted points based on recent form (points_last_5 / 5 games = PPG)
+        ppg = diff.get('points_last_5', 0) / 5 if diff.get('points_last_5') else 0
+        predicted_total = 0
+        fixtures = diff['fixtures'][:5]
+        for fix in fixtures:
+            fdr = fix.get('difficulty', 3)
+            if fdr <= 2:
+                multiplier = 1.3
+            elif fdr == 3:
+                multiplier = 1.0
+            else:
+                multiplier = 0.75
+            predicted_total += ppg * multiplier
+        diff['predicted_pts'] = round(predicted_total, 1) if fixtures else None
 
     # Mock data for price changes (would need live API integration)
     price_risers = [
