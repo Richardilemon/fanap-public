@@ -858,7 +858,7 @@ class FPLDataService:
             )
             SELECT
                 pgs.player_name,
-                pgs.player_team_name as team,
+                COALESCE(t.short_name, pgs.player_team_name) as team,
                 p.position,
                 SUM(pgs.total_points) as points,
                 SUM(pgs.goals_scored) as goals,
@@ -879,9 +879,10 @@ class FPLDataService:
             FROM player_gameweek_stats pgs
             LEFT JOIN players p ON (p.first_name || ' ' || p.second_name) = pgs.player_name
                                 OR p.web_name = pgs.player_name
+            LEFT JOIN teams t ON p.team_code = t.code AND t.season = '{self.CURRENT_SEASON}'
             WHERE pgs.player_name ILIKE %s
               AND pgs.season = '{self.CURRENT_SEASON}'
-            GROUP BY pgs.player_name, pgs.player_team_name, p.position
+            GROUP BY pgs.player_name, t.short_name, pgs.player_team_name, p.position
             LIMIT 1;
         """
         result = self.execute_query(query, (f'%{player_name}%',))
