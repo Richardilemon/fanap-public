@@ -852,6 +852,201 @@ class ManagerDNAService:
 
         return warnings
 
+    # =========================================================================
+    # TRANSFER TIMING INTELLIGENCE
+    # =========================================================================
+
+    def analyze_transfer_timing_intelligence(self, fpl_team_id: int) -> Dict:
+        """
+        Analyze transfer timing patterns and their correlation with success.
+
+        Returns:
+        - profile: Timing profile (Early Bird, Deadline Specialist, Balanced Timer)
+        - timing_breakdown: Transfers grouped by timing bracket
+        - price_capture: How often user caught rising players early
+        - insights: Personalized timing insights
+        """
+        try:
+            # Get all transfers for this team
+            transfers = self.fpl_client.get_team_transfers(fpl_team_id)
+            if not transfers:
+                return self._empty_timing_intelligence()
+
+            # Get bootstrap for player info and deadline times
+            bootstrap = self.fpl_client.get_bootstrap_static()
+            players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+            events_map = {e['id']: e for e in bootstrap.get('events', [])}
+
+            # Timing brackets
+            early_transfers = []    # >72 hours before deadline
+            mid_transfers = []      # 24-72 hours
+            deadline_transfers = []  # <24 hours
+
+            # Price capture tracking
+            risers_caught = 0
+            risers_missed = 0
+
+            for t in transfers:
+                gw = t.get('event')
+                transfer_time = t.get('time')
+                player_in_id = t.get('element_in')
+
+                if not gw or not transfer_time:
+                    continue
+
+                # Calculate hours before deadline
+                deadline = events_map.get(gw, {}).get('deadline_time')
+                hours_before = self._calculate_hours_before_deadline(transfer_time, deadline)
+
+                if hours_before is None:
+                    continue
+
+                # Get player's transfer velocity
+                player_in = players_map.get(player_in_id, {})
+                transfers_in = player_in.get('transfers_in_event', 0)
+                transfers_out = player_in.get('transfers_out_event', 0)
+                net_transfers = transfers_in - transfers_out
+
+                transfer_data = {
+                    'gameweek': gw,
+                    'hours_before': hours_before,
+                    'player_in': player_in.get('web_name', 'Unknown'),
+                    'net_transfers': net_transfers,
+                    'is_riser': net_transfers > 50000
+                }
+
+                # Categorize by timing
+                if hours_before > 72:
+                    early_transfers.append(transfer_data)
+                elif hours_before > 24:
+                    mid_transfers.append(transfer_data)
+                else:
+                    deadline_transfers.append(transfer_data)
+
+                # Track price capture
+                # Early transfer catching a rising player = good timing
+                if hours_before > 48 and net_transfers > 50000:
+                    risers_caught += 1
+                # Deadline transfer on a heavily trending player = missed opportunity
+                elif hours_before < 24 and net_transfers > 100000:
+                    risers_missed += 1
+
+            total = len(early_transfers) + len(mid_transfers) + len(deadline_transfers)
+
+            if total == 0:
+                return self._empty_timing_intelligence()
+
+            # Calculate percentages
+            early_pct = len(early_transfers) / total * 100
+            mid_pct = len(mid_transfers) / total * 100
+            deadline_pct = len(deadline_transfers) / total * 100
+
+            # Determine timing profile
+            if early_pct > 50:
+                profile = {
+                    'name': 'Early Bird',
+                    'icon': '🐦',
+                    'description': f'You make {early_pct:.0f}% of transfers 3+ days before deadline'
+                }
+            elif deadline_pct > 50:
+                profile = {
+                    'name': 'Deadline Specialist',
+                    'icon': '⏰',
+                    'description': f'You make {deadline_pct:.0f}% of transfers on deadline day'
+                }
+            else:
+                profile = {
+                    'name': 'Balanced Timer',
+                    'icon': '⚖️',
+                    'description': 'You spread transfers throughout the week'
+                }
+
+            # Calculate price capture rate
+            total_price_events = risers_caught + risers_missed
+            capture_rate = (risers_caught / total_price_events * 100) if total_price_events > 0 else 0
+
+            # Generate insights
+            insights = self._generate_timing_insights(
+                early_transfers, mid_transfers, deadline_transfers,
+                risers_caught, risers_missed
+            )
+
+            return {
+                'profile': profile,
+                'timing_breakdown': {
+                    'early': {'count': len(early_transfers), 'label': 'Early (>72h)'},
+                    'mid': {'count': len(mid_transfers), 'label': 'Mid (24-72h)'},
+                    'deadline': {'count': len(deadline_transfers), 'label': 'Deadline (<24h)'}
+                },
+                'total_transfers': total,
+                'price_capture': {
+                    'risers_caught': risers_caught,
+                    'risers_missed': risers_missed,
+                    'capture_rate': round(capture_rate, 0)
+                },
+                'insights': insights
+            }
+
+        except Exception as e:
+            logger.error(f"Error analyzing transfer timing intelligence: {e}")
+            return self._empty_timing_intelligence()
+
+    def _generate_timing_insights(
+        self,
+        early: List[Dict],
+        mid: List[Dict],
+        deadline: List[Dict],
+        caught: int,
+        missed: int
+    ) -> List[str]:
+        """Generate personalized timing insights"""
+        insights = []
+
+        total = len(early) + len(mid) + len(deadline)
+        if total == 0:
+            return ['No transfers to analyze yet']
+
+        early_pct = len(early) / total * 100
+        deadline_pct = len(deadline) / total * 100
+
+        if early_pct > 60:
+            insights.append('You transfer early - good for catching price rises, but watch for injury news')
+        elif deadline_pct > 60:
+            insights.append('You wait until deadline - safer for injuries, but may miss price rises')
+
+        if caught > 0 and caught >= missed:
+            insights.append(f'Good timing! You caught {caught} rising players before the rush')
+        elif missed > caught and missed > 0:
+            insights.append(f'Consider transferring earlier - you missed {missed} price rises')
+
+        # Add a balanced message if neither extreme
+        if not insights:
+            insights.append('Keep building your transfer history for more detailed insights')
+
+        return insights
+
+    def _empty_timing_intelligence(self) -> Dict:
+        """Return empty timing intelligence structure"""
+        return {
+            'profile': {
+                'name': 'New Manager',
+                'icon': '🆕',
+                'description': 'Make some transfers to see your timing profile'
+            },
+            'timing_breakdown': {
+                'early': {'count': 0, 'label': 'Early (>72h)'},
+                'mid': {'count': 0, 'label': 'Mid (24-72h)'},
+                'deadline': {'count': 0, 'label': 'Deadline (<24h)'}
+            },
+            'total_transfers': 0,
+            'price_capture': {
+                'risers_caught': 0,
+                'risers_missed': 0,
+                'capture_rate': 0
+            },
+            'insights': ['No transfers to analyze yet']
+        }
+
     def get_dna_context_for_ai(self, user_id: int) -> str:
         """
         Build a formatted context string for the AI Scout prompt.

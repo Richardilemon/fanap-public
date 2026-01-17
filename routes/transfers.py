@@ -215,6 +215,17 @@ def transfers():
         except Exception as e:
             print(f"[PERF] Anti-template error: {e}")
 
+    # Get Transfer Timing Intelligence if user has connected their team
+    timing_intel = None
+    if 'fpl_team_id' in session:
+        try:
+            from services.manager_dna import get_dna_service
+            dna_service = get_dna_service()
+            team_id = session['fpl_team_id']
+            timing_intel = dna_service.analyze_transfer_timing_intelligence(team_id)
+        except Exception as e:
+            print(f"[PERF] Timing intelligence error: {e}")
+
     return render_template(
         'transfer_market.html',
         gameweek=current_gw,
@@ -226,5 +237,6 @@ def transfers():
         watchlist=watchlist,
         transfer_dna=transfer_dna,
         anti_template=anti_template,
+        timing_intel=timing_intel,
         active_page='transfers'
     )
