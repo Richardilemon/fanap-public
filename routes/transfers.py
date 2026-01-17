@@ -160,16 +160,54 @@ def transfers():
         diff['predicted_pts'] = round(predicted_total, 1) if fixtures else None
         diff['predictions'] = predictions_breakdown
 
-    # Mock data for price changes (would need live API integration)
-    price_risers = [
-        {'name': 'B. Saka', 'team': 'ARS', 'position': 'MID', 'change_pct': 100.2},
-        {'name': 'P. Foden', 'team': 'MCI', 'position': 'MID', 'change_pct': 98.5},
-    ]
+    # Get most transferred in/out players from FPL API
+    def get_transfer_movers():
+        try:
+            client = get_fpl_client()
+            bootstrap = client.get_bootstrap_static()
+            if not bootstrap:
+                return [], []
 
-    price_fallers = [
-        {'name': 'Son Heung-min', 'team': 'TOT', 'position': 'MID', 'change_pct': -102.0},
-        {'name': 'K. Mitoma', 'team': 'BHA', 'position': 'MID', 'change_pct': -95.0},
-    ]
+            players = bootstrap.get('elements', [])
+            teams = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
+            positions = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+
+            # Sort by transfers in (most transferred in)
+            transfers_in = sorted(players, key=lambda x: x.get('transfers_in_event', 0), reverse=True)[:5]
+            # Sort by transfers out (most transferred out)
+            transfers_out = sorted(players, key=lambda x: x.get('transfers_out_event', 0), reverse=True)[:5]
+
+            risers = []
+            for p in transfers_in:
+                transfers = p.get('transfers_in_event', 0)
+                if transfers > 0:
+                    risers.append({
+                        'name': p.get('web_name'),
+                        'team': teams.get(p.get('team'), ''),
+                        'position': positions.get(p.get('element_type'), ''),
+                        'transfers': transfers,
+                        'net_transfers': p.get('transfers_in_event', 0) - p.get('transfers_out_event', 0)
+                    })
+
+            fallers = []
+            for p in transfers_out:
+                transfers = p.get('transfers_out_event', 0)
+                if transfers > 0:
+                    fallers.append({
+                        'name': p.get('web_name'),
+                        'team': teams.get(p.get('team'), ''),
+                        'position': positions.get(p.get('element_type'), ''),
+                        'transfers': transfers,
+                        'net_transfers': p.get('transfers_in_event', 0) - p.get('transfers_out_event', 0)
+                    })
+
+            return risers, fallers
+        except Exception as e:
+            print(f"[PERF] Transfer movers error: {e}")
+            return [], []
+
+    transfer_movers_key = 'transfer_movers'
+    price_risers, price_fallers = cached_data(transfer_movers_key, get_transfer_movers)
 
     # Get watchlist and player ID mapping
     watchlist = session.get('watchlist', [])
