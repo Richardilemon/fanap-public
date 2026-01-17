@@ -187,6 +187,17 @@ def transfers():
         diff['player_id'] = name_to_id.get(diff_name)
         diff['in_watchlist'] = diff.get('player_id') in watchlist
 
+    # Get Transfer DNA if user has connected their team
+    transfer_dna = None
+    if 'fpl_team_id' in session:
+        try:
+            from services.manager_dna import get_dna_service
+            dna_service = get_dna_service()
+            team_id = session['fpl_team_id']
+            transfer_dna = dna_service.analyze_transfer_outcomes(team_id)
+        except Exception as e:
+            print(f"[PERF] Transfer DNA error: {e}")
+
     return render_template(
         'transfer_market.html',
         gameweek=current_gw,
@@ -196,5 +207,6 @@ def transfers():
         price_fallers=price_fallers,
         position_filter=position_filter,
         watchlist=watchlist,
+        transfer_dna=transfer_dna,
         active_page='transfers'
     )

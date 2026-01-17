@@ -23,7 +23,58 @@
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- Transfer DNA Section (only if user connected and has data) -->
+{% if team_connected and transfer_dna and transfer_dna.total_transfers > 0 %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-6 mt-6">
+    <div class="flex items-center justify-between mb-4">
+        <h3 class="text-white font-bold font-condensed text-lg flex items-center gap-2 uppercase tracking-wide">
+            <span class="material-symbols-outlined text-primary">psychology</span>
+            Your Transfer DNA
+        </h3>
+        <span class="text-xs text-gray-500">Based on {{ transfer_dna.total_transfers }} transfers this season</span>
+    </div>
+
+    <!-- Key Stats -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
+            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Transfer Success</p>
+            <p class="text-2xl font-bold {% if transfer_dna.success_rate >= 50 %}text-green-400{% elif transfer_dna.success_rate >= 30 %}text-yellow-400{% else %}text-red-400{% endif %}">{{ transfer_dna.success_rate|round(0) }}%</p>
+            <p class="text-[10px] text-gray-600">{{ transfer_dna.successful_transfers }}/{{ transfer_dna.total_transfers }} successful</p>
+        </div>
+        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
+            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Hit ROI</p>
+            <p class="text-2xl font-bold {% if transfer_dna.hit_roi > 0 %}text-green-400{% elif transfer_dna.hit_roi == 0 %}text-gray-400{% else %}text-red-400{% endif %}">
+                {% if transfer_dna.hit_roi > 0 %}+{% endif %}{{ transfer_dna.hit_roi }} pts
+            </p>
+            <p class="text-[10px] text-gray-600">{{ transfer_dna.hits_taken }} hits taken</p>
+        </div>
+        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
+            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Form Chase Success</p>
+            <p class="text-2xl font-bold {% if transfer_dna.form_success >= 50 %}text-green-400{% elif transfer_dna.form_success >= 30 %}text-yellow-400{% else %}text-red-400{% endif %}">{{ transfer_dna.form_success|round(0) }}%</p>
+            <p class="text-[10px] text-gray-600">{{ transfer_dna.form_chases }} form chases</p>
+        </div>
+        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
+            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Timing Style</p>
+            <p class="text-xl font-bold text-white">{{ transfer_dna.timing_style }}</p>
+            <p class="text-[10px] text-gray-600">{{ transfer_dna.deadline_day_rate|round(0) }}% deadline day</p>
+        </div>
+    </div>
+
+    <!-- Warnings -->
+    {% if transfer_dna.warnings %}
+    <div class="space-y-2">
+        {% for warning in transfer_dna.warnings %}
+        <div class="flex items-start gap-2 p-3 rounded-lg {% if warning.severity == 'high' %}bg-red-500/10 border border-red-500/20{% else %}bg-yellow-500/10 border border-yellow-500/20{% endif %}">
+            <span class="material-symbols-outlined text-sm {% if warning.severity == 'high' %}text-red-400{% else %}text-yellow-400{% endif %}">warning</span>
+            <p class="text-sm {% if warning.severity == 'high' %}text-red-300{% else %}text-yellow-300{% endif %}">{{ warning.message }}</p>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
     <!-- Main Content -->
     <div class="lg:col-span-2 flex flex-col gap-6">
         <!-- Smart Targets Table -->

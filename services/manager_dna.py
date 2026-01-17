@@ -567,6 +567,291 @@ class ManagerDNAService:
     # CONTEXT BUILDING FOR AI
     # =========================================================================
 
+    # =========================================================================
+    # TRANSFER DNA ANALYSIS
+    # =========================================================================
+
+    def analyze_transfer_outcomes(self, fpl_team_id: int) -> Dict:
+        """
+        Analyze all transfers and their outcomes.
+        Returns detailed transfer DNA analysis including success rates, hit ROI, and warnings.
+        """
+        try:
+            # Get all transfers for this team
+            transfers = self.fpl_client.get_team_transfers(fpl_team_id)
+            if not transfers:
+                return self._empty_transfer_dna()
+
+            # Get finished gameweeks
+            finished_gws = self.fpl_client.get_finished_gameweeks()
+            if not finished_gws:
+                return self._empty_transfer_dna()
+
+            # Get bootstrap for player info and deadline times
+            bootstrap = self.fpl_client.get_bootstrap_static()
+            players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+            events_map = {e['id']: e for e in bootstrap.get('events', [])}
+
+            # Calculate outcomes for each transfer in finished gameweeks
+            outcomes = []
+            for transfer in transfers:
+                gw = transfer.get('event')
+                if gw not in finished_gws:
+                    continue
+
+                # Get live data for that gameweek
+                live_data = self.fpl_client.get_live_gameweek(gw)
+                if not live_data:
+                    continue
+
+                elements = live_data.get('elements', [])
+                # Convert to dict for easier lookup
+                live_map = {e['id']: e for e in elements}
+
+                player_in_id = transfer.get('element_in')
+                player_out_id = transfer.get('element_out')
+
+                player_in_live = live_map.get(player_in_id, {})
+                player_out_live = live_map.get(player_out_id, {})
+
+                player_in_points = player_in_live.get('stats', {}).get('total_points', 0)
+                player_out_points = player_out_live.get('stats', {}).get('total_points', 0)
+
+                # Get player info at time of transfer
+                player_in_info = players_map.get(player_in_id, {})
+
+                # Calculate transfer timing (hours before deadline)
+                hours_before = self._calculate_hours_before_deadline(
+                    transfer.get('time'),
+                    events_map.get(gw, {}).get('deadline_time')
+                )
+
+                # Check if this was a form chase (form > 5 at time of transfer)
+                # Note: We use current form as proxy since historical form isn't available
+                was_form_chase = float(player_in_info.get('form', 0)) > 5.0
+
+                outcomes.append({
+                    'gameweek': gw,
+                    'player_in_id': player_in_id,
+                    'player_in_name': player_in_info.get('web_name', 'Unknown'),
+                    'player_out_id': player_out_id,
+                    'player_out_name': players_map.get(player_out_id, {}).get('web_name', 'Unknown'),
+                    'player_in_points': player_in_points,
+                    'player_out_points': player_out_points,
+                    'points_delta': player_in_points - player_out_points,
+                    'hours_before_deadline': hours_before,
+                    'was_form_chase': was_form_chase,
+                    'player_in_form': float(player_in_info.get('form', 0))
+                })
+
+            if not outcomes:
+                return self._empty_transfer_dna()
+
+            # Calculate metrics
+            total_transfers = len(outcomes)
+
+            # Transfer success rate (player_in outscored player_out)
+            successful_transfers = sum(1 for o in outcomes if o['points_delta'] > 0)
+            success_rate = (successful_transfers / total_transfers * 100) if total_transfers > 0 else 0
+
+            # Hit ROI calculation
+            # Get history to determine which GWs had hits
+            history = self.fpl_client.get_team_history(fpl_team_id)
+            hit_gws = set()
+            if history and 'current' in history:
+                for gw_data in history['current']:
+                    if gw_data.get('event_transfers_cost', 0) > 0:
+                        hit_gws.add(gw_data['event'])
+
+            hit_outcomes = [o for o in outcomes if o['gameweek'] in hit_gws]
+            hit_roi_data = self._calculate_hit_roi(hit_outcomes)
+
+            # Form chase success rate
+            form_chase_data = self._calculate_form_chase_success(outcomes)
+
+            # Timing analysis
+            timing_data = self._analyze_transfer_timing(outcomes)
+
+            # Generate warnings
+            warnings = self._get_transfer_warnings({
+                'total_transfers': total_transfers,
+                'success_rate': success_rate,
+                'hit_rate': len(hit_gws) / len(finished_gws) if finished_gws else 0,
+                'hit_roi': hit_roi_data['roi'],
+                'total_hits': hit_roi_data['hits_taken'],
+                'form_chase_success': form_chase_data['success_rate'],
+                'deadline_day_rate': timing_data['deadline_day_rate']
+            })
+
+            return {
+                'total_transfers': total_transfers,
+                'success_rate': round(success_rate, 1),
+                'successful_transfers': successful_transfers,
+                'hit_roi': hit_roi_data['roi'],
+                'hits_taken': hit_roi_data['hits_taken'],
+                'hit_roi_avg': hit_roi_data['avg_roi_per_hit'],
+                'form_success': round(form_chase_data['success_rate'] * 100, 1),
+                'form_chases': form_chase_data['total_form_chases'],
+                'timing_style': timing_data['style'],
+                'early_rate': round(timing_data['early_rate'] * 100, 1),
+                'deadline_day_rate': round(timing_data['deadline_day_rate'] * 100, 1),
+                'warnings': warnings,
+                'recent_transfers': outcomes[-5:]  # Last 5 transfers for detail view
+            }
+
+        except Exception as e:
+            logger.error(f"Error analyzing transfer outcomes: {e}")
+            return self._empty_transfer_dna()
+
+    def _empty_transfer_dna(self) -> Dict:
+        """Return empty transfer DNA structure"""
+        return {
+            'total_transfers': 0,
+            'success_rate': 0,
+            'successful_transfers': 0,
+            'hit_roi': 0,
+            'hits_taken': 0,
+            'hit_roi_avg': 0,
+            'form_success': 0,
+            'form_chases': 0,
+            'timing_style': 'Unknown',
+            'early_rate': 0,
+            'deadline_day_rate': 0,
+            'warnings': [],
+            'recent_transfers': []
+        }
+
+    def _calculate_hours_before_deadline(self, transfer_time: str, deadline_time: str) -> Optional[int]:
+        """Calculate hours between transfer and deadline"""
+        if not transfer_time or not deadline_time:
+            return None
+        try:
+            from datetime import datetime
+            transfer_dt = datetime.fromisoformat(transfer_time.replace('Z', '+00:00'))
+            deadline_dt = datetime.fromisoformat(deadline_time.replace('Z', '+00:00'))
+            delta = deadline_dt - transfer_dt
+            return max(0, int(delta.total_seconds() / 3600))
+        except Exception:
+            return None
+
+    def _calculate_hit_roi(self, hit_outcomes: List[Dict]) -> Dict:
+        """Calculate ROI for transfers that cost points"""
+        if not hit_outcomes:
+            return {
+                'hits_taken': 0,
+                'total_cost': 0,
+                'points_gained': 0,
+                'roi': 0,
+                'avg_roi_per_hit': 0
+            }
+
+        total_hit_cost = len(hit_outcomes) * 4
+        points_gained = sum(o['points_delta'] for o in hit_outcomes)
+        roi = points_gained - total_hit_cost
+
+        return {
+            'hits_taken': len(hit_outcomes),
+            'total_cost': total_hit_cost,
+            'points_gained': points_gained,
+            'roi': roi,
+            'avg_roi_per_hit': round(roi / len(hit_outcomes), 1) if hit_outcomes else 0
+        }
+
+    def _calculate_form_chase_success(self, outcomes: List[Dict]) -> Dict:
+        """Calculate success rate of form-chasing transfers"""
+        form_chases = [o for o in outcomes if o.get('was_form_chase')]
+
+        if not form_chases:
+            return {
+                'total_form_chases': 0,
+                'successful': 0,
+                'success_rate': 0
+            }
+
+        # A form chase is successful if player scored >= their form average
+        successful = sum(1 for fc in form_chases if fc['player_in_points'] >= fc['player_in_form'])
+
+        return {
+            'total_form_chases': len(form_chases),
+            'successful': successful,
+            'success_rate': successful / len(form_chases) if form_chases else 0
+        }
+
+    def _analyze_transfer_timing(self, outcomes: List[Dict]) -> Dict:
+        """Analyze transfer timing patterns"""
+        timed_transfers = [o for o in outcomes if o.get('hours_before_deadline') is not None]
+
+        if not timed_transfers:
+            return {
+                'style': 'Unknown',
+                'early_rate': 0,
+                'deadline_day_rate': 0
+            }
+
+        # Early = >72 hours before deadline (3+ days)
+        # Deadline day = <24 hours
+        early_count = sum(1 for o in timed_transfers if o['hours_before_deadline'] > 72)
+        deadline_count = sum(1 for o in timed_transfers if o['hours_before_deadline'] < 24)
+
+        early_rate = early_count / len(timed_transfers)
+        deadline_rate = deadline_count / len(timed_transfers)
+
+        if early_rate > 0.5:
+            style = 'Early Bird'
+        elif deadline_rate > 0.5:
+            style = 'Deadline Day'
+        else:
+            style = 'Mid-Week'
+
+        return {
+            'style': style,
+            'early_rate': early_rate,
+            'deadline_day_rate': deadline_rate
+        }
+
+    def _get_transfer_warnings(self, analysis: Dict) -> List[Dict]:
+        """Generate personalized warnings based on transfer patterns"""
+        warnings = []
+
+        # Hit frequency warning
+        if analysis.get('hit_rate', 0) > 0.3:
+            severity = 'high' if analysis.get('hit_roi', 0) < 0 else 'medium'
+            roi = analysis.get('hit_roi', 0)
+            hits = analysis.get('total_hits', 0)
+            warnings.append({
+                'type': 'hit_frequency',
+                'severity': severity,
+                'message': f"You take hits often ({hits} this season). Hit ROI: {roi:+.0f} pts"
+            })
+
+        # Form chasing warning (if success rate < 40%)
+        if analysis.get('form_chase_success', 1) < 0.4 and analysis.get('total_transfers', 0) >= 5:
+            rate = analysis.get('form_chase_success', 0)
+            warnings.append({
+                'type': 'form_chasing',
+                'severity': 'high',
+                'message': f"Form-chasing transfers succeed only {rate*100:.0f}% of the time for you"
+            })
+
+        # Low overall success rate warning
+        if analysis.get('success_rate', 100) < 40 and analysis.get('total_transfers', 0) >= 5:
+            rate = analysis.get('success_rate', 0)
+            warnings.append({
+                'type': 'low_success',
+                'severity': 'high',
+                'message': f"Only {rate:.0f}% of your transfers have been successful this season"
+            })
+
+        # Deadline day warning
+        if analysis.get('deadline_day_rate', 0) > 0.6:
+            warnings.append({
+                'type': 'deadline_timing',
+                'severity': 'medium',
+                'message': "You often wait until deadline day - consider earlier transfers for price rises"
+            })
+
+        return warnings
+
     def get_dna_context_for_ai(self, user_id: int) -> str:
         """
         Build a formatted context string for the AI Scout prompt.
