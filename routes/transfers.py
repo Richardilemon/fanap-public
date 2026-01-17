@@ -198,6 +198,23 @@ def transfers():
         except Exception as e:
             print(f"[PERF] Transfer DNA error: {e}")
 
+    # Get Anti-Template analysis if user has connected their team
+    anti_template = None
+    if 'fpl_team_id' in session:
+        try:
+            from services.herd_pressure import get_herd_service
+            herd_service = get_herd_service()
+            team_id = session['fpl_team_id']
+
+            # Get user's current squad player IDs
+            client = get_fpl_client()
+            picks_data = client.get_team_picks(team_id, current_gw)
+            user_player_ids = [p['element'] for p in picks_data.get('picks', [])] if picks_data else []
+
+            anti_template = herd_service.get_anti_template_analysis(user_player_ids, current_gw)
+        except Exception as e:
+            print(f"[PERF] Anti-template error: {e}")
+
     return render_template(
         'transfer_market.html',
         gameweek=current_gw,
@@ -208,5 +225,6 @@ def transfers():
         position_filter=position_filter,
         watchlist=watchlist,
         transfer_dna=transfer_dna,
+        anti_template=anti_template,
         active_page='transfers'
     )

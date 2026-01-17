@@ -74,6 +74,106 @@
 </div>
 {% endif %}
 
+<!-- Anti-Template Heatmap (only if user connected) -->
+{% if team_connected and anti_template %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-6 mt-6">
+    <div class="flex items-center justify-between mb-4">
+        <h3 class="text-white font-bold font-condensed text-lg flex items-center gap-2 uppercase tracking-wide">
+            <span class="material-symbols-outlined text-primary">thermostat</span>
+            Anti-Template Heatmap
+        </h3>
+        <span class="text-xs text-gray-500">Template = >20% owned | Differential = <10% owned</span>
+    </div>
+
+    <!-- Template Score Bar -->
+    <div class="mb-6">
+        <div class="flex justify-between items-center mb-2">
+            <span class="text-sm text-gray-400">Your Template Score</span>
+            <span class="text-lg font-bold {% if anti_template.user_template_score >= 70 %}text-red-400{% elif anti_template.user_template_score >= 40 %}text-yellow-400{% else %}text-green-400{% endif %}">
+                {{ anti_template.user_template_score }}%
+            </span>
+        </div>
+        <div class="w-full bg-gray-800 h-3 rounded-full overflow-hidden">
+            <div class="h-full rounded-full bg-gradient-to-r from-green-500 via-yellow-500 to-red-500"
+                 style="width: {{ anti_template.user_template_score }}%"></div>
+        </div>
+        <p class="text-xs text-gray-500 mt-2">{{ anti_template.rank_impact.message }}</p>
+    </div>
+
+    <!-- Two Column Layout -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Crowded Zone -->
+        <div class="bg-red-500/5 border border-red-500/20 rounded-lg p-4">
+            <h4 class="text-red-400 font-bold text-sm mb-3 flex items-center gap-2">
+                <span class="material-symbols-outlined text-sm">group</span>
+                Crowded Zone (Template)
+            </h4>
+            <p class="text-[10px] text-gray-500 mb-3">High ownership = Low rank gain potential</p>
+            <div class="space-y-2">
+                {% for player in anti_template.template_players[:5] %}
+                <div class="flex items-center justify-between">
+                    <a href="{{ url_for('analysis.player_research', name=player.player_name) }}" class="text-sm text-white hover:text-primary transition-colors">{{ player.player_name }}</a>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-red-400 font-mono">{{ player.overall_ownership|round(1) }}%</span>
+                        {% if player.player_id in anti_template.user_template_ids %}
+                        <span class="text-[10px] bg-white/10 text-gray-300 px-1.5 py-0.5 rounded">IN SQUAD</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <p class="text-gray-500 text-sm">No data available</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Opportunity Zone -->
+        <div class="bg-green-500/5 border border-green-500/20 rounded-lg p-4">
+            <h4 class="text-green-400 font-bold text-sm mb-3 flex items-center gap-2">
+                <span class="material-symbols-outlined text-sm">diamond</span>
+                Opportunity Zone (Differentials)
+            </h4>
+            <p class="text-[10px] text-gray-500 mb-3">Low ownership + Good form = Rank gain potential</p>
+            <div class="space-y-2">
+                {% for player in anti_template.differentials[:5] %}
+                <div class="flex items-center justify-between">
+                    <a href="{{ url_for('analysis.player_research', name=player.player_name) }}" class="text-sm text-white hover:text-primary transition-colors">{{ player.player_name }}</a>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-green-400 font-mono">{{ player.overall_ownership|round(1) }}%</span>
+                        <span class="text-xs text-gray-500">Form: {{ player.form|round(1) }}</span>
+                    </div>
+                </div>
+                {% else %}
+                <p class="text-gray-500 text-sm">No data available</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- User Squad Breakdown -->
+    {% if anti_template.user_in_template or anti_template.user_differentials %}
+    <div class="mt-4 pt-4 border-t border-border-dark">
+        <h4 class="text-white font-bold text-sm mb-2">Your Squad Breakdown</h4>
+        <div class="flex flex-wrap gap-2">
+            {% for player in anti_template.user_in_template %}
+            <span class="text-xs bg-red-500/20 text-red-300 px-2 py-1 rounded border border-red-500/30">{{ player.player_name }}</span>
+            {% endfor %}
+            {% for player in anti_template.user_mid_range %}
+            <span class="text-xs bg-gray-500/20 text-gray-300 px-2 py-1 rounded border border-gray-500/30">{{ player.player_name }}</span>
+            {% endfor %}
+            {% for player in anti_template.user_differentials %}
+            <span class="text-xs bg-green-500/20 text-green-300 px-2 py-1 rounded border border-green-500/30">{{ player.player_name }}</span>
+            {% endfor %}
+        </div>
+        <div class="flex gap-4 mt-2 text-[10px] text-gray-500">
+            <span><span class="inline-block w-2 h-2 rounded bg-red-400 mr-1"></span>Template</span>
+            <span><span class="inline-block w-2 h-2 rounded bg-gray-400 mr-1"></span>Mid-range</span>
+            <span><span class="inline-block w-2 h-2 rounded bg-green-400 mr-1"></span>Differential</span>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
     <!-- Main Content -->
     <div class="lg:col-span-2 flex flex-col gap-6">

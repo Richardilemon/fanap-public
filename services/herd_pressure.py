@@ -426,6 +426,228 @@ class HerdPressureService:
         return overlap / len(template_ids)
 
     # =========================================================================
+    # ANTI-TEMPLATE HEATMAP
+    # =========================================================================
+
+    def get_anti_template_analysis(self, user_player_ids: List[int] = None, gameweek: int = None) -> Dict:
+        """
+        Get comprehensive anti-template analysis for the heatmap.
+
+        Returns:
+        - template_players: Top players by ownership (crowded zone)
+        - differentials: Low-owned players with good form (opportunity zone)
+        - user_template_score: How template the user's squad is (0-100%)
+        - user_in_template: Which of user's players are template
+        - user_differentials: Which of user's players are differentials
+        - rank_impact: Estimated rank swing potential
+        """
+        if gameweek is None:
+            gw = self.fpl_client.get_current_gameweek()
+            gameweek = gw if gw else 1
+
+        # Get template players (top 15 by ownership)
+        template_players = self.identify_template_players(gameweek)
+
+        # Fallback to FPL API if no database data
+        if not template_players:
+            template_players = self._get_template_from_api()
+
+        template_ids = {p['player_id'] for p in template_players}
+
+        # Get differential opportunities (low owned, good form)
+        # Use FPL API directly for form data since contrarian_picks may not have it
+        differentials = self._get_differentials_with_form(gameweek)
+
+        # Calculate user-specific data if provided
+        user_template_score = 0
+        user_in_template = []
+        user_differentials = []
+        user_mid_range = []
+        user_template_ids = set()
+
+        if user_player_ids:
+            # Get ownership data for user's players
+            user_ownership = self._get_players_ownership(user_player_ids, gameweek)
+
+            for player in user_ownership:
+                pid = player['player_id']
+                ownership = float(player.get('overall_ownership', 0))
+
+                if pid in template_ids:
+                    user_in_template.append(player)
+                    user_template_ids.add(pid)
+                elif ownership < 10:
+                    user_differentials.append(player)
+                else:
+                    user_mid_range.append(player)
+
+            # Calculate template score (0-100%)
+            # Based on how many template players (top 15) the user owns
+            user_template_score = (len(user_in_template) / 15) * 100 if template_players else 0
+
+        # Estimate rank impact
+        rank_impact = self._estimate_rank_impact(user_template_score)
+
+        return {
+            'template_players': template_players[:10],
+            'differentials': differentials[:10],
+            'user_template_score': round(user_template_score, 1),
+            'user_in_template': user_in_template,
+            'user_differentials': user_differentials,
+            'user_mid_range': user_mid_range,
+            'user_template_ids': list(user_template_ids),
+            'rank_impact': rank_impact,
+            'thresholds': {
+                'template': 20,
+                'differential': 10
+            }
+        }
+
+    def _get_template_from_api(self) -> List[Dict]:
+        """Get template players (top 15 by ownership) from FPL API"""
+        try:
+            bootstrap = self.fpl_client.get_bootstrap_static()
+            if not bootstrap:
+                return []
+
+            players = bootstrap.get('elements', [])
+            teams = {t['id']: t for t in bootstrap.get('teams', [])}
+
+            # Get all players with ownership data
+            player_list = []
+            for p in players:
+                ownership = float(p.get('selected_by_percent', 0))
+                if ownership > 0:
+                    team = teams.get(p.get('team'), {})
+                    player_list.append({
+                        'player_id': p['id'],
+                        'player_name': p.get('web_name', 'Unknown'),
+                        'team_name': team.get('short_name', 'UNK'),
+                        'position': {1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD'}.get(p.get('element_type'), 'UNK'),
+                        'overall_ownership': ownership
+                    })
+
+            # Sort by ownership descending and return top 15
+            player_list.sort(key=lambda x: x['overall_ownership'], reverse=True)
+            return player_list[:15]
+
+        except Exception as e:
+            logger.error(f"Error getting template from API: {e}")
+            return []
+
+    def _get_differentials_with_form(self, gameweek: int) -> List[Dict]:
+        """Get low-owned players with good form from FPL API"""
+        try:
+            bootstrap = self.fpl_client.get_bootstrap_static()
+            if not bootstrap:
+                return []
+
+            players = bootstrap.get('elements', [])
+            teams = {t['id']: t for t in bootstrap.get('teams', [])}
+
+            # Filter for differentials: ownership < 10%, form > 3
+            differentials = []
+            for p in players:
+                ownership = float(p.get('selected_by_percent', 0))
+                form = float(p.get('form', 0))
+
+                if 0.5 < ownership < 10 and form >= 3:
+                    team = teams.get(p.get('team'), {})
+                    differentials.append({
+                        'player_id': p['id'],
+                        'player_name': p.get('web_name', 'Unknown'),
+                        'team_name': team.get('short_name', 'UNK'),
+                        'position': {1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD'}.get(p.get('element_type'), 'UNK'),
+                        'overall_ownership': ownership,
+                        'form': form
+                    })
+
+            # Sort by form descending
+            differentials.sort(key=lambda x: x['form'], reverse=True)
+            return differentials[:15]
+
+        except Exception as e:
+            logger.error(f"Error getting differentials with form: {e}")
+            return []
+
+    def _get_players_ownership(self, player_ids: List[int], gameweek: int) -> List[Dict]:
+        """Get ownership data for specific players"""
+        if not player_ids:
+            return []
+
+        try:
+            # Try to get from database first
+            placeholders = ','.join(['%s'] * len(player_ids))
+            query = f"""
+                SELECT player_id, player_name, team_name, position, overall_ownership
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s AND player_id IN ({placeholders})
+            """
+            params = (self.CURRENT_SEASON, gameweek) + tuple(player_ids)
+            results = self.execute_query(query, params)
+
+            if results:
+                return results
+
+            # Fallback to FPL API if no database data
+            bootstrap = self.fpl_client.get_bootstrap_static()
+            if not bootstrap:
+                return []
+
+            players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+            teams = {t['id']: t for t in bootstrap.get('teams', [])}
+
+            ownership_data = []
+            for pid in player_ids:
+                player = players_map.get(pid)
+                if player:
+                    team = teams.get(player.get('team'), {})
+                    ownership_data.append({
+                        'player_id': pid,
+                        'player_name': player.get('web_name', 'Unknown'),
+                        'team_name': team.get('short_name', 'UNK'),
+                        'position': {1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD'}.get(player.get('element_type'), 'UNK'),
+                        'overall_ownership': float(player.get('selected_by_percent', 0))
+                    })
+
+            return ownership_data
+
+        except Exception as e:
+            logger.error(f"Error getting players ownership: {e}")
+            return []
+
+    def _estimate_rank_impact(self, template_score: float) -> Dict:
+        """Estimate rank swing potential based on template alignment"""
+        if template_score >= 80:
+            return {
+                'level': 'low',
+                'color': 'red',
+                'message': 'Very template squad - minimal rank swing potential',
+                'advice': 'Consider adding differentials for upside'
+            }
+        elif template_score >= 50:
+            return {
+                'level': 'medium',
+                'color': 'yellow',
+                'message': 'Balanced squad - moderate swing potential',
+                'advice': 'Good balance of safety and upside'
+            }
+        elif template_score >= 20:
+            return {
+                'level': 'high',
+                'color': 'green',
+                'message': 'Differential-leaning - good swing potential',
+                'advice': 'Your differentials can gain significant ranks when they deliver'
+            }
+        else:
+            return {
+                'level': 'very_high',
+                'color': 'green',
+                'message': 'Heavy differential squad - high risk/reward',
+                'advice': 'High variance - big rank swings possible in either direction'
+            }
+
+    # =========================================================================
     # CONTEXT BUILDING FOR AI
     # =========================================================================
 
