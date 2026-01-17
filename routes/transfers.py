@@ -21,7 +21,7 @@ def get_fpl_client() -> FPLAPIClient:
 
 
 def get_player_id_map():
-    """Get mapping of player names to IDs"""
+    """Get mapping of player names to IDs (includes web_name and full name)"""
     try:
         client = get_fpl_client()
         bootstrap = client.get_bootstrap_static()
@@ -30,8 +30,15 @@ def get_player_id_map():
 
         name_to_id = {}
         for player in bootstrap.get('elements', []):
+            player_id = player['id']
+            # Map web_name (e.g., "Haaland")
             web_name = player.get('web_name', '').lower()
-            name_to_id[web_name] = player['id']
+            if web_name:
+                name_to_id[web_name] = player_id
+            # Map full name (e.g., "Erling Haaland")
+            full_name = f"{player.get('first_name', '')} {player.get('second_name', '')}".strip().lower()
+            if full_name:
+                name_to_id[full_name] = player_id
         return name_to_id
     except Exception:
         return {}
