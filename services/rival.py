@@ -419,6 +419,123 @@ class RivalService:
 
         return None
 
+    def get_h2h_transfer_suggestions(
+        self,
+        my_team_id: int,
+        rival_team_id: int,
+        gameweek: int
+    ) -> Dict:
+        """
+        Generate transfer suggestions to gain H2H advantage.
+
+        Returns:
+        - match_threats: Rival's high-form differentials to consider matching
+        - exploit_gaps: High-form players neither owns (pure differentials)
+        - reduce_overlap: Shared low-form players you could sell
+        """
+        # Get both squads
+        my_squad = self.get_squad_with_details(my_team_id, gameweek)
+        rival_squad = self.get_squad_with_details(rival_team_id, gameweek)
+
+        if not my_squad or not rival_squad:
+            return self._empty_h2h_suggestions()
+
+        # Compare squads
+        comparison = self.compare_squads(my_squad, rival_squad)
+
+        # Get bootstrap for player data
+        bootstrap = self.fpl_client.get_bootstrap_static()
+        players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+        teams_map = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
+
+        # 1. Match Their Threats
+        # Rival's differentials with high form that you should consider getting
+        match_threats = []
+        for player in comparison['opponent_differentials']:
+            player_data = players_map.get(player['player_id'], {})
+            form = float(player_data.get('form', 0))
+            if form >= 5.0:  # High form threshold
+                match_threats.append({
+                    'player_id': player['player_id'],
+                    'player_name': player['player_name'],
+                    'team': player['team_name'],
+                    'form': form,
+                    'price': player_data.get('now_cost', 0) / 10,
+                    'points': player_data.get('total_points', 0),
+                    'reason': 'Rival owns - neutralize threat'
+                })
+
+        # Sort by form, take top 3
+        match_threats = sorted(match_threats, key=lambda x: x['form'], reverse=True)[:3]
+
+        # 2. Exploit Their Gaps
+        # High-form players that NEITHER of you own (pure differentials)
+        my_player_ids = {p['player_id'] for p in my_squad.get('picks', [])}
+        rival_player_ids = {p['player_id'] for p in rival_squad.get('picks', [])}
+
+        exploit_gaps = []
+        for pid, player in players_map.items():
+            if pid not in my_player_ids and pid not in rival_player_ids:
+                form = float(player.get('form', 0))
+                if form >= 6.0:  # Strong form threshold
+                    team_name = teams_map.get(player.get('team'), 'UNK')
+                    exploit_gaps.append({
+                        'player_id': pid,
+                        'player_name': player.get('web_name'),
+                        'team': team_name,
+                        'form': form,
+                        'price': player.get('now_cost', 0) / 10,
+                        'ownership': float(player.get('selected_by_percent', 0)),
+                        'points': player.get('total_points', 0),
+                        'reason': 'Neither owns - pure swing upside'
+                    })
+
+        # Sort by form, take top 5
+        exploit_gaps = sorted(exploit_gaps, key=lambda x: x['form'], reverse=True)[:5]
+
+        # 3. Reduce Dead Weight
+        # Shared players with low form that you could swap
+        reduce_overlap = []
+        for player in comparison['shared_players']:
+            player_data = players_map.get(player['player_id'], {})
+            form = float(player_data.get('form', 0))
+            if form < 4.0:  # Low form = dead weight
+                reduce_overlap.append({
+                    'player_id': player['player_id'],
+                    'player_name': player['player_name'],
+                    'team': player['team_name'],
+                    'form': form,
+                    'price': player_data.get('now_cost', 0) / 10,
+                    'reason': 'Both own, low form - 0 swing'
+                })
+
+        # Sort by form ascending (worst first), take top 3
+        reduce_overlap = sorted(reduce_overlap, key=lambda x: x['form'])[:3]
+
+        return {
+            'rival_name': rival_squad.get('team_name', 'Rival'),
+            'rival_id': rival_team_id,
+            'match_threats': match_threats,
+            'exploit_gaps': exploit_gaps,
+            'reduce_overlap': reduce_overlap,
+            'shared_count': comparison['shared_count'],
+            'my_differential_count': comparison['my_differential_count'],
+            'opponent_differential_count': comparison['opponent_differential_count']
+        }
+
+    def _empty_h2h_suggestions(self) -> Dict:
+        """Return empty H2H suggestions structure"""
+        return {
+            'rival_name': None,
+            'rival_id': None,
+            'match_threats': [],
+            'exploit_gaps': [],
+            'reduce_overlap': [],
+            'shared_count': 0,
+            'my_differential_count': 0,
+            'opponent_differential_count': 0
+        }
+
     def get_rival_context_for_ai(self, my_team_id: int, opponent_team_id: int, gameweek: int = None) -> str:
         """
         Build context string for AI Scout about head-to-head matchup.

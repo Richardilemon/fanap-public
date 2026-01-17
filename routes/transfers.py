@@ -264,6 +264,20 @@ def transfers():
         except Exception as e:
             print(f"[PERF] Timing intelligence error: {e}")
 
+    # Get H2H Transfer Suggestions if rival is selected
+    h2h_suggestions = None
+    if 'rival_team_id' in session and 'fpl_team_id' in session:
+        try:
+            from services.rival import get_rival_service
+            rival_service = get_rival_service()
+            h2h_suggestions = rival_service.get_h2h_transfer_suggestions(
+                session['fpl_team_id'],
+                session['rival_team_id'],
+                current_gw
+            )
+        except Exception as e:
+            print(f"[PERF] H2H suggestions error: {e}")
+
     return render_template(
         'transfer_market.html',
         gameweek=current_gw,
@@ -276,5 +290,6 @@ def transfers():
         transfer_dna=transfer_dna,
         anti_template=anti_template,
         timing_intel=timing_intel,
+        h2h_suggestions=h2h_suggestions,
         active_page='transfers'
     )
