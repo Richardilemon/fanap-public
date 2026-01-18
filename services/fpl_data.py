@@ -890,17 +890,23 @@ class FPLDataService:
                 COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0) as games_played,
                 ROUND(SUM(pgs.total_points)::numeric / NULLIF(COUNT(DISTINCT pgs.gameweek) FILTER (WHERE pgs.minutes > 0), 0), 1) as points_per_game,
                 ROUND(MAX(pgs.value) / 10.0, 1) as current_price,
-                ROUND(MAX(pgs.selected)::numeric / (SELECT total FROM total_mgrs) * 100, 1) as ownership
+                ROUND(MAX(pgs.selected)::numeric / (SELECT total FROM total_mgrs) * 100, 1) as ownership,
+                CASE
+                    WHEN p.web_name ILIKE %s THEN 1
+                    WHEN pgs.player_name ILIKE %s THEN 2
+                    ELSE 3
+                END as match_priority
             FROM player_gameweek_stats pgs
             LEFT JOIN players p ON (p.first_name || ' ' || p.second_name) = pgs.player_name
                                 OR p.web_name = pgs.player_name
             LEFT JOIN teams t ON p.team_code = t.code AND t.season = '{self.CURRENT_SEASON}'
-            WHERE pgs.player_name ILIKE %s
+            WHERE (pgs.player_name ILIKE %s OR p.web_name ILIKE %s)
               AND pgs.season = '{self.CURRENT_SEASON}'
-            GROUP BY pgs.player_name, t.short_name, pgs.player_team_name, p.position
+            GROUP BY pgs.player_name, t.short_name, pgs.player_team_name, p.position, p.web_name
+            ORDER BY match_priority, SUM(pgs.total_points) DESC
             LIMIT 1;
         """
-        result = self.execute_query(query, (f'%{player_name}%',))
+        result = self.execute_query(query, (player_name, player_name, f'%{player_name}%', f'%{player_name}%'))
         return result[0] if result else None
 
     def get_player_fixtures(self, player_name, next_n=5):

@@ -178,6 +178,7 @@ def player_research():
     player_fixtures = []
     player_id = None
     in_watchlist = False
+    predicted_points = None
 
     if player_name:
         # Cache player stats
@@ -193,7 +194,6 @@ def player_research():
         player_fixtures = cached_data(fix_key, lambda: service.get_player_fixtures(player_name, next_n=5))
 
         # Calculate predicted points based on PPG and FDR
-        predicted_points = None
         if player_data and player_fixtures:
             ppg = float(player_data.get('points_per_game', 0) or 0)
             if ppg > 0:
