@@ -131,6 +131,38 @@
     </div>
 </div>
 
+<!-- Predicted Points Section -->
+{% if predicted_points %}
+<div class="bg-gradient-to-r from-primary/10 to-transparent border border-primary/30 rounded-xl p-5 mt-4">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+            <div class="size-12 bg-primary/20 rounded-lg flex items-center justify-center">
+                <span class="material-symbols-outlined text-primary text-2xl">trending_up</span>
+            </div>
+            <div>
+                <p class="text-gray-400 text-xs uppercase font-semibold tracking-wider">Predicted Points (Next 5 GW)</p>
+                <div class="flex items-baseline gap-2">
+                    <span class="text-3xl font-bold text-primary">{{ predicted_points.total }}</span>
+                    <span class="text-sm text-gray-500">pts</span>
+                </div>
+            </div>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+            {% for fix in predicted_points.fixtures %}
+            <div class="bg-card-dark border border-border-dark rounded-lg px-3 py-2 text-center min-w-[70px]">
+                <div class="text-[10px] text-gray-500 uppercase">GW{{ fix.gameweek }}</div>
+                <div class="text-xs text-gray-400">{{ fix.opponent }} ({{ fix.venue }})</div>
+                <div class="text-sm font-bold {% if fix.difficulty <= 2 %}text-green-400{% elif fix.difficulty == 3 %}text-gray-300{% else %}text-red-400{% endif %}">
+                    {{ fix.predicted }}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    <p class="text-xs text-gray-500 mt-3">Based on {{ predicted_points.ppg }} pts/game adjusted for fixture difficulty</p>
+</div>
+{% endif %}
+
 <!-- Main Analysis Grid -->
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Left Column: Recent Form -->

@@ -192,6 +192,37 @@ def player_research():
         fix_key = f'player_fix_{player_name}'
         player_fixtures = cached_data(fix_key, lambda: service.get_player_fixtures(player_name, next_n=5))
 
+        # Calculate predicted points based on PPG and FDR
+        predicted_points = None
+        if player_data and player_fixtures:
+            ppg = float(player_data.get('points_per_game', 0) or 0)
+            if ppg > 0:
+                predictions = []
+                total_predicted = 0
+                for fix in player_fixtures:
+                    fdr = fix.get('difficulty', 3)
+                    # FDR multiplier: easy (1-2) = 1.3x, medium (3) = 1.0x, hard (4-5) = 0.75x
+                    if fdr <= 2:
+                        multiplier = 1.3
+                    elif fdr == 3:
+                        multiplier = 1.0
+                    else:
+                        multiplier = 0.75
+                    gw_pred = round(ppg * multiplier, 1)
+                    total_predicted += gw_pred
+                    predictions.append({
+                        'gameweek': fix.get('gameweek'),
+                        'opponent': fix.get('opponent'),
+                        'venue': fix.get('venue'),
+                        'difficulty': fdr,
+                        'predicted': gw_pred
+                    })
+                predicted_points = {
+                    'ppg': ppg,
+                    'total': round(total_predicted, 1),
+                    'fixtures': predictions
+                }
+
         # Check if player is in watchlist
         try:
             client = FPLAPIClient()
@@ -217,6 +248,7 @@ def player_research():
         in_watchlist=in_watchlist,
         form=player_form or [],
         fixtures=player_fixtures or [],
+        predicted_points=predicted_points,
         active_page='analysis',
         active_sub='player'
     )
