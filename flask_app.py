@@ -73,8 +73,34 @@ def dashboard():
             else:
                 deadline_countdown = f"{minutes}m"
 
-    # Get top performers for current gameweek
-    top_performers = service.get_top_gw_performers(current_gw, limit=4)
+    # Get top performers for current gameweek from FPL API (most up-to-date)
+    top_performers = []
+    try:
+        client = FPLAPIClient()
+        bootstrap = client.get_bootstrap_static()
+        if bootstrap:
+            players = bootstrap.get('elements', [])
+            teams_map = {t['id']: t for t in bootstrap.get('teams', [])}
+            positions = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+
+            # Sort by event_points (current gameweek points)
+            sorted_players = sorted(players, key=lambda x: x.get('event_points', 0), reverse=True)
+
+            for p in sorted_players[:4]:
+                if p.get('event_points', 0) > 0:
+                    team_info = teams_map.get(p.get('team'), {})
+                    top_performers.append({
+                        'player_name': p.get('web_name'),
+                        'team': team_info.get('short_name', '???'),
+                        'position': positions.get(p.get('element_type'), '???'),
+                        'gw_points': p.get('event_points', 0),
+                        'goals_scored': p.get('goals_scored', 0),
+                        'assists': p.get('assists', 0),
+                        'bonus': p.get('bonus', 0),
+                    })
+    except Exception:
+        # Fallback to database if API fails
+        top_performers = service.get_top_gw_performers(current_gw, limit=4) or []
 
     # Get upcoming fixtures
     upcoming_fixtures = service.get_fixtures_by_gameweek(current_gw + 1)
