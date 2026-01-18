@@ -77,20 +77,29 @@ def search_player_transfers(query: str) -> dict:
         teams = {t['id']: t for t in bootstrap.get('teams', [])}
         positions = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
 
-        # Search for player (case-insensitive)
+        # Search for player (case-insensitive) with priority:
+        # 1. Exact web_name match
+        # 2. Exact full_name match
+        # 3. Partial match, prioritized by total_points
         query_lower = query.lower()
         matched_player = None
+        partial_matches = []
 
         for p in players:
             web_name = p.get('web_name', '').lower()
             full_name = f"{p.get('first_name', '')} {p.get('second_name', '')}".lower()
 
+            # Exact match - highest priority
             if query_lower == web_name or query_lower == full_name:
                 matched_player = p
                 break
+            # Partial match - collect for later sorting
             elif query_lower in web_name or query_lower in full_name:
-                if matched_player is None:
-                    matched_player = p
+                partial_matches.append(p)
+
+        # If no exact match, get best partial match by total points
+        if not matched_player and partial_matches:
+            matched_player = max(partial_matches, key=lambda x: x.get('total_points', 0))
 
         if not matched_player:
             return {'found': False, 'query': query}
