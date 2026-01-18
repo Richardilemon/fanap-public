@@ -100,6 +100,9 @@ def compare(opponent_id):
     comparison = rival_service.compare_squads(my_squad, opponent_squad)
     strategy = rival_service.calculate_strategy(comparison)
 
+    # Get H2H transfer suggestions
+    h2h_suggestions = rival_service.get_h2h_transfer_suggestions(team_id, opponent_id, current_gw)
+
     # Store rival in session for AI Scout context
     session['rival_team_id'] = opponent_id
     session['rival_team_name'] = opponent_squad['team_name']
@@ -110,6 +113,7 @@ def compare(opponent_id):
         opponent_squad=opponent_squad,
         comparison=comparison,
         strategy=strategy,
+        h2h_suggestions=h2h_suggestions,
         current_gw=current_gw,
     )
 

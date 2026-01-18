@@ -65,6 +65,70 @@ def cached_data(key, fetch_func):
     return data
 
 
+def search_player_transfers(query: str) -> dict:
+    """Search for a player and return their transfer activity data"""
+    try:
+        client = get_fpl_client()
+        bootstrap = client.get_bootstrap_static()
+        if not bootstrap:
+            return None
+
+        players = bootstrap.get('elements', [])
+        teams = {t['id']: t for t in bootstrap.get('teams', [])}
+        positions = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+
+        # Search for player (case-insensitive)
+        query_lower = query.lower()
+        matched_player = None
+
+        for p in players:
+            web_name = p.get('web_name', '').lower()
+            full_name = f"{p.get('first_name', '')} {p.get('second_name', '')}".lower()
+
+            if query_lower == web_name or query_lower == full_name:
+                matched_player = p
+                break
+            elif query_lower in web_name or query_lower in full_name:
+                if matched_player is None:
+                    matched_player = p
+
+        if not matched_player:
+            return {'found': False, 'query': query}
+
+        team = teams.get(matched_player.get('team'), {})
+        transfers_in = matched_player.get('transfers_in_event', 0)
+        transfers_out = matched_player.get('transfers_out_event', 0)
+        net_transfers = transfers_in - transfers_out
+
+        return {
+            'found': True,
+            'query': query,
+            'player': {
+                'id': matched_player.get('id'),
+                'name': matched_player.get('web_name'),
+                'full_name': f"{matched_player.get('first_name', '')} {matched_player.get('second_name', '')}".strip(),
+                'team': team.get('short_name', 'UNK'),
+                'team_full': team.get('name', 'Unknown'),
+                'position': positions.get(matched_player.get('element_type'), 'UNK'),
+                'price': matched_player.get('now_cost', 0) / 10,
+                'form': float(matched_player.get('form', 0)),
+                'total_points': matched_player.get('total_points', 0),
+                'ownership': float(matched_player.get('selected_by_percent', 0)),
+                'transfers_in': transfers_in,
+                'transfers_out': transfers_out,
+                'net_transfers': net_transfers,
+                'is_rising': net_transfers > 50000,
+                'is_falling': net_transfers < -50000,
+                'status': matched_player.get('status', 'a'),
+                'news': matched_player.get('news', ''),
+                'chance_of_playing': matched_player.get('chance_of_playing_next_round'),
+            }
+        }
+    except Exception as e:
+        print(f"[PERF] Player search error: {e}")
+        return None
+
+
 @transfers_bp.route('/transfers')
 def transfers():
     """Transfer Market page - player values, form, and transfer targets"""
@@ -264,19 +328,11 @@ def transfers():
         except Exception as e:
             print(f"[PERF] Timing intelligence error: {e}")
 
-    # Get H2H Transfer Suggestions if rival is selected
-    h2h_suggestions = None
-    if 'rival_team_id' in session and 'fpl_team_id' in session:
-        try:
-            from services.rival import get_rival_service
-            rival_service = get_rival_service()
-            h2h_suggestions = rival_service.get_h2h_transfer_suggestions(
-                session['fpl_team_id'],
-                session['rival_team_id'],
-                current_gw
-            )
-        except Exception as e:
-            print(f"[PERF] H2H suggestions error: {e}")
+    # Get player search result if query provided
+    player_search = None
+    search_query = request.args.get('player', '').strip()
+    if search_query:
+        player_search = search_player_transfers(search_query)
 
     return render_template(
         'transfer_market.html',
@@ -290,6 +346,7 @@ def transfers():
         transfer_dna=transfer_dna,
         anti_template=anti_template,
         timing_intel=timing_intel,
-        h2h_suggestions=h2h_suggestions,
+        player_search=player_search,
+        search_query=search_query,
         active_page='transfers'
     )
