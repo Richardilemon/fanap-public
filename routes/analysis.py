@@ -86,11 +86,11 @@ def discovery():
     # Cache FDR matrix and use it to add fixtures to gems (avoids N+1 queries)
     fdr_matrix = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(3))
 
-    # Map team fixtures from FDR matrix
+    # Map team fixtures from FDR matrix (use short_name to match hidden gems)
     team_fixtures_map = {}
     for team_data in fdr_matrix.get('teams', []):
-        team_name = team_data.get('name', '')
-        team_fixtures_map[team_name] = team_data.get('fixtures', [])[:3]
+        short_name = team_data.get('short_name', '')
+        team_fixtures_map[short_name] = team_data.get('fixtures', [])[:3]
 
     # Get watchlist and player ID mapping
     watchlist = session.get('watchlist', [])
