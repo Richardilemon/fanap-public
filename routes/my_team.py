@@ -1,7 +1,7 @@
 """
 My Team routes - view FPL team by Team ID
 """
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify
 from services.fpl_data import get_fpl_service
 import sys
 import os
@@ -449,3 +449,188 @@ def watchlist_add_by_name():
         flash(f'{player_name} already in watchlist', 'info')
 
     return redirect(request.referrer or url_for('my_team.my_team'))
+
+
+# =============================================================================
+# TEAM SCORING API ENDPOINTS
+# =============================================================================
+
+@my_team_bp.route('/api/team-score')
+def api_team_score():
+    """
+    API: Get Fanap Team Score for connected team.
+
+    Query Parameters:
+        horizon: Number of gameweeks to project (default: 5, range: 3-8)
+
+    Returns:
+        JSON with score, breakdown, and insights
+    """
+    team_id = session.get('fpl_team_id')
+    if not team_id:
+        return jsonify({'error': 'No team connected. Please connect your team first.'}), 401
+
+    horizon = request.args.get('horizon', 5, type=int)
+    horizon = min(max(horizon, 3), 8)  # Clamp 3-8
+
+    try:
+        from services.team_scoring import get_team_scoring_service
+        scoring_service = get_team_scoring_service()
+        result = scoring_service.compute_fanap_team_score(
+            team_id=team_id,
+            horizon_gws=horizon
+        )
+
+        return jsonify({
+            'score': result.score,
+            'grade': result.grade,
+            'breakdown': {
+                'squad_strength': {
+                    'score': result.squad_strength.score,
+                    'weight': 40,
+                    'total_xp': result.squad_strength.total_xp,
+                    'starting_xi_xp': result.squad_strength.starting_xi_xp,
+                    'bench_xp': result.squad_strength.bench_xp,
+                    'xp_per_gw': result.squad_strength.xp_per_gw,
+                    'avg_fixture_difficulty': result.squad_strength.avg_fixture_difficulty,
+                },
+                'structure': {
+                    'score': result.structure.score,
+                    'weight': 25,
+                    'efficiency': result.structure.efficiency_score,
+                    'bench': result.structure.bench_score,
+                    'premium': result.structure.premium_score,
+                    'points_per_million': result.structure.points_per_million,
+                    'bench_total_points': result.structure.bench_total_points,
+                    'num_premiums': result.structure.num_premiums,
+                },
+                'risk': {
+                    'score': result.risk.score,
+                    'weight': 15,
+                    'injury_risk_count': result.risk.injury_risk_count,
+                    'max_club_stack': result.risk.max_club_stack,
+                    'differential_count': result.risk.differential_count,
+                    'flags': result.risk.flags,
+                },
+                'optionality': {
+                    'score': result.optionality.score,
+                    'weight': 20,
+                    'free_transfers': result.optionality.free_transfers,
+                    'bank_value': result.optionality.bank_value,
+                    'affordable_template_count': result.optionality.affordable_template_count,
+                    'available_chips': result.optionality.available_chips,
+                    'note': result.optionality.note,
+                },
+            },
+            'insights': [
+                {
+                    'category': i.category,
+                    'severity': i.severity.value,
+                    'message': i.message,
+                    'action': i.action,
+                }
+                for i in result.insights
+            ],
+            'meta': {
+                'team_id': result.team_id,
+                'gameweek': result.gameweek,
+                'horizon_gws': result.horizon_gws,
+                'calculated_at': result.calculated_at,
+            }
+        })
+
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        logger.error(f"Error calculating team score: {e}")
+        return jsonify({'error': 'Failed to calculate team score'}), 500
+
+
+@my_team_bp.route('/api/team-score/<int:team_id>')
+def api_team_score_by_id(team_id):
+    """
+    API: Get Fanap Team Score for any team by ID.
+
+    Path Parameters:
+        team_id: FPL team ID
+
+    Query Parameters:
+        horizon: Number of gameweeks to project (default: 5, range: 3-8)
+
+    Returns:
+        JSON with score, breakdown, and insights
+    """
+    horizon = request.args.get('horizon', 5, type=int)
+    horizon = min(max(horizon, 3), 8)
+
+    try:
+        from services.team_scoring import get_team_scoring_service
+        scoring_service = get_team_scoring_service()
+        result = scoring_service.compute_fanap_team_score(
+            team_id=team_id,
+            horizon_gws=horizon
+        )
+
+        return jsonify({
+            'score': result.score,
+            'grade': result.grade,
+            'breakdown': {
+                'squad_strength': {
+                    'score': result.squad_strength.score,
+                    'weight': 40,
+                    'total_xp': result.squad_strength.total_xp,
+                    'starting_xi_xp': result.squad_strength.starting_xi_xp,
+                    'bench_xp': result.squad_strength.bench_xp,
+                    'xp_per_gw': result.squad_strength.xp_per_gw,
+                    'avg_fixture_difficulty': result.squad_strength.avg_fixture_difficulty,
+                },
+                'structure': {
+                    'score': result.structure.score,
+                    'weight': 25,
+                    'efficiency': result.structure.efficiency_score,
+                    'bench': result.structure.bench_score,
+                    'premium': result.structure.premium_score,
+                    'points_per_million': result.structure.points_per_million,
+                    'bench_total_points': result.structure.bench_total_points,
+                    'num_premiums': result.structure.num_premiums,
+                },
+                'risk': {
+                    'score': result.risk.score,
+                    'weight': 15,
+                    'injury_risk_count': result.risk.injury_risk_count,
+                    'max_club_stack': result.risk.max_club_stack,
+                    'differential_count': result.risk.differential_count,
+                    'flags': result.risk.flags,
+                },
+                'optionality': {
+                    'score': result.optionality.score,
+                    'weight': 20,
+                    'free_transfers': result.optionality.free_transfers,
+                    'bank_value': result.optionality.bank_value,
+                    'affordable_template_count': result.optionality.affordable_template_count,
+                    'available_chips': result.optionality.available_chips,
+                    'note': result.optionality.note,
+                },
+            },
+            'insights': [
+                {
+                    'category': i.category,
+                    'severity': i.severity.value,
+                    'message': i.message,
+                    'action': i.action,
+                }
+                for i in result.insights
+            ],
+            'meta': {
+                'team_id': result.team_id,
+                'gameweek': result.gameweek,
+                'horizon_gws': result.horizon_gws,
+                'calculated_at': result.calculated_at,
+            }
+        })
+
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        logger.error(f"Error calculating team score for {team_id}: {e}")
+        return jsonify({'error': 'Failed to calculate team score'}), 500
