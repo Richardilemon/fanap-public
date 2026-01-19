@@ -80,10 +80,48 @@
         .material-symbols-outlined.fill-1 {
             font-variation-settings: 'FILL' 1;
         }
+        /* Pull to Refresh Styles */
+        .ptr-indicator {
+            position: fixed;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100%);
+            z-index: 9999;
+            transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .ptr-indicator.visible {
+            opacity: 1;
+        }
+        .ptr-indicator.pulling {
+            transform: translateX(-50%) translateY(0);
+        }
+        .ptr-indicator.refreshing .ptr-spinner {
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .ptr-arrow {
+            transition: transform 0.2s ease-out;
+        }
+        .ptr-indicator.threshold .ptr-arrow {
+            transform: rotate(180deg);
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-gray-100 font-sans overflow-hidden">
+    <!-- Pull to Refresh Indicator -->
+    <div id="ptr-indicator" class="ptr-indicator">
+        <div class="bg-card-dark border border-border-dark rounded-full p-3 shadow-lg flex items-center gap-2">
+            <span id="ptr-icon" class="material-symbols-outlined text-primary ptr-arrow">arrow_downward</span>
+            <span id="ptr-text" class="text-xs text-gray-400 font-medium">Pull to refresh</span>
+        </div>
+    </div>
+
     <div class="flex h-screen w-full">
         <!-- Sidebar -->
         <aside class="hidden md:flex flex-col w-64 bg-card-dark border-r border-border-dark flex-shrink-0 h-full justify-between p-4 z-20">
@@ -353,6 +391,117 @@
             menuBtn.addEventListener('click', openMenu);
             closeBtn.addEventListener('click', closeMenu);
             overlay.addEventListener('click', closeMenu);
+        })();
+    </script>
+
+    <!-- Pull to Refresh Script -->
+    <script>
+        (function() {
+            // Only enable on touch devices
+            if (!('ontouchstart' in window)) return;
+
+            const indicator = document.getElementById('ptr-indicator');
+            const icon = document.getElementById('ptr-icon');
+            const text = document.getElementById('ptr-text');
+            const scrollContainer = document.querySelector('main');
+
+            if (!indicator || !scrollContainer) return;
+
+            let startY = 0;
+            let currentY = 0;
+            let isPulling = false;
+            let isRefreshing = false;
+            const threshold = 80; // pixels to pull before triggering refresh
+            const maxPull = 120;
+
+            function isTouchDevice() {
+                return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            }
+
+            function canPull() {
+                return scrollContainer.scrollTop <= 0;
+            }
+
+            scrollContainer.addEventListener('touchstart', function(e) {
+                if (isRefreshing) return;
+                if (!canPull()) return;
+
+                startY = e.touches[0].pageY;
+                isPulling = true;
+            }, { passive: true });
+
+            scrollContainer.addEventListener('touchmove', function(e) {
+                if (!isPulling || isRefreshing) return;
+                if (!canPull()) {
+                    isPulling = false;
+                    indicator.classList.remove('visible', 'pulling', 'threshold');
+                    return;
+                }
+
+                currentY = e.touches[0].pageY;
+                const pullDistance = Math.min(currentY - startY, maxPull);
+
+                if (pullDistance > 0) {
+                    // Prevent default scrolling when pulling
+                    if (pullDistance > 10) {
+                        e.preventDefault();
+                    }
+
+                    indicator.classList.add('visible', 'pulling');
+
+                    // Update indicator position based on pull
+                    const progress = Math.min(pullDistance / threshold, 1);
+                    indicator.style.transform = `translateX(-50%) translateY(${Math.min(pullDistance * 0.5, 50)}px)`;
+
+                    if (pullDistance >= threshold) {
+                        indicator.classList.add('threshold');
+                        text.textContent = 'Release to refresh';
+                        icon.textContent = 'refresh';
+                    } else {
+                        indicator.classList.remove('threshold');
+                        text.textContent = 'Pull to refresh';
+                        icon.textContent = 'arrow_downward';
+                    }
+                }
+            }, { passive: false });
+
+            scrollContainer.addEventListener('touchend', function(e) {
+                if (!isPulling || isRefreshing) return;
+
+                const pullDistance = currentY - startY;
+
+                if (pullDistance >= threshold && canPull()) {
+                    // Trigger refresh
+                    isRefreshing = true;
+                    indicator.classList.add('refreshing');
+                    icon.textContent = 'sync';
+                    icon.classList.add('ptr-spinner');
+                    text.textContent = 'Refreshing...';
+
+                    // Keep indicator visible during refresh
+                    indicator.style.transform = 'translateX(-50%) translateY(50px)';
+
+                    // Reload the page after a short delay
+                    setTimeout(function() {
+                        window.location.reload();
+                    }, 300);
+                } else {
+                    // Reset indicator
+                    indicator.classList.remove('visible', 'pulling', 'threshold');
+                    indicator.style.transform = 'translateX(-50%) translateY(-100%)';
+                }
+
+                isPulling = false;
+                startY = 0;
+                currentY = 0;
+            }, { passive: true });
+
+            // Reset on scroll (in case of edge cases)
+            scrollContainer.addEventListener('scroll', function() {
+                if (!isPulling && !isRefreshing) {
+                    indicator.classList.remove('visible', 'pulling', 'threshold');
+                }
+            }, { passive: true });
         })();
     </script>
 </body>
