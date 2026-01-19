@@ -815,7 +815,7 @@ class FPLDataService:
         return self.execute_query(query)
 
     def compare_players(self, player1, player2):
-        """Compare two players' stats"""
+        """Compare two players' stats - finds best match for each search term"""
         query = f"""
             WITH total_mgrs AS (
                 SELECT COALESCE(total_players, 10000000) as total
@@ -847,6 +847,33 @@ class FPLDataService:
                 WHERE pgs.season = '{self.CURRENT_SEASON}'
                   AND (pgs.player_name ILIKE %s OR pgs.player_name ILIKE %s)
                 GROUP BY pgs.player_name, pgs.player_team_name
+            ),
+            -- Best match for player1: exact > starts with > contains, then by total points
+            best_p1 AS (
+                SELECT player_name FROM player_data
+                WHERE player_name ILIKE %s
+                ORDER BY
+                    CASE
+                        WHEN LOWER(player_name) = LOWER(%s) THEN 1
+                        WHEN LOWER(player_name) LIKE LOWER(%s) || '%%' THEN 2
+                        ELSE 3
+                    END,
+                    points DESC
+                LIMIT 1
+            ),
+            -- Best match for player2: exact > starts with > contains, then by total points
+            best_p2 AS (
+                SELECT player_name FROM player_data
+                WHERE player_name ILIKE %s
+                  AND player_name NOT IN (SELECT player_name FROM best_p1)
+                ORDER BY
+                    CASE
+                        WHEN LOWER(player_name) = LOWER(%s) THEN 1
+                        WHEN LOWER(player_name) LIKE LOWER(%s) || '%%' THEN 2
+                        ELSE 3
+                    END,
+                    points DESC
+                LIMIT 1
             )
             SELECT
                 pd.*,
@@ -854,13 +881,16 @@ class FPLDataService:
             FROM player_data pd
             LEFT JOIN players p ON p.web_name = pd.player_name
                                 OR (p.first_name || ' ' || p.second_name) = pd.player_name
+            WHERE pd.player_name IN (SELECT player_name FROM best_p1)
+               OR pd.player_name IN (SELECT player_name FROM best_p2)
             ORDER BY
-                CASE
-                    WHEN pd.player_name ILIKE %s THEN 1
-                    ELSE 2
-                END;
+                CASE WHEN pd.player_name IN (SELECT player_name FROM best_p1) THEN 1 ELSE 2 END;
         """
-        return self.execute_query(query, (f'%{player1}%', f'%{player2}%', f'%{player1}%'))
+        return self.execute_query(query, (
+            f'%{player1}%', f'%{player2}%',  # player_data WHERE
+            f'%{player1}%', player1, player1,  # best_p1
+            f'%{player2}%', player2, player2   # best_p2
+        ))
 
     def get_player_stats(self, player_name):
         """Get detailed stats for a single player"""
