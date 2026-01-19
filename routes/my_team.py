@@ -303,6 +303,15 @@ def my_team():
                 display_gw = event['id']
                 break
 
+    # Calculate Fanap Team Score
+    team_score = None
+    try:
+        from services.team_scoring import get_team_scoring_service
+        scoring_service = get_team_scoring_service()
+        team_score = scoring_service.compute_fanap_team_score(team_id=team_id, horizon_gws=5)
+    except Exception as e:
+        logger.warning(f"Could not calculate team score: {e}")
+
     return render_template(
         'my_team.html',
         gameweek=display_gw,
@@ -319,7 +328,8 @@ def my_team():
         fdr_gameweeks=fdr_matrix.get('gameweeks', [])[:5],
         active_page='my_team',
         is_authenticated=is_authenticated,
-        using_pending_picks=using_pending_picks
+        using_pending_picks=using_pending_picks,
+        team_score=team_score
     )
 
 
