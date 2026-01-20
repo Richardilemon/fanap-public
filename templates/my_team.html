@@ -291,6 +291,61 @@
         </div>
         {% endif %}
 
+        <!-- Manager DNA Status -->
+        {% if manager_dna_status %}
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
+            <h3 class="text-white font-bold text-lg mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-purple-400">psychology</span>
+                Manager DNA
+            </h3>
+
+            {% if manager_dna_status.archetype %}
+            <!-- Archetype Display -->
+            <div class="bg-purple-500/10 border border-purple-500/30 rounded-lg p-4 mb-4">
+                <p class="text-purple-400 text-xs uppercase tracking-wider mb-1">Your Archetype</p>
+                <p class="text-white text-xl font-bold capitalize">{{ manager_dna_status.archetype|replace('_', ' ') }}</p>
+            </div>
+            {% endif %}
+
+            <!-- Sync Status -->
+            <div class="flex items-center justify-between text-sm mb-3">
+                <span class="text-gray-400">Gameweeks Analyzed</span>
+                <span class="text-white font-medium">{{ manager_dna_status.recorded_gws }} / {{ manager_dna_status.available_gws }}</span>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="w-full bg-background-dark rounded-full h-2 mb-3">
+                {% set sync_pct = (manager_dna_status.recorded_gws / manager_dna_status.available_gws * 100) if manager_dna_status.available_gws > 0 else 0 %}
+                <div class="h-full bg-purple-500 rounded-full transition-all" style="width: {{ sync_pct|round|int }}%"></div>
+            </div>
+
+            {% if manager_dna_status.sync_complete %}
+            <p class="text-green-400 text-xs flex items-center gap-1">
+                <span class="material-symbols-outlined text-sm">check_circle</span>
+                Profile complete - your decisions are being tracked
+            </p>
+            {% else %}
+            <p class="text-yellow-400 text-xs flex items-center gap-1">
+                <span class="material-symbols-outlined text-sm">sync</span>
+                Syncing your decision history...
+            </p>
+            {% endif %}
+        </div>
+        {% elif session.get('user_email') is none %}
+        <!-- Prompt to connect email for DNA tracking -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
+            <h3 class="text-white font-bold text-lg mb-3 flex items-center gap-2">
+                <span class="material-symbols-outlined text-gray-400">psychology</span>
+                Manager DNA
+            </h3>
+            <p class="text-gray-400 text-sm mb-3">Connect with your email to unlock behavioral tracking and personalized insights.</p>
+            <a href="{{ url_for('my_team.connect') }}" class="inline-flex items-center gap-2 text-primary text-sm hover:underline">
+                <span class="material-symbols-outlined text-sm">link</span>
+                Reconnect with email
+            </a>
+        </div>
+        {% endif %}
+
         <!-- Team Summary -->
         <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
             <h3 class="text-white font-bold text-lg mb-4 flex items-center gap-2">

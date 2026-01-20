@@ -1118,6 +1118,133 @@ Reaction Patterns:
 
         return context
 
+    # =========================================================================
+    # AUTOMATIC SYNC
+    # =========================================================================
+
+    def sync_manager_decisions(self, user_id: int, fpl_team_id: int, force_update: bool = False) -> Dict:
+        """
+        Sync all gameweek decisions for a user.
+        Backfills missing gameweeks and updates the profile.
+
+        Args:
+            user_id: Internal user ID
+            fpl_team_id: FPL team ID
+            force_update: If True, re-record all gameweeks even if they exist
+
+        Returns:
+            Dict with sync status and stats
+        """
+        logger.info(f"Syncing decisions for user {user_id}, team {fpl_team_id}")
+
+        try:
+            # Get finished gameweeks from FPL API
+            finished_gws = self.fpl_client.get_finished_gameweeks()
+            if not finished_gws:
+                logger.warning("No finished gameweeks found")
+                return {
+                    'success': False,
+                    'message': 'No finished gameweeks to sync',
+                    'synced': 0,
+                    'skipped': 0
+                }
+
+            # Get already recorded gameweeks for this user
+            recorded_query = """
+                SELECT gameweek FROM manager_decisions
+                WHERE user_id = %s AND season = %s
+            """
+            recorded_rows = self.execute_query(recorded_query, (user_id, self.CURRENT_SEASON))
+            recorded_gws = {row['gameweek'] for row in recorded_rows}
+
+            synced = 0
+            skipped = 0
+            errors = 0
+
+            for gw in finished_gws:
+                # Skip if already recorded (unless force_update)
+                if gw in recorded_gws and not force_update:
+                    skipped += 1
+                    continue
+
+                # Record this gameweek
+                try:
+                    success = self.record_gameweek_snapshot(user_id, fpl_team_id, gw)
+                    if success:
+                        synced += 1
+                        logger.info(f"Recorded GW{gw} for user {user_id}")
+                    else:
+                        errors += 1
+                        logger.warning(f"Failed to record GW{gw} for user {user_id}")
+                except Exception as e:
+                    errors += 1
+                    logger.error(f"Error recording GW{gw}: {e}")
+
+            # Update profile if we synced any gameweeks
+            profile = None
+            if synced > 0:
+                try:
+                    profile = self.update_profile(user_id)
+                    logger.info(f"Updated profile for user {user_id}: {profile.get('manager_archetype', 'unknown')}")
+                except Exception as e:
+                    logger.error(f"Error updating profile: {e}")
+
+            return {
+                'success': True,
+                'message': f'Synced {synced} gameweeks',
+                'synced': synced,
+                'skipped': skipped,
+                'errors': errors,
+                'total_gws': len(finished_gws),
+                'profile': profile
+            }
+
+        except Exception as e:
+            logger.error(f"Error syncing decisions: {e}")
+            return {
+                'success': False,
+                'message': str(e),
+                'synced': 0,
+                'skipped': 0
+            }
+
+    def get_sync_status(self, user_id: int) -> Dict:
+        """
+        Get sync status for a user - how many GWs recorded vs available.
+        """
+        try:
+            # Get finished gameweeks
+            finished_gws = self.fpl_client.get_finished_gameweeks()
+            total_available = len(finished_gws) if finished_gws else 0
+
+            # Get recorded gameweeks
+            recorded_query = """
+                SELECT COUNT(*) as count FROM manager_decisions
+                WHERE user_id = %s AND season = %s
+            """
+            result = self.execute_query(recorded_query, (user_id, self.CURRENT_SEASON))
+            recorded = result[0]['count'] if result else 0
+
+            # Get profile
+            profile = self.get_profile(user_id)
+
+            return {
+                'recorded_gws': recorded,
+                'available_gws': total_available,
+                'sync_complete': recorded >= total_available,
+                'has_profile': profile is not None,
+                'archetype': profile.get('manager_archetype') if profile else None
+            }
+        except Exception as e:
+            logger.error(f"Error getting sync status: {e}")
+            return {
+                'recorded_gws': 0,
+                'available_gws': 0,
+                'sync_complete': False,
+                'has_profile': False,
+                'archetype': None
+            }
+
 
 # Convenience function for quick access
 def get_dna_service() -> ManagerDNAService:

@@ -103,6 +103,28 @@ def my_team():
         flash('No team connected.', 'error')
         return redirect(url_for('my_team.connect'))
 
+    # Sync Manager DNA decisions if user has email connected
+    manager_dna_status = None
+    if session.get('user_id'):
+        try:
+            from services.manager_dna import get_dna_service
+            dna_service = get_dna_service()
+            user_id = session.get('user_id')
+
+            # Check sync status first
+            sync_status = dna_service.get_sync_status(user_id)
+
+            # Only sync if not complete (to avoid slowing down every page load)
+            if not sync_status.get('sync_complete'):
+                sync_result = dna_service.sync_manager_decisions(user_id, team_id)
+                logger.info(f"Manager DNA sync: {sync_result}")
+                # Refresh status after sync
+                sync_status = dna_service.get_sync_status(user_id)
+
+            manager_dna_status = sync_status
+        except Exception as e:
+            logger.error(f"Error syncing Manager DNA: {e}")
+
     # Get team picks - use authenticated endpoint if available and GW is finished
     my_team_data = None
     using_pending_picks = False
@@ -329,7 +351,8 @@ def my_team():
         active_page='my_team',
         is_authenticated=is_authenticated,
         using_pending_picks=using_pending_picks,
-        team_score=team_score
+        team_score=team_score,
+        manager_dna_status=manager_dna_status
     )
 
 
