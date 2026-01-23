@@ -59,6 +59,19 @@ def clear_cache():
     _cache_timestamps = {}
 
 
+def clear_team_cache(team_id: int):
+    """Clear cache for a specific team (picks, info, etc.)"""
+    global _api_cache, _cache_timestamps
+    keys_to_remove = [
+        key for key in _api_cache.keys()
+        if str(team_id) in key or 'team_picks' in key or 'team_info' in key
+    ]
+    for key in keys_to_remove:
+        _api_cache.pop(key, None)
+        _cache_timestamps.pop(key, None)
+    logger.info(f"Cleared {len(keys_to_remove)} cache entries for team {team_id}")
+
+
 class FPLAPIClient:
     """Client for interacting with the FPL API"""
 
@@ -143,18 +156,19 @@ class FPLAPIClient:
         """
         return self._make_request(f'entry/{team_id}/transfers')
 
-    def get_team_picks(self, team_id: int, gameweek: int) -> Optional[Dict]:
+    def get_team_picks(self, team_id: int, gameweek: int, force_refresh: bool = False) -> Optional[Dict]:
         """
         Get team's picks for a specific gameweek (public endpoint, no auth needed)
 
         Args:
             team_id: FPL team ID
             gameweek: Gameweek number
+            force_refresh: If True, bypass any caching
 
         Returns:
             Dict with picks, entry_history, etc.
         """
-        return self._make_request(f'entry/{team_id}/event/{gameweek}/picks')
+        return self._make_request(f'entry/{team_id}/event/{gameweek}/picks', bust_cache=force_refresh)
 
     def get_free_transfers(self, team_id: int) -> Dict:
         """
@@ -324,21 +338,34 @@ class FPLAPIClient:
                 "banked": False
             }
 
-    def _make_request(self, endpoint: str, params: Optional[Dict] = None) -> Optional[Dict]:
+    def _make_request(self, endpoint: str, params: Optional[Dict] = None, bust_cache: bool = False) -> Optional[Dict]:
         """
         Make a request to the FPL API with error handling and rate limiting
-        
+
         Args:
             endpoint: API endpoint (e.g., 'bootstrap-static')
             params: Optional query parameters
-            
+            bust_cache: If True, add cache-busting parameter
+
         Returns:
             JSON response as dict, or None if request fails
         """
         url = f"{FPL_BASE_URL}/{endpoint}/"
-        
+
+        # Add cache-busting parameter if requested
+        if bust_cache:
+            import time as t
+            params = params or {}
+            params['_cb'] = int(t.time() * 1000)
+
         try:
-            response = self.session.get(url, params=params, timeout=30)
+            # Add headers to prevent caching
+            headers = {}
+            if bust_cache:
+                headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+                headers['Pragma'] = 'no-cache'
+
+            response = self.session.get(url, params=params, headers=headers, timeout=30)
             response.raise_for_status()
             
             # Rate limiting

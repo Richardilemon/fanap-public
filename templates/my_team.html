@@ -36,8 +36,21 @@
         </div>
         <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">{{ summary.team_name }}</h1>
         <p class="text-gray-400 text-sm font-sans mt-1">Managed by {{ summary.manager_name }} | Gameweek {{ gameweek }}{% if using_pending_picks %} <span class="text-green-400">(Next GW)</span>{% endif %}</p>
+        <!-- Data Freshness -->
+        <div class="flex items-center gap-2 mt-1">
+            <span class="text-gray-500 text-xs">Updated {{ data_age }}</span>
+            <span class="text-gray-600">•</span>
+            <span class="text-gray-500 text-xs">{{ last_updated }}</span>
+        </div>
     </div>
     <div class="flex gap-3">
+        <!-- Refresh Button -->
+        <form action="{{ url_for('my_team.refresh_team') }}" method="POST">
+            <button type="submit" class="flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/30 rounded-md text-primary text-sm font-medium hover:bg-primary/20 hover:border-primary/50 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">refresh</span>
+                Refresh
+            </button>
+        </form>
         <a href="{{ url_for('my_team.disconnect') }}" class="flex items-center gap-2 px-4 py-2 bg-card-dark border border-border-dark rounded-md text-gray-300 text-sm font-medium hover:text-white hover:border-red-500/50 transition-colors">
             <span class="material-symbols-outlined text-[18px]">link_off</span>
             {% if is_authenticated %}Logout{% else %}Disconnect{% endif %}

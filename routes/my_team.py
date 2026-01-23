@@ -3,6 +3,7 @@ My Team routes - view FPL team by Team ID
 """
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify
 from services.fpl_data import get_fpl_service
+from datetime import datetime
 import sys
 import os
 import pickle
@@ -11,7 +12,7 @@ import logging
 
 # Add scripts to path for FPL API client
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from scripts.fpl_api_client import FPLAPIClient
+from scripts.fpl_api_client import FPLAPIClient, clear_team_cache
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,9 @@ def my_team():
         except Exception as e:
             logger.error(f"Error syncing Manager DNA: {e}")
 
+    # Check if force refresh was requested
+    force_refresh = session.pop('force_refresh', False)
+
     # Get team picks - use authenticated endpoint if available and GW is finished
     my_team_data = None
     using_pending_picks = False
@@ -138,7 +142,7 @@ def my_team():
 
     if not my_team_data:
         # Fall back to public endpoint for current/past GW
-        my_team_data = client.get_team_picks(team_id, current_gw)
+        my_team_data = client.get_team_picks(team_id, current_gw, force_refresh=force_refresh)
 
     team_info = client.get_team_info(team_id)
 
@@ -146,6 +150,28 @@ def my_team():
         flash('Could not fetch team data. Please check your Team ID.', 'error')
         session.pop('fpl_team_id', None)
         return redirect(url_for('my_team.connect'))
+
+    # Track when data was last fetched
+    session['team_last_updated'] = datetime.now().isoformat()
+
+    # Calculate data freshness for display
+    data_age = "Just now"
+    last_updated_display = datetime.now().strftime('%I:%M %p')
+    if 'team_last_updated' in session:
+        try:
+            last_dt = datetime.fromisoformat(session['team_last_updated'])
+            last_updated_display = last_dt.strftime('%I:%M %p')
+            age_seconds = (datetime.now() - last_dt).total_seconds()
+            if age_seconds < 60:
+                data_age = "Just now"
+            elif age_seconds < 3600:
+                data_age = f"{int(age_seconds / 60)} min ago"
+            elif age_seconds < 86400:
+                data_age = f"{int(age_seconds / 3600)}h ago"
+            else:
+                data_age = f"{int(age_seconds / 86400)}d ago"
+        except:
+            pass
 
     # Process picks into starting XI and subs
     picks = my_team_data.get('picks', [])
@@ -352,7 +378,9 @@ def my_team():
         is_authenticated=is_authenticated,
         using_pending_picks=using_pending_picks,
         team_score=team_score,
-        manager_dna_status=manager_dna_status
+        manager_dna_status=manager_dna_status,
+        data_age=data_age,
+        last_updated=last_updated_display
     )
 
 
@@ -412,8 +440,36 @@ def disconnect():
     session.pop('fpl_team_id', None)
     session.pop('fpl_session_cookies', None)
     session.pop('fpl_logged_in', None)
+    session.pop('team_last_updated', None)
     flash('Team disconnected.', 'info')
     return redirect(url_for('my_team.connect'))
+
+
+@my_team_bp.route('/refresh-team', methods=['POST'])
+def refresh_team():
+    """Manually refresh FPL team data by clearing cache"""
+    if 'fpl_team_id' not in session:
+        flash('No team connected.', 'error')
+        return redirect(url_for('my_team.connect'))
+
+    team_id = session['fpl_team_id']
+
+    try:
+        # Clear the cache for this team
+        clear_team_cache(team_id)
+
+        # Set flag to force refresh on next page load
+        session['force_refresh'] = True
+
+        # Update session timestamp
+        session['team_last_updated'] = datetime.now().isoformat()
+        flash('Team data refreshed!', 'success')
+
+    except Exception as e:
+        logger.error(f"Error refreshing team: {e}")
+        flash(f'Error refreshing team data.', 'error')
+
+    return redirect(url_for('my_team.my_team'))
 
 
 @my_team_bp.route('/watchlist/add/<int:player_id>', methods=['POST'])
