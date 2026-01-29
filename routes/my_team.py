@@ -1,7 +1,7 @@
 """
 My Team routes - view FPL team by Team ID
 """
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, make_response
 from services.fpl_data import get_fpl_service
 from datetime import datetime
 import sys
@@ -49,6 +49,18 @@ def get_authenticated_client() -> FPLAPIClient:
         session.pop('fpl_session_cookies', None)
         session.pop('fpl_logged_in', None)
         return None
+
+
+@my_team_bp.route('/login', methods=['GET'])
+def login_page():
+    """Marketing-style login page for connecting FPL team"""
+    # If already connected, redirect to my-team
+    if 'fpl_team_id' in session:
+        return redirect(url_for('my_team.my_team'))
+
+    # Check for remembered Team ID cookie
+    remembered_team_id = request.cookies.get('remembered_team_id')
+    return render_template('login.html', remembered_team_id=remembered_team_id)
 
 
 @my_team_bp.route('/my-team')
@@ -426,7 +438,21 @@ def connect():
             else:
                 flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})!", 'success')
 
-            return redirect(url_for('my_team.my_team'))
+            # Handle Remember Me cookie
+            response = make_response(redirect(url_for('my_team.my_team')))
+            if request.form.get('remember_me'):
+                response.set_cookie(
+                    'remembered_team_id',
+                    str(team_id),
+                    max_age=30*24*60*60,  # 30 days
+                    httponly=True,
+                    secure=False,  # Set to True in production with HTTPS
+                    samesite='Lax'
+                )
+            else:
+                # Clear the cookie if unchecked
+                response.delete_cookie('remembered_team_id')
+            return response
 
         flash('Team not found. Please check your Team ID.', 'error')
         return render_template('connect_team.html', active_page='my_team')
