@@ -40,8 +40,8 @@ app.register_blueprint(rival_bp)
 
 @app.route('/')
 def index():
-    """Home page - redirect to dashboard"""
-    return redirect(url_for('dashboard'))
+    """Home page - landing page"""
+    return render_template('landing.html')
 
 
 @app.route('/dashboard')

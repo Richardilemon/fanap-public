@@ -359,3 +359,73 @@ def transfers():
         search_query=search_query,
         active_page='transfers'
     )
+
+
+@transfers_bp.route('/transfers/recommendations')
+def transfer_recommendations():
+    """AI Transfer Recommendations - personalized by Manager DNA"""
+    from flask import redirect, url_for
+    from services.transfer_recommendations import get_recommendation_service, clear_recommendation_cache
+
+    # Require connected team
+    if 'fpl_team_id' not in session:
+        return redirect(url_for('my_team.connect'))
+
+    team_id = session['fpl_team_id']
+    service = get_fpl_service()
+    current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
+
+    # Check for force refresh
+    force_refresh = request.args.get('refresh') == '1'
+    if force_refresh:
+        clear_recommendation_cache(team_id)
+
+    # Get DNA profile if user_id is available
+    dna_profile = None
+    dna_archetype = None
+    if session.get('user_id'):
+        try:
+            from services.manager_dna import get_dna_service
+            dna_service = get_dna_service()
+            dna_profile = dna_service.get_profile(session['user_id'])
+            if dna_profile:
+                dna_archetype = dna_profile.get('manager_archetype')
+        except Exception as e:
+            print(f"[PERF] DNA profile fetch error: {e}")
+
+    # Get recommendations
+    rec_service = get_recommendation_service()
+    recommendations = rec_service.get_recommendations(
+        team_id=team_id,
+        dna_profile=dna_profile,
+        horizon_gws=5,
+        force_refresh=force_refresh
+    )
+
+    # Get team info for display
+    client = get_fpl_client()
+    team_info = client.get_team_info(team_id)
+    team_name = team_info.get('name', 'Your Team') if team_info else 'Your Team'
+
+    # Get archetype description
+    archetype_descriptions = {
+        'template_follower': 'Follows proven template picks',
+        'contrarian': 'Seeks differential opportunities',
+        'form_chaser': 'Prioritizes recent form',
+        'fixture_trader': 'Plans around fixture difficulty',
+        'reactive_manager': 'Responds to recent results',
+        'aggressive_trader': 'Willing to take hits',
+        'set_and_forget': 'Prefers stability',
+        'balanced': 'Balanced approach'
+    }
+    archetype_desc = archetype_descriptions.get(dna_archetype, 'Balanced approach')
+
+    return render_template(
+        'transfer_recommendations.html',
+        gameweek=current_gw,
+        recommendations=recommendations,
+        team_name=team_name,
+        dna_archetype=dna_archetype,
+        archetype_description=archetype_desc,
+        active_page='transfers'
+    )

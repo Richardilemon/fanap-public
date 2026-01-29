@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <!-- Cache control for mobile refresh -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+    <meta http-equiv="Pragma" content="no-cache"/>
+    <meta http-equiv="Expires" content="0"/>
+    <title>{% block title %}Fanap{% endblock %}</title>
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Roboto+Condensed:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <!-- Theme Configuration -->
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#00e5ff",
+                        "primary-dim": "#00b2c7",
+                        "background-light": "#f5f8f5",
+                        "background-dark": "#0a0a0c",
+                        "card-dark": "#161618",
+                        "border-dark": "#27272a",
+                        "text-secondary": "#a1a1aa",
+                        "fdr-1": "#00ff87",
+                        "fdr-2": "#00ff87",
+                        "fdr-3": "#e7e7e7",
+                        "fdr-4": "#ff1751",
+                        "fdr-5": "#80072d",
+                    },
+                    fontFamily: {
+                        "sans": ["Inter", "sans-serif"],
+                        "condensed": ["Roboto Condensed", "sans-serif"],
+                        "display": ["Space Grotesk", "sans-serif"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    boxShadow: {
+                        "glow": "0 0 15px rgba(0, 229, 255, 0.15)",
+                    }
+                },
+            },
+        }
+    </script>
+    <style>
+        /* Theme CSS Variables */
+        :root {
+            /* Default: Dark Mode (your current design) */
+            --color-bg: #0a0a0c;
+            --color-bg-secondary: #161618;
+            --color-card: #161618;
+            --color-border: #27272a;
+            --color-text: #f4f4f5;
+            --color-text-secondary: #a1a1aa;
+            --color-text-muted: #71717a;
+            --color-scrollbar-track: #18181b;
+            --color-scrollbar-thumb: #27272a;
+            --color-overlay: rgba(0, 0, 0, 0.6);
+            --color-hover: rgba(255, 255, 255, 0.05);
+        }
+
+        /* Light Mode - Warm Yellow Tones */
+        html.light {
+            --color-bg: #fef9e7;
+            --color-bg-secondary: #fffdf5;
+            --color-card: #fffef8;
+            --color-border: #e8e0c8;
+            --color-text: #2d2a1f;
+            --color-text-secondary: #5c5a4d;
+            --color-text-muted: #8a8778;
+            --color-scrollbar-track: #f5f0dc;
+            --color-scrollbar-thumb: #d4cdb5;
+            --color-overlay: rgba(0, 0, 0, 0.35);
+            --color-hover: rgba(0, 0, 0, 0.04);
+        }
+
+        /* Apply theme variables */
+        body {
+            background-color: var(--color-bg) !important;
+            color: var(--color-text) !important;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--color-scrollbar-track);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--color-scrollbar-thumb);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #00e5ff;
+        }
+        .bar-gradient {
+            background: linear-gradient(90deg, #00e5ff 0%, #00b2c7 100%);
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .material-symbols-outlined.fill-1 {
+            font-variation-settings: 'FILL' 1;
+        }
+
+        /* Theme-aware component overrides */
+        .theme-bg { background-color: var(--color-bg) !important; }
+        .theme-bg-card { background-color: var(--color-card) !important; }
+        .theme-bg-secondary { background-color: var(--color-bg-secondary) !important; }
+        .theme-border { border-color: var(--color-border) !important; }
+        .theme-text { color: var(--color-text) !important; }
+        .theme-text-secondary { color: var(--color-text-secondary) !important; }
+        .theme-text-muted { color: var(--color-text-muted) !important; }
+
+        /* Light mode specific overrides */
+        html.light .bg-card-dark { background-color: var(--color-card) !important; }
+        html.light .bg-background-dark { background-color: var(--color-bg) !important; }
+        html.light .border-border-dark { border-color: var(--color-border) !important; }
+        html.light .text-white { color: var(--color-text) !important; }
+        html.light .text-gray-100 { color: var(--color-text) !important; }
+        html.light .text-gray-300 { color: var(--color-text-secondary) !important; }
+        html.light .text-gray-400 { color: var(--color-text-secondary) !important; }
+        html.light .text-gray-500 { color: var(--color-text-muted) !important; }
+        html.light .text-gray-600 { color: var(--color-text-muted) !important; }
+        html.light .bg-black\/20 { background-color: rgba(0, 0, 0, 0.05) !important; }
+        html.light .bg-black\/60 { background-color: var(--color-overlay) !important; }
+        html.light .bg-white\/5 { background-color: rgba(0, 0, 0, 0.05) !important; }
+        html.light .hover\:bg-white\/5:hover { background-color: rgba(0, 0, 0, 0.05) !important; }
+        html.light .bg-background-dark\/50 { background-color: rgba(254, 249, 231, 0.5) !important; }
+        html.light .bg-card-dark\/80 { background-color: rgba(255, 254, 248, 0.95) !important; }
+        html.light .bg-card-dark\/90 { background-color: rgba(255, 254, 248, 0.95) !important; }
+        html.light .divide-border-dark > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-border) !important; }
+
+        /* Light mode shadows */
+        html.light .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1) !important; }
+        html.light .shadow-glow { box-shadow: 0 0 15px rgba(0, 229, 255, 0.2) !important; }
+
+        /* Light mode - Player icons and gray backgrounds */
+        html.light .bg-gray-600 { background-color: #d4cdb5 !important; }
+        html.light .bg-gray-700 { background-color: #e8e0c8 !important; }
+        html.light .bg-gray-700\/50 { background-color: rgba(232, 224, 200, 0.5) !important; }
+        html.light .text-gray-300 { color: #5c5a4d !important; }
+
+        /* Light mode - Gradients */
+        html.light .bg-gradient-to-b.from-card-dark.to-black { background: linear-gradient(to bottom, var(--color-card), #f0e9d2) !important; }
+        html.light .bg-gradient-to-r.from-card-dark { background: linear-gradient(to right, var(--color-card), transparent) !important; }
+        html.light .bg-gradient-to-br.from-card-dark { background: linear-gradient(to bottom right, var(--color-card), var(--color-bg)) !important; }
+        html.light .from-primary\/20 { --tw-gradient-from: rgba(0, 229, 255, 0.15) !important; }
+        html.light .bg-black { background-color: #f0e9d2 !important; }
+        html.light .to-black { --tw-gradient-to: #f0e9d2 !important; }
+
+        /* Theme toggle button animation */
+        .theme-toggle-icon {
+            transition: transform 0.3s ease, opacity 0.2s ease;
+        }
+        .theme-toggle:hover .theme-toggle-icon {
+            transform: rotate(15deg);
+        }
+        /* Pull to Refresh Styles */
+        .ptr-indicator {
+            position: fixed;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100%);
+            z-index: 9999;
+            transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .ptr-indicator.visible {
+            opacity: 1;
+        }
+        .ptr-indicator.pulling {
+            transform: translateX(-50%) translateY(0);
+        }
+        .ptr-indicator.refreshing .ptr-spinner {
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .ptr-arrow {
+            transition: transform 0.2s ease-out;
+        }
+        .ptr-indicator.threshold .ptr-arrow {
+            transform: rotate(180deg);
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-gray-100 font-sans overflow-hidden">
+    <!-- Pull to Refresh Indicator -->
+    <div id="ptr-indicator" class="ptr-indicator">
+        <div class="bg-card-dark border border-border-dark rounded-full p-3 shadow-lg flex items-center gap-2">
+            <span id="ptr-icon" class="material-symbols-outlined text-primary ptr-arrow">arrow_downward</span>
+            <span id="ptr-text" class="text-xs text-gray-400 font-medium">Pull to refresh</span>
+        </div>
+    </div>
+
+    <div class="flex h-screen w-full">
+        <!-- Sidebar -->
+        <aside class="hidden md:flex flex-col w-64 bg-card-dark border-r border-border-dark flex-shrink-0 h-full justify-between p-4 z-20">
+            <div class="flex flex-col gap-6">
+                <!-- Logo -->
+                <div class="flex gap-3 items-center px-2">
+                    <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Fanap Logo" class="size-10 rounded-lg shadow-glow">
+                    <div class="flex flex-col">
+                        <h1 class="text-white text-xl font-condensed font-bold leading-none tracking-tight uppercase">Fanap</h1>
+                        <p class="text-primary text-[10px] font-medium tracking-wider uppercase">Pro Analytics</p>
+                    </div>
+                </div>
+                <!-- Navigation -->
+                <nav class="flex flex-col gap-1">
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'dashboard' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('dashboard') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'dashboard' else '' }} group-hover:text-primary transition-colors">dashboard</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'dashboard' else 'font-medium' }}">Dashboard</p>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'league_leaders' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('league.league_leaders') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'league_leaders' else '' }} group-hover:text-primary transition-colors">trophy</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'league_leaders' else 'font-medium' }}">League Leaders</p>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'my_team' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('my_team.my_team') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'my_team' else '' }} group-hover:text-primary transition-colors">group</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'my_team' else 'font-medium' }}">My Team</p>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'fixtures' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('fixtures.fixtures') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'fixtures' else '' }} group-hover:text-primary transition-colors">calendar_month</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'fixtures' else 'font-medium' }}">Fixtures</p>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'transfers' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('transfers.transfers') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'transfers' else '' }} group-hover:text-primary transition-colors">compare_arrows</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'transfers' else 'font-medium' }}">Transfer Market</p>
+                    </a>
+                    <div class="flex flex-col gap-1">
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
+                            <div class="flex-1 flex justify-between items-center">
+                                <p class="text-sm {{ 'font-bold' if active_page == 'analysis' else 'font-medium' }}">Analysis</p>
+                                {% if active_page == 'analysis' %}
+                                <span class="material-symbols-outlined text-gray-400 text-[18px]">expand_less</span>
+                                {% endif %}
+                            </div>
+                        </a>
+                        {% if active_page == 'analysis' %}
+                        <div class="flex flex-col gap-1 pl-11">
+                            <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'discovery' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.discovery') }}">
+                                <p class="text-sm {{ 'font-bold' if active_sub == 'discovery' else 'font-medium' }}">Discovery</p>
+                            </a>
+                            <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'compare' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.compare') }}">
+                                <p class="text-sm {{ 'font-bold' if active_sub == 'compare' else 'font-medium' }}">Comparison</p>
+                            </a>
+                            <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'player' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.player_research') }}">
+                                <p class="text-sm {{ 'font-bold' if active_sub == 'player' else 'font-medium' }}">Player Research</p>
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'rival' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('rival.rival') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'rival' else '' }} group-hover:text-primary transition-colors">swords</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'rival' else 'font-medium' }}">Rival Mode</p>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'scout' else 'font-medium' }}">AI Scout</p>
+                    </a>
+                </nav>
+            </div>
+            <!-- Bottom section -->
+            <div class="flex flex-col gap-2">
+                <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'settings' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.settings') }}">
+                    <span class="material-symbols-outlined {{ 'text-primary' if active_page == 'settings' else 'group-hover:text-primary' }} transition-colors">settings</span>
+                    <p class="text-sm font-medium">Settings</p>
+                </a>
+                {% if team_connected %}
+                <a href="{{ url_for('settings.profile') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
+                    <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center">
+                        <span class="text-primary text-sm font-bold">{{ manager_name[:2] | upper if manager_name else 'FP' }}</span>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                        <p class="text-xs text-gray-500 truncate">{{ team_name or 'Season ' ~ season }}</p>
+                    </div>
+                </a>
+                {% else %}
+                <a href="{{ url_for('my_team.connect') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
+                    <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center">
+                        <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                        <p class="text-xs text-gray-600">Season {{ season }}</p>
+                    </div>
+                </a>
+                {% endif %}
+            </div>
+        </aside>
+
+        <!-- Mobile Sidebar Overlay -->
+        <div id="mobile-menu-overlay" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden" aria-hidden="true"></div>
+
+        <!-- Mobile Sidebar -->
+        <aside id="mobile-sidebar" class="fixed inset-y-0 left-0 w-72 bg-card-dark border-r border-border-dark flex-col z-50 hidden md:hidden transform transition-transform duration-300">
+            <div class="flex flex-col h-full p-4 justify-between">
+                <div class="flex flex-col gap-6">
+                    <!-- Header with close button -->
+                    <div class="flex justify-between items-center px-2">
+                        <div class="flex gap-3 items-center">
+                            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Fanap Logo" class="size-10 rounded-lg shadow-glow">
+                            <div class="flex flex-col">
+                                <h1 class="text-white text-xl font-condensed font-bold leading-none tracking-tight uppercase">Fanap</h1>
+                                <p class="text-primary text-[10px] font-medium tracking-wider uppercase">Pro Analytics</p>
+                            </div>
+                        </div>
+                        <button id="mobile-menu-close" class="text-gray-400 hover:text-white transition-colors">
+                            <span class="material-symbols-outlined">close</span>
+                        </button>
+                    </div>
+                    <!-- Navigation -->
+                    <nav class="flex flex-col gap-1">
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'dashboard' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('dashboard') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'dashboard' else '' }} group-hover:text-primary transition-colors">dashboard</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'dashboard' else 'font-medium' }}">Dashboard</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'league_leaders' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('league.league_leaders') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'league_leaders' else '' }} group-hover:text-primary transition-colors">trophy</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'league_leaders' else 'font-medium' }}">League Leaders</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'my_team' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('my_team.my_team') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'my_team' else '' }} group-hover:text-primary transition-colors">group</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'my_team' else 'font-medium' }}">My Team</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'fixtures' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('fixtures.fixtures') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'fixtures' else '' }} group-hover:text-primary transition-colors">calendar_month</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'fixtures' else 'font-medium' }}">Fixtures</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'transfers' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('transfers.transfers') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'transfers' else '' }} group-hover:text-primary transition-colors">compare_arrows</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'transfers' else 'font-medium' }}">Transfer Market</p>
+                        </a>
+                        <div class="flex flex-col gap-1">
+                            <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
+                                <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
+                                <div class="flex-1 flex justify-between items-center">
+                                    <p class="text-sm {{ 'font-bold' if active_page == 'analysis' else 'font-medium' }}">Analysis</p>
+                                    {% if active_page == 'analysis' %}
+                                    <span class="material-symbols-outlined text-gray-400 text-[18px]">expand_less</span>
+                                    {% endif %}
+                                </div>
+                            </a>
+                            {% if active_page == 'analysis' %}
+                            <div class="flex flex-col gap-1 pl-11">
+                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'discovery' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.discovery') }}">
+                                    <p class="text-sm {{ 'font-bold' if active_sub == 'discovery' else 'font-medium' }}">Discovery</p>
+                                </a>
+                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'compare' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.compare') }}">
+                                    <p class="text-sm {{ 'font-bold' if active_sub == 'compare' else 'font-medium' }}">Comparison</p>
+                                </a>
+                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'player' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.player_research') }}">
+                                    <p class="text-sm {{ 'font-bold' if active_sub == 'player' else 'font-medium' }}">Player Research</p>
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'rival' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('rival.rival') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'rival' else '' }} group-hover:text-primary transition-colors">swords</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'rival' else 'font-medium' }}">Rival Mode</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(0,229,255,0.1)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'scout' else 'font-medium' }}">AI Scout</p>
+                        </a>
+                    </nav>
+                </div>
+                <!-- Bottom section -->
+                <div class="flex flex-col gap-2">
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'settings' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.settings') }}">
+                        <span class="material-symbols-outlined {{ 'text-primary' if active_page == 'settings' else 'group-hover:text-primary' }} transition-colors">settings</span>
+                        <p class="text-sm font-medium">Settings</p>
+                    </a>
+                    {% if team_connected %}
+                    <a href="{{ url_for('settings.profile') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
+                        <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center">
+                            <span class="text-primary text-sm font-bold">{{ manager_name[:2] | upper if manager_name else 'FP' }}</span>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                            <p class="text-xs text-gray-500 truncate">{{ team_name or 'Season ' ~ season }}</p>
+                        </div>
+                    </a>
+                    {% else %}
+                    <a href="{{ url_for('my_team.connect') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
+                        <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center">
+                            <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                            <p class="text-xs text-gray-600">Season {{ season }}</p>
+                        </div>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <div class="flex flex-1 flex-col h-full overflow-hidden relative bg-background-dark">
+            <!-- Header -->
+            <header class="flex items-center justify-between border-b border-border-dark bg-card-dark/80 backdrop-blur-md px-6 py-3 z-10 sticky top-0">
+                <div class="flex items-center gap-4">
+                    <button id="mobile-menu-btn" class="md:hidden text-white hover:text-primary transition-colors">
+                        <span class="material-symbols-outlined">menu</span>
+                    </button>
+                    <!-- Current GW Status -->
+                    <div class="flex items-center gap-2 bg-black/20 px-3 py-1 rounded-full border border-border-dark">
+                        <span class="text-gray-400 text-xs font-medium uppercase tracking-wider">GW{{ current_gameweek }}</span>
+                        {% if gw_finished %}
+                        <span class="h-1.5 w-1.5 rounded-full bg-gray-500"></span>
+                        <span class="text-gray-400 text-xs font-bold uppercase">Finished</span>
+                        {% else %}
+                        <span class="h-1.5 w-1.5 rounded-full bg-primary animate-pulse"></span>
+                        <span class="text-primary text-xs font-bold uppercase">Live</span>
+                        {% endif %}
+                    </div>
+                    <!-- Next GW Countdown -->
+                    {% if next_gameweek and deadline_countdown %}
+                    <div class="hidden sm:flex items-center gap-2 bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
+                        <span class="material-symbols-outlined text-primary text-sm">schedule</span>
+                        <span class="text-primary text-xs font-medium">GW{{ next_gameweek }}</span>
+                        <span class="text-white text-xs font-mono font-bold">{{ deadline_countdown }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                <!-- Theme Toggle Button -->
+                <button id="theme-toggle" class="theme-toggle flex items-center justify-center w-9 h-9 rounded-lg bg-black/20 border border-border-dark hover:bg-white/5 hover:border-primary/30 transition-all" title="Toggle theme">
+                    <span id="theme-icon-dark" class="material-symbols-outlined text-primary theme-toggle-icon">dark_mode</span>
+                    <span id="theme-icon-light" class="material-symbols-outlined text-yellow-400 theme-toggle-icon hidden">light_mode</span>
+                </button>
+            </header>
+
+            <!-- Page Content -->
+            <main class="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth">
+                <div class="max-w-[1400px] mx-auto flex flex-col gap-8 pb-10">
+                    {% block content %}{% endblock %}
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Mobile Menu Script -->
+    <script>
+        (function() {
+            const menuBtn = document.getElementById('mobile-menu-btn');
+            const closeBtn = document.getElementById('mobile-menu-close');
+            const sidebar = document.getElementById('mobile-sidebar');
+            const overlay = document.getElementById('mobile-menu-overlay');
+
+            function openMenu() {
+                sidebar.classList.remove('hidden');
+                sidebar.classList.add('flex');
+                overlay.classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+            }
+
+            function closeMenu() {
+                sidebar.classList.add('hidden');
+                sidebar.classList.remove('flex');
+                overlay.classList.add('hidden');
+                document.body.style.overflow = '';
+            }
+
+            menuBtn.addEventListener('click', openMenu);
+            closeBtn.addEventListener('click', closeMenu);
+            overlay.addEventListener('click', closeMenu);
+        })();
+    </script>
+
+    <!-- Pull to Refresh Script -->
+    <script>
+        (function() {
+            // Only enable on touch devices
+            if (!('ontouchstart' in window)) return;
+
+            const indicator = document.getElementById('ptr-indicator');
+            const icon = document.getElementById('ptr-icon');
+            const text = document.getElementById('ptr-text');
+            const scrollContainer = document.querySelector('main');
+
+            if (!indicator || !scrollContainer) return;
+
+            let startY = 0;
+            let currentY = 0;
+            let isPulling = false;
+            let isRefreshing = false;
+            const threshold = 80; // pixels to pull before triggering refresh
+            const maxPull = 120;
+
+            function isTouchDevice() {
+                return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            }
+
+            function canPull() {
+                return scrollContainer.scrollTop <= 0;
+            }
+
+            scrollContainer.addEventListener('touchstart', function(e) {
+                if (isRefreshing) return;
+                if (!canPull()) return;
+
+                startY = e.touches[0].pageY;
+                isPulling = true;
+            }, { passive: true });
+
+            scrollContainer.addEventListener('touchmove', function(e) {
+                if (!isPulling || isRefreshing) return;
+                if (!canPull()) {
+                    isPulling = false;
+                    indicator.classList.remove('visible', 'pulling', 'threshold');
+                    return;
+                }
+
+                currentY = e.touches[0].pageY;
+                const pullDistance = Math.min(currentY - startY, maxPull);
+
+                if (pullDistance > 0) {
+                    // Prevent default scrolling when pulling
+                    if (pullDistance > 10) {
+                        e.preventDefault();
+                    }
+
+                    indicator.classList.add('visible', 'pulling');
+
+                    // Update indicator position based on pull
+                    const progress = Math.min(pullDistance / threshold, 1);
+                    indicator.style.transform = `translateX(-50%) translateY(${Math.min(pullDistance * 0.5, 50)}px)`;
+
+                    if (pullDistance >= threshold) {
+                        indicator.classList.add('threshold');
+                        text.textContent = 'Release to refresh';
+                        icon.textContent = 'refresh';
+                    } else {
+                        indicator.classList.remove('threshold');
+                        text.textContent = 'Pull to refresh';
+                        icon.textContent = 'arrow_downward';
+                    }
+                }
+            }, { passive: false });
+
+            scrollContainer.addEventListener('touchend', function(e) {
+                if (!isPulling || isRefreshing) return;
+
+                const pullDistance = currentY - startY;
+
+                if (pullDistance >= threshold && canPull()) {
+                    // Trigger refresh
+                    isRefreshing = true;
+                    indicator.classList.add('refreshing');
+                    icon.textContent = 'sync';
+                    icon.classList.add('ptr-spinner');
+                    text.textContent = 'Refreshing...';
+
+                    // Keep indicator visible during refresh
+                    indicator.style.transform = 'translateX(-50%) translateY(50px)';
+
+                    // Reload the page after a short delay
+                    setTimeout(function() {
+                        window.location.reload();
+                    }, 300);
+                } else {
+                    // Reset indicator
+                    indicator.classList.remove('visible', 'pulling', 'threshold');
+                    indicator.style.transform = 'translateX(-50%) translateY(-100%)';
+                }
+
+                isPulling = false;
+                startY = 0;
+                currentY = 0;
+            }, { passive: true });
+
+            // Reset on scroll (in case of edge cases)
+            scrollContainer.addEventListener('scroll', function() {
+                if (!isPulling && !isRefreshing) {
+                    indicator.classList.remove('visible', 'pulling', 'threshold');
+                }
+            }, { passive: true });
+        })();
+    </script>
+
+    <!-- Theme Toggle Script -->
+    <script>
+        (function() {
+            const html = document.documentElement;
+            const themeToggle = document.getElementById('theme-toggle');
+            const darkIcon = document.getElementById('theme-icon-dark');
+            const lightIcon = document.getElementById('theme-icon-light');
+
+            // Get saved theme or default to dark
+            function getSavedTheme() {
+                const saved = localStorage.getItem('fanap-theme');
+                return saved || 'dark';
+            }
+
+            // Apply theme
+            function applyTheme(theme) {
+                if (theme === 'light') {
+                    html.classList.add('light');
+                    darkIcon.classList.add('hidden');
+                    lightIcon.classList.remove('hidden');
+                } else {
+                    html.classList.remove('light');
+                    darkIcon.classList.remove('hidden');
+                    lightIcon.classList.add('hidden');
+                }
+            }
+
+            // Toggle theme
+            function toggleTheme() {
+                const currentTheme = html.classList.contains('light') ? 'light' : 'dark';
+                const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+                localStorage.setItem('fanap-theme', newTheme);
+                applyTheme(newTheme);
+            }
+
+            // Initialize theme on page load
+            applyTheme(getSavedTheme());
+
+            // Add click listener
+            if (themeToggle) {
+                themeToggle.addEventListener('click', toggleTheme);
+            }
+        })();
+    </script>
+</body>
+</html>
