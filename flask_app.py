@@ -216,6 +216,7 @@ def _get_cached_gw_context():
     gw_finished = False
     next_gw = None
     deadline_countdown = None
+    deadline_iso = None
 
     try:
         client = FPLAPIClient()
@@ -228,6 +229,7 @@ def _get_cached_gw_context():
                     next_gw = event['id']
                     deadline_str = event.get('deadline_time')
                     if deadline_str:
+                        deadline_iso = deadline_str  # Store raw ISO string for JS
                         next_deadline = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
                         now_dt = datetime.now(next_deadline.tzinfo)
                         delta = next_deadline - now_dt
@@ -249,6 +251,7 @@ def _get_cached_gw_context():
         'gw_finished': gw_finished,
         'next_gameweek': next_gw,
         'deadline_countdown': deadline_countdown,
+        'deadline_iso': deadline_iso,
         'season': service.CURRENT_SEASON,
     }
     _context_cache_time = now

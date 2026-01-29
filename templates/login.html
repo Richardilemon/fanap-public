@@ -56,6 +56,26 @@
                 <span class="text-xl font-condensed font-bold tracking-tight text-white uppercase">Fanap</span>
             </a>
             <div class="hidden md:flex items-center space-x-8">
+                <!-- Live GW Status -->
+                <div id="gw-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider border border-primary/20">
+                    {% if gw_finished and next_gameweek and deadline_iso %}
+                    <span class="material-symbols-outlined text-sm">schedule</span>
+                    <span>GW{{ next_gameweek }}</span>
+                    <span id="countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>
+                    {% elif not gw_finished and current_gameweek %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek }} Live</span>
+                    {% else %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek or '?' }}</span>
+                    {% endif %}
+                </div>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="/#features">Features</a>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="/#demo">Demo</a>
                 <a class="bg-primary text-black px-5 py-2 rounded-lg font-bold text-sm hover:bg-white transition-all" href="/dashboard">
@@ -410,6 +430,57 @@ function toggleHelp() {
     content.classList.toggle('hidden');
     icon.textContent = content.classList.contains('hidden') ? 'expand_more' : 'expand_less';
 }
+
+// Live Countdown
+(function() {
+    const countdownEl = document.getElementById('countdown');
+    if (!countdownEl) return;
+
+    const deadline = countdownEl.dataset.deadline;
+    if (!deadline) return;
+
+    const deadlineDate = new Date(deadline);
+
+    function updateCountdown() {
+        const now = new Date();
+        const diff = deadlineDate - now;
+
+        if (diff <= 0) {
+            const badge = document.getElementById('gw-status-badge');
+            if (badge) {
+                badge.innerHTML = `
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>LIVE</span>
+                `;
+            }
+            return;
+        }
+
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+        let timeStr = '';
+        if (days > 0) {
+            timeStr = `${days}d ${hours}h ${minutes}m ${seconds}s`;
+        } else if (hours > 0) {
+            timeStr = `${hours}h ${minutes}m ${seconds}s`;
+        } else if (minutes > 0) {
+            timeStr = `${minutes}m ${seconds}s`;
+        } else {
+            timeStr = `${seconds}s`;
+        }
+
+        countdownEl.textContent = timeStr;
+    }
+
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+})();
 </script>
 
 </body>
