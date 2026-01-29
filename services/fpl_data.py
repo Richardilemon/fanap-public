@@ -8,12 +8,36 @@ from psycopg2 import pool
 from functools import lru_cache
 from dotenv import load_dotenv
 import time
+import threading
+import logging
 from datetime import datetime, timedelta
 
 load_dotenv()
 
+# Set up logging
+logger = logging.getLogger(__name__)
+
 # Global connection pool
 _connection_pool = None
+_pool_lock = threading.Lock()
+
+# SSL error patterns that should trigger retry
+SSL_ERROR_PATTERNS = [
+    'SSL connection has been closed',
+    'SSL SYSCALL error',
+    'EOF detected',
+    'connection has been closed unexpectedly',
+    'server closed the connection unexpectedly',
+    'could not connect to server',
+    'connection refused',
+    'Connection timed out',
+]
+
+
+def is_retriable_error(error_msg: str) -> bool:
+    """Check if an error message indicates a retriable connection error"""
+    error_str = str(error_msg).lower()
+    return any(pattern.lower() in error_str for pattern in SSL_ERROR_PATTERNS)
 
 # Query result cache
 _query_cache = {}
@@ -45,24 +69,46 @@ def set_query_cache(key: str, value):
     _query_cache_time[key] = datetime.now()
 
 
-def get_connection_pool(force_new=False):
-    """Get or create the connection pool"""
+def get_connection_pool(force_new=False, max_retries=3):
+    """Get or create the connection pool with retry logic for Neon wake-up"""
     global _connection_pool
-    if _connection_pool is None or force_new:
-        if _connection_pool is not None:
-            try:
-                _connection_pool.closeall()
-            except Exception:
-                pass
-        database_url = os.getenv("DATABASE_URL")
-        if not database_url:
-            raise ValueError("DATABASE_URL not found in environment")
-        _connection_pool = pool.ThreadedConnectionPool(
-            minconn=1,
-            maxconn=10,
-            dsn=database_url,
-            sslmode='require'
-        )
+
+    with _pool_lock:
+        if _connection_pool is None or force_new:
+            if _connection_pool is not None:
+                try:
+                    _connection_pool.closeall()
+                except Exception:
+                    pass
+
+            database_url = os.getenv("DATABASE_URL")
+            if not database_url:
+                raise ValueError("DATABASE_URL not found in environment")
+
+            last_error = None
+            for attempt in range(max_retries):
+                try:
+                    _connection_pool = pool.ThreadedConnectionPool(
+                        minconn=1,
+                        maxconn=10,
+                        dsn=database_url,
+                        sslmode='require',
+                        connect_timeout=10
+                    )
+                    logger.info(f"Database connection pool created successfully (attempt {attempt + 1})")
+                    break
+                except psycopg2.OperationalError as e:
+                    last_error = e
+                    if attempt < max_retries - 1 and is_retriable_error(str(e)):
+                        wait_time = (2 ** attempt) + 0.5  # Exponential backoff: 1.5s, 2.5s, 4.5s
+                        logger.warning(f"Database connection failed (attempt {attempt + 1}/{max_retries}): {e}. Retrying in {wait_time}s...")
+                        time.sleep(wait_time)
+                    else:
+                        raise
+            else:
+                # All retries exhausted
+                raise last_error
+
     return _connection_pool
 
 
@@ -87,8 +133,10 @@ class FPLDataService:
 
     def execute_query(self, query, params=None, retry=True):
         """Execute SQL query and return list of dicts, with retry on stale connection"""
-        conn = self.get_connection()
+        conn = None
+        cursor = None
         try:
+            conn = self.get_connection()
             cursor = conn.cursor()
             cursor.execute(query, params or ())
             columns = [desc[0] for desc in cursor.description]
@@ -96,9 +144,11 @@ class FPLDataService:
             return results
         except psycopg2.OperationalError as e:
             # Connection went stale - close it and retry with fresh pool
-            if retry and 'SSL connection has been closed' in str(e):
+            if retry and is_retriable_error(str(e)):
+                logger.warning(f"Database connection error, retrying with fresh pool: {e}")
                 try:
-                    conn.close()
+                    if conn:
+                        conn.close()
                 except Exception:
                     pass
                 # Recreate the pool
@@ -106,10 +156,16 @@ class FPLDataService:
                 return self.execute_query(query, params, retry=False)
             raise
         finally:
-            try:
-                self.return_connection(conn)
-            except Exception:
-                pass  # Connection may already be closed
+            if cursor:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+            if conn:
+                try:
+                    self.return_connection(conn)
+                except Exception:
+                    pass  # Connection may already be closed
 
     def get_current_gameweek(self):
         """Get the current gameweek based on game_weeks deadline"""
