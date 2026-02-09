@@ -33,6 +33,21 @@ ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
 OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
 
 
+def _format_fixtures_context(fixtures):
+    """Format fixture list for AI context, calling out DGWs explicitly."""
+    if not fixtures:
+        return "N/A"
+    parts = []
+    for f in fixtures[:3]:
+        if f.get('is_dgw'):
+            parts.append(f"DGW[{f['opponent']}](avg {f['difficulty']})")
+        elif f.get('is_bgw'):
+            parts.append("BGW(no game)")
+        else:
+            parts.append(f"{f['opponent']}({f['difficulty']})")
+    return ", ".join(parts)
+
+
 def get_user_team_context():
     """Get the user's FPL team data if connected"""
     team_id = session.get('fpl_team_id')
@@ -238,7 +253,7 @@ def get_fpl_context():
         context_parts.append(f"\nStarting XI:")
         for p in user_team['starting_xi']:
             fixtures = user_team['team_fixtures'].get(p['team'], [])
-            fixtures_str = ", ".join([f"{f['opponent']}({f['difficulty']})" for f in fixtures[:3]]) if fixtures else "N/A"
+            fixtures_str = _format_fixtures_context(fixtures)
             flag = ""
             if p['chance_playing'] is not None and p['chance_playing'] < 100:
                 flag = f" [⚠️ {p['chance_playing']}% chance]"
@@ -251,7 +266,7 @@ def get_fpl_context():
         context_parts.append(f"\nBench:")
         for p in user_team['subs']:
             fixtures = user_team['team_fixtures'].get(p['team'], [])
-            fixtures_str = ", ".join([f"{f['opponent']}({f['difficulty']})" for f in fixtures[:3]]) if fixtures else "N/A"
+            fixtures_str = _format_fixtures_context(fixtures)
             context_parts.append(f"  - {p['name']} ({p['team']}, {p['position']}) - £{p['price']}m, {p['total_points']} pts | Next: {fixtures_str}")
 
         # Leagues
@@ -280,6 +295,16 @@ def get_fpl_context():
     if gems:
         gems_str = ", ".join([f"{g['player_name']} (£{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5, Gem Score: {g.get('gem_score', 'N/A')})" for g in gems])
         context_parts.append(f"Hidden Gems (under 5% ownership): {gems_str}")
+
+    # DGW teams (if any upcoming)
+    try:
+        fdr_matrix = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(3))
+        dgw_teams = [t['short_name'] for t in fdr_matrix.get('teams', [])
+                      if any(f.get('is_dgw') for f in t.get('fixtures', []))]
+        if dgw_teams:
+            context_parts.append(f"Teams with Double Gameweek upcoming: {', '.join(dgw_teams)} (players from these teams play 2 matches in one GW)")
+    except Exception:
+        pass
 
     # Add top players by position for transfer recommendations (FROM DATABASE)
     try:
@@ -798,6 +823,7 @@ RULES:
 2. Reference specific players from the data
 3. Be direct - 2-3 sentences max per point
 4. If asked about H2H without a rival set, suggest /rival page
+5. DGW (Double Gameweek) players play 2 matches and typically outscore single-GW players. Prioritize them for captaincy and transfers, but weigh form and fixture difficulty too - a DGW player in bad form against tough opponents isn't automatically better
 
 {dna_context}
 

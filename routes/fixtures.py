@@ -42,7 +42,7 @@ def fixtures():
     selected_gw = request.args.get('gw', type=int, default=current_gw + 1)
 
     # Cache FDR matrix (expensive query, changes rarely)
-    fdr_matrix = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(5))
+    fdr_matrix = cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
 
     # Cache upcoming fixtures per gameweek
     upcoming = cached_data(f'fixtures_gw_{selected_gw}', lambda: service.get_upcoming_fixtures(selected_gw))

@@ -947,6 +947,7 @@ class FPLDataService:
             for gw in sorted_gws:
                 fixtures_in_gw = by_gw.get(gw, [])
                 if len(fixtures_in_gw) == 1:
+                    fixtures_in_gw[0]['fixture_count'] = 1
                     team_data['fixtures'].append(fixtures_in_gw[0])
                 elif len(fixtures_in_gw) > 1:
                     # DGW: combine into one slot with multiple opponents
@@ -957,7 +958,8 @@ class FPLDataService:
                         'venue': 'DGW',
                         'opponent': opponents,
                         'difficulty': avg_diff,
-                        'is_dgw': True
+                        'is_dgw': True,
+                        'fixture_count': len(fixtures_in_gw)
                     })
                 else:
                     # Blank gameweek (team doesn't play)

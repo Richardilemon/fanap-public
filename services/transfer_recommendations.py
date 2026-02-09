@@ -316,16 +316,21 @@ class TransferRecommendationService:
                 description=f"Form: {form:.1f}" + (" (poor)" if form < 4 else " (good)" if form > 5 else "")
             ))
 
-            # Fixture penalty (0-25 points deducted)
+            # Fixture penalty (0-25 points deducted, reduced for DGW players)
             avg_fdr = sum(f.get('difficulty', 3) for f in fixtures[:5]) / max(len(fixtures[:5]), 1)
             fixture_penalty = (avg_fdr / 5) * 25
+            # Reduce sell pressure for DGW players (more games = more chances)
+            dgw_count = sum(1 for f in fixtures[:5] if f.get('fixture_count', 1) > 1)
+            if dgw_count:
+                fixture_penalty *= max(0.5, 1 - dgw_count * 0.2)
             fixture_weight = dna_modifiers.get('fixture_weight', 1.0)
             weighted_fixture_penalty = fixture_penalty * fixture_weight
+            dgw_note = f", {dgw_count} DGW" if dgw_count else ""
             factors.append(RecommendationFactor(
                 name='fixtures',
                 value=avg_fdr,
                 weight=fixture_weight,
-                description=f"Avg FDR: {avg_fdr:.1f}" + (" (tough)" if avg_fdr > 3.5 else " (easy)" if avg_fdr < 2.5 else "")
+                description=f"Avg FDR: {avg_fdr:.1f}{dgw_note}" + (" (tough)" if avg_fdr > 3.5 else " (easy)" if avg_fdr < 2.5 else "")
             ))
 
             # Value penalty (0-20 points) - price vs points output
@@ -473,16 +478,21 @@ class TransferRecommendationService:
                 description=f"Predicted: {predicted_pts:.1f} pts (5 GW)"
             ))
 
-            # Fixture score (0-25 points)
+            # Fixture score (0-25 points, DGW boosted)
             avg_fdr = sum(f.get('difficulty', 3) for f in fixtures[:5]) / max(len(fixtures[:5]), 1)
             fixture_score = ((5 - avg_fdr) / 4) * 25
+            # Bonus for DGW: extra games = more point opportunities
+            dgw_count = sum(1 for f in fixtures[:5] if f.get('fixture_count', 1) > 1)
+            if dgw_count:
+                fixture_score = min(25, fixture_score * (1 + dgw_count * 0.15))
             fixture_weight = dna_modifiers.get('fixture_weight', 1.0)
             weighted_fixture_score = fixture_score * fixture_weight
+            dgw_note = f", {dgw_count} DGW" if dgw_count else ""
             factors.append(RecommendationFactor(
                 name='fixtures',
                 value=avg_fdr,
                 weight=fixture_weight,
-                description=f"Avg FDR: {avg_fdr:.1f}"
+                description=f"Avg FDR: {avg_fdr:.1f}{dgw_note}"
             ))
 
             # Value score (0-15 points) - points per million
@@ -541,7 +551,7 @@ class TransferRecommendationService:
         return candidates[:10]  # Top 10 per position
 
     def _calculate_predicted_points(self, player: Dict, fixtures: List[Dict]) -> float:
-        """Calculate predicted points based on PPG × FDR multiplier"""
+        """Calculate predicted points based on PPG × FDR multiplier, with DGW bonus"""
         form = float(player.get('form', 0))
         if not form or not fixtures:
             return 0
@@ -551,6 +561,7 @@ class TransferRecommendationService:
 
         for fix in fixtures:
             fdr = fix.get('difficulty', 3)
+            games = fix.get('fixture_count', 1)
             # FDR multiplier: easy (1-2) = 1.3x, medium (3) = 1.0x, hard (4-5) = 0.75x
             if fdr <= 2:
                 multiplier = 1.3
@@ -558,7 +569,13 @@ class TransferRecommendationService:
                 multiplier = 1.0
             else:
                 multiplier = 0.75
-            predicted_total += ppg * multiplier
+            # DGW: multiply by number of games (2 games = ~2x opportunity)
+            # Apply a 0.85 factor per extra game to account for fatigue/rotation risk
+            if games > 1:
+                dgw_multiplier = 1 + (games - 1) * 0.85
+                predicted_total += ppg * multiplier * dgw_multiplier
+            else:
+                predicted_total += ppg * multiplier
 
         return predicted_total
 

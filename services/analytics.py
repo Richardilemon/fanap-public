@@ -180,6 +180,22 @@ class FPLAnalytics:
         """
         players_map, teams_map, positions_map = self._build_lookups()
 
+        # Get fixture difficulty for next GW to inform captain picks
+        try:
+            fdr_matrix = self.service.get_fixture_difficulty_matrix(1)
+            team_fdr = {}
+            for td in fdr_matrix.get('teams', []):
+                if td.get('fixtures'):
+                    fix = td['fixtures'][0]
+                    team_fdr[td['short_name']] = {
+                        'difficulty': fix.get('difficulty', 3),
+                        'is_dgw': fix.get('is_dgw', False),
+                        'fixture_count': fix.get('fixture_count', 1),
+                        'opponent': fix.get('opponent', '?')
+                    }
+        except Exception:
+            team_fdr = {}
+
         predictions = []
 
         for pick in picks:
@@ -240,6 +256,22 @@ class FPLAnalytics:
                 if captain_count >= 3:
                     score += 15
                     reasons.append(f"Captained {captain_count}x this season")
+
+            # Factor 6: Fixture difficulty + DGW
+            team_short = team.get('short_name', '')
+            fdr_info = team_fdr.get(team_short)
+            if fdr_info:
+                fdr = fdr_info['difficulty']
+                if fdr <= 2:
+                    score += 15
+                    reasons.append(f"Easy fixture vs {fdr_info['opponent']} (FDR {fdr})")
+                elif fdr >= 4:
+                    score -= 10
+                    reasons.append(f"Tough fixture vs {fdr_info['opponent']} (FDR {fdr})")
+                # DGW: massive captain boost — two games doubles the ceiling
+                if fdr_info.get('is_dgw'):
+                    score += 25
+                    reasons.append(f"Double Gameweek ({fdr_info['fixture_count']} games)")
 
             # Normalize to 0-100
             confidence = min(score, 100)

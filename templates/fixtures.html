@@ -56,6 +56,11 @@
                     {% set label = fixture.opponent if is_dgw or is_bgw else fixture.opponent ~ ' (' ~ fixture.venue ~ ')' %}
                     {% if is_bgw %}
                     <div class="w-full max-w-[120px] bg-gray-700 text-gray-400 text-xs font-bold py-1.5 rounded text-center">-</div>
+                    {% elif is_dgw %}
+                    <div class="w-full max-w-[160px] text-[10px] font-bold py-1 rounded text-center leading-tight {{ 'bg-fdr-2 text-black' if fixture.difficulty <= 2 else 'bg-fdr-3 text-black' if fixture.difficulty == 3 else 'bg-fdr-4 text-white' if fixture.difficulty == 4 else 'bg-fdr-5 text-white' }}">
+                        <div class="text-[8px] opacity-75 mb-0.5">DGW</div>
+                        {{ label }}
+                    </div>
                     {% elif fixture.difficulty == 1 or fixture.difficulty == 2 %}
                     <div class="w-full max-w-[120px] bg-fdr-2 text-black text-xs font-bold py-1.5 rounded text-center">{{ label }}</div>
                     {% elif fixture.difficulty == 3 %}
