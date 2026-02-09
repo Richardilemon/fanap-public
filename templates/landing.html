@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-    <title>FANAP | Professional Fantasy Football Analytics</title>
+    <title>FANAP | Stop Guessing Your FPL Transfers</title>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
     <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
     <link href="https://fonts.googleapis.com" rel="preconnect"/>
@@ -81,11 +81,11 @@
                     {% endif %}
                 </div>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#features">Features</a>
-                <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#demo">Demo</a>
+                <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#how-it-works">How It Works</a>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="/pricing">Pricing</a>
                 <a class="text-sm font-semibold text-primary hover:text-white transition-colors" href="/login">Log In</a>
-                <a class="bg-primary text-black px-5 py-2 rounded-lg font-bold text-sm hover:bg-white transition-all" href="/dashboard">
-                    Launch App
+                <a class="bg-primary text-black px-5 py-2 rounded-lg font-bold text-sm hover:bg-white transition-all" href="/login">
+                    Analyze My Team
                 </a>
             </div>
             <div class="md:hidden flex items-center">
@@ -104,19 +104,16 @@
         <!-- Badge with Live Countdown -->
         <div id="gw-status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider mb-8 border border-primary/20">
             {% if gw_finished and next_gameweek and deadline_iso %}
-            <!-- Countdown to next GW -->
             <span class="material-symbols-outlined text-sm">schedule</span>
             <span>GW{{ next_gameweek }} in</span>
             <span id="countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>
             {% elif not gw_finished and current_gameweek %}
-            <!-- GW is live -->
             <span class="relative flex h-2 w-2">
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
             </span>
             <span>GW{{ current_gameweek }} Live</span>
             {% else %}
-            <!-- Fallback -->
             <span class="relative flex h-2 w-2">
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
@@ -127,233 +124,342 @@
 
         <!-- Headline -->
         <h1 class="text-4xl md:text-6xl lg:text-7xl font-condensed font-bold tracking-tight mb-6 max-w-4xl mx-auto uppercase">
-            Data-Driven Dominance for the <span class="text-primary">Elite Manager</span>
+            Stop Guessing. <span class="text-primary">Start Winning.</span>
         </h1>
 
         <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Master FPL with AI-powered transfer recommendations, fixture analysis, and Manager DNA profiling designed for competitive play.
+            Fanap tells you <strong class="text-white">WHO</strong> to transfer, <strong class="text-white">WHEN</strong> to captain, and <strong class="text-white">WHY</strong> your team is stuck at 2.3 million.
         </p>
 
         <!-- CTAs -->
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a href="/dashboard" class="w-full sm:w-auto bg-primary text-black px-8 py-4 rounded-lg font-bold text-lg hover:bg-white transition-all flex items-center justify-center gap-2 group">
-                Launch Dashboard
+            <a href="/login" class="w-full sm:w-auto bg-primary text-black px-8 py-4 rounded-lg font-bold text-lg hover:bg-white transition-all flex items-center justify-center gap-2 group">
+                Analyze My Team (Free)
                 <span class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
             </a>
-            <a href="#demo" class="w-full sm:w-auto bg-card-dark border border-border-dark px-8 py-4 rounded-lg font-bold text-lg hover:bg-white/5 hover:border-primary/30 transition-all flex items-center justify-center gap-2">
+            <a href="#how-it-works" class="w-full sm:w-auto bg-card-dark border border-border-dark px-8 py-4 rounded-lg font-bold text-lg hover:bg-white/5 hover:border-primary/30 transition-all flex items-center justify-center gap-2">
                 <span class="material-symbols-outlined text-primary">play_circle</span>
-                View Demo
+                See How It Works
             </a>
         </div>
 
-        <!-- Stats Bar -->
-        <div class="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 py-8 border-y border-border-dark max-w-4xl mx-auto">
-            <div>
-                <div class="text-2xl md:text-3xl font-bold font-mono text-white">2.4M+</div>
-                <div class="text-[10px] text-gray-500 uppercase tracking-widest mt-1">Simulations/Day</div>
-            </div>
-            <div>
-                <div class="text-2xl md:text-3xl font-bold font-mono text-primary">98.4%</div>
-                <div class="text-[10px] text-gray-500 uppercase tracking-widest mt-1">Projection Accuracy</div>
-            </div>
-            <div>
-                <div class="text-2xl md:text-3xl font-bold font-mono text-white">15k+</div>
-                <div class="text-[10px] text-gray-500 uppercase tracking-widest mt-1">Active Managers</div>
-            </div>
-            <div>
-                <div class="text-2xl md:text-3xl font-bold font-mono text-white">0.02s</div>
-                <div class="text-[10px] text-gray-500 uppercase tracking-widest mt-1">API Latency</div>
-            </div>
+        <!-- Trust indicators -->
+        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8 text-xs text-gray-500">
+            <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">timer</span> Takes 10 seconds to set up</span>
+            <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">lock</span> No password needed</span>
+            <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">credit_card_off</span> No credit card</span>
         </div>
     </div>
 </header>
 
-<!-- Features Section -->
-<section id="features" class="py-20 bg-black/20">
+<!-- Pain Points Section -->
+<section class="py-20 bg-black/20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
-            <div class="max-w-2xl">
-                <h2 class="text-primary font-bold uppercase tracking-widest text-xs mb-3">Core Features</h2>
-                <h3 class="text-3xl md:text-4xl font-condensed font-bold uppercase tracking-tight">Engineered for Accuracy</h3>
-                <p class="mt-4 text-gray-400">Professional-grade analytics that parse thousands of data points to give you a competitive edge.</p>
-            </div>
-            <a class="text-primary font-bold flex items-center gap-1 group text-sm" href="/dashboard">
-                Explore all features
-                <span class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">east</span>
-            </a>
+        <div class="text-center mb-12">
+            <h2 class="text-primary font-bold uppercase tracking-widest text-xs mb-3">The Problem</h2>
+            <h3 class="text-3xl md:text-4xl font-condensed font-bold uppercase tracking-tight">You're Losing Rank Because...</h3>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <!-- Feature 1 -->
-            <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
-                <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                    <span class="material-symbols-outlined">psychology</span>
-                </div>
-                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">Manager DNA</h4>
-                <p class="text-gray-400 text-sm leading-relaxed">AI analyzes your transfer patterns, captain choices, and playing style to build your unique manager profile.</p>
-            </div>
-
-            <!-- Feature 2 -->
+            <!-- Pain 1 -->
             <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
                 <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                     <span class="material-symbols-outlined">swap_horiz</span>
                 </div>
-                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">AI Transfers</h4>
-                <p class="text-gray-400 text-sm leading-relaxed">Personalized transfer recommendations that match your archetype and optimize for fixture difficulty.</p>
+                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">You Transfer the Wrong Players</h4>
+                <p class="text-gray-400 text-sm leading-relaxed mb-3">You brought in Isak because Reddit said so. He blanked. The player you should have picked scored 14 points and you didn't even consider him.</p>
+                <p class="text-primary text-sm font-semibold">Fanap's AI ranks every transfer option by upcoming fixtures, form, and your budget.</p>
             </div>
 
-            <!-- Feature 3 -->
+            <!-- Pain 2 -->
             <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
                 <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                    <span class="material-symbols-outlined">calendar_month</span>
+                    <span class="material-symbols-outlined">star</span>
                 </div>
-                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">FDR Analysis</h4>
-                <p class="text-gray-400 text-sm leading-relaxed">Visual fixture difficulty matrix with predicted points based on form and upcoming opponents.</p>
+                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">Your Captaincy Is Costing You</h4>
+                <p class="text-gray-400 text-sm leading-relaxed mb-3">You captain Salah every week "just to be safe." Meanwhile, the guy above you in your mini-league captained Saka and got 26 points.</p>
+                <p class="text-primary text-sm font-semibold">Fanap's AI Scout analyzes fixture difficulty and form to recommend the best captain each week.</p>
             </div>
 
-            <!-- Feature 4 -->
+            <!-- Pain 3 -->
             <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
                 <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                    <span class="material-symbols-outlined">group</span>
+                    <span class="material-symbols-outlined">help</span>
                 </div>
-                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">Anti-Template</h4>
-                <p class="text-gray-400 text-sm leading-relaxed">Herd pressure analysis shows where you're following the crowd vs finding differential opportunities.</p>
-            </div>
-
-            <!-- Feature 5 -->
-            <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
-                <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                    <span class="material-symbols-outlined">swords</span>
-                </div>
-                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">Rival Battle</h4>
-                <p class="text-gray-400 text-sm leading-relaxed">Head-to-head comparison with any manager. Find their weaknesses and exploit differentials.</p>
-            </div>
-
-            <!-- Feature 6 -->
-            <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
-                <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                    <span class="material-symbols-outlined">smart_toy</span>
-                </div>
-                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">AI Scout</h4>
-                <p class="text-gray-400 text-sm leading-relaxed">Chat with an AI assistant trained on FPL data. Ask questions, get insights, plan your moves.</p>
+                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">You Don't Know If Your Team Is Good</h4>
+                <p class="text-gray-400 text-sm leading-relaxed mb-3">Your rank says 2.3 million but you have no idea why. Is it your defence? Your bench? Too many players from one team?</p>
+                <p class="text-primary text-sm font-semibold">Fanap scores your squad 0-100 and tells you exactly what's dragging you down.</p>
             </div>
         </div>
     </div>
 </section>
 
-<!-- Demo Section -->
-<section id="demo" class="py-12 md:py-20 overflow-hidden">
+<!-- How It Works Section -->
+<section id="how-it-works" class="py-20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="relative bg-card-dark rounded-xl md:rounded-2xl overflow-hidden border border-border-dark">
-            <!-- Browser Chrome - hidden on mobile -->
-            <div class="hidden sm:flex items-center gap-2 p-3 bg-black/30 border-b border-border-dark">
-                <div class="flex gap-1.5">
-                    <div class="w-3 h-3 rounded-full bg-red-500/30"></div>
-                    <div class="w-3 h-3 rounded-full bg-yellow-500/30"></div>
-                    <div class="w-3 h-3 rounded-full bg-green-500/30"></div>
+        <div class="text-center mb-16">
+            <h2 class="text-primary font-bold uppercase tracking-widest text-xs mb-3">How It Works</h2>
+            <h3 class="text-3xl md:text-4xl font-condensed font-bold uppercase tracking-tight">Three Steps to a Better Team</h3>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <!-- Step 1 -->
+            <div class="text-center">
+                <div class="w-10 h-10 bg-primary text-black rounded-full flex items-center justify-center mx-auto mb-6 text-lg font-bold font-condensed">1</div>
+                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">Connect Your FPL Team</h4>
+                <p class="text-gray-400 text-sm leading-relaxed mb-6">Enter your Team ID. That's it. No password, no linking, no permissions. Takes 10 seconds.</p>
+                <!-- Screenshot placeholder -->
+                <div class="aspect-video bg-gradient-to-br from-card-dark to-black/50 rounded-xl border border-border-dark flex items-center justify-center">
+                    <span class="text-gray-600 text-sm">Screenshot Coming Soon</span>
                 </div>
-                <div class="mx-auto text-xs font-mono text-gray-500">fanap.sbs/transfers/recommendations</div>
             </div>
 
-            <!-- Mock Dashboard -->
-            <div class="p-4 md:p-8">
-                <!-- Header - stacks on mobile -->
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 md:mb-6">
-                    <div>
-                        <div class="text-[10px] md:text-xs text-primary font-bold uppercase tracking-widest mb-1">AI Recommendations</div>
-                        <div class="text-lg md:text-2xl font-condensed font-bold uppercase">Transfer Recommendations</div>
-                    </div>
-                    <div class="flex gap-2">
-                        <div class="px-3 md:px-4 py-1.5 md:py-2 bg-white/5 rounded-lg text-xs md:text-sm">2 FTs</div>
-                        <div class="px-3 md:px-4 py-1.5 md:py-2 bg-primary text-black rounded-lg text-xs md:text-sm font-bold">Refresh</div>
-                    </div>
+            <!-- Step 2 -->
+            <div class="text-center">
+                <div class="w-10 h-10 bg-primary text-black rounded-full flex items-center justify-center mx-auto mb-6 text-lg font-bold font-condensed">2</div>
+                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">See Your Team Score (0-100)</h4>
+                <p class="text-gray-400 text-sm leading-relaxed mb-6">Instantly see what's working and what isn't. Example: <span class="font-mono text-white">68/100</span> -- Weak bench, too many Liverpool players.</p>
+                <!-- Screenshot placeholder -->
+                <div class="aspect-video bg-gradient-to-br from-card-dark to-black/50 rounded-xl border border-border-dark flex items-center justify-center">
+                    <span class="text-gray-600 text-sm">Screenshot Coming Soon</span>
                 </div>
+            </div>
 
-                <!-- Mock Transfer Pair -->
-                <div class="bg-black/30 rounded-lg md:rounded-xl p-3 md:p-5 border border-border-dark">
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                        <!-- OUT -->
-                        <div class="bg-red-500/10 border border-red-500/20 rounded-lg p-3 md:p-4">
-                            <div class="flex items-center gap-2 mb-2 md:mb-3">
-                                <span class="material-symbols-outlined text-red-400 text-sm">arrow_upward</span>
-                                <span class="text-red-400 text-[10px] md:text-xs font-bold uppercase">Transfer Out</span>
-                            </div>
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <div class="text-white font-bold text-base md:text-lg">Watkins</div>
-                                    <div class="text-gray-500 text-[10px] md:text-xs">AVL · FWD</div>
-                                </div>
-                                <div class="text-right">
-                                    <div class="text-white font-bold text-sm md:text-base">£8.5m</div>
-                                    <div class="text-[10px] md:text-xs text-gray-500">Score: 42</div>
-                                </div>
-                            </div>
-                            <div class="flex gap-1 mt-2 md:mt-3">
-                                <div class="size-5 md:size-6 rounded bg-fdr-4 text-white text-[8px] md:text-[9px] font-bold flex items-center justify-center">MCI</div>
-                                <div class="size-5 md:size-6 rounded bg-fdr-4 text-white text-[8px] md:text-[9px] font-bold flex items-center justify-center">ARS</div>
-                                <div class="size-5 md:size-6 rounded bg-fdr-3 text-black text-[8px] md:text-[9px] font-bold flex items-center justify-center">CHE</div>
-                            </div>
-                        </div>
-
-                        <!-- IN -->
-                        <div class="bg-green-500/10 border border-green-500/20 rounded-lg p-3 md:p-4">
-                            <div class="flex items-center gap-2 mb-2 md:mb-3">
-                                <span class="material-symbols-outlined text-green-400 text-sm">arrow_downward</span>
-                                <span class="text-green-400 text-[10px] md:text-xs font-bold uppercase">Transfer In</span>
-                            </div>
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <div class="text-white font-bold text-base md:text-lg">Isak</div>
-                                    <div class="text-gray-500 text-[10px] md:text-xs">NEW · FWD</div>
-                                </div>
-                                <div class="text-right">
-                                    <div class="text-white font-bold text-sm md:text-base">£8.8m</div>
-                                    <div class="text-[10px] md:text-xs text-green-400">Score: 87</div>
-                                </div>
-                            </div>
-                            <div class="flex gap-1 mt-2 md:mt-3">
-                                <div class="size-5 md:size-6 rounded bg-fdr-1 text-black text-[8px] md:text-[9px] font-bold flex items-center justify-center">BOU</div>
-                                <div class="size-5 md:size-6 rounded bg-fdr-1 text-black text-[8px] md:text-[9px] font-bold flex items-center justify-center">NFO</div>
-                                <div class="size-5 md:size-6 rounded bg-fdr-1 text-black text-[8px] md:text-[9px] font-bold flex items-center justify-center">LEI</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Footer stats - stacks on mobile -->
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-3 md:mt-4 pt-3 md:pt-4 border-t border-border-dark text-xs md:text-sm">
-                        <div class="flex items-center gap-3 md:gap-4 text-gray-400">
-                            <span>Net: <span class="text-red-400 font-bold">+£0.3m</span></span>
-                            <span>Pair Score: <span class="text-primary font-bold">78</span></span>
-                        </div>
-                        <span class="text-[10px] md:text-xs text-gray-500 italic">Isak has easy fixtures ahead</span>
-                    </div>
+            <!-- Step 3 -->
+            <div class="text-center">
+                <div class="w-10 h-10 bg-primary text-black rounded-full flex items-center justify-center mx-auto mb-6 text-lg font-bold font-condensed">3</div>
+                <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">Get AI Transfer Recommendations</h4>
+                <p class="text-gray-400 text-sm leading-relaxed mb-6">Fanap tells you who to sell, who to buy, and why. Example: <span class="font-mono text-white">Transfer Isak &rarr; Watkins</span> -- better fixtures for the next 5 GWs.</p>
+                <!-- Screenshot placeholder -->
+                <div class="aspect-video bg-gradient-to-br from-card-dark to-black/50 rounded-xl border border-border-dark flex items-center justify-center">
+                    <span class="text-gray-600 text-sm">Screenshot Coming Soon</span>
                 </div>
             </div>
         </div>
 
-        <div class="mt-8 md:mt-12 text-center">
-            <p class="text-gray-500 text-xs md:text-sm flex items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-fdr-1 text-base">verified</span>
-                Trusted by FPL Managers worldwide
-            </p>
-        </div>
-    </div>
-</section>
-
-<!-- CTA Section -->
-<section class="py-20 bg-primary">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <h2 class="text-3xl md:text-5xl font-condensed font-bold uppercase tracking-tight mb-6 text-black">Stop Guessing. Start Winning.</h2>
-        <p class="text-black/70 text-lg mb-10 max-w-2xl mx-auto">
-            Join the elite managers who use professional-grade data to dominate their mini-leagues.
-        </p>
-        <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <input class="w-full sm:w-80 px-6 py-4 rounded-lg text-black font-medium focus:ring-4 focus:ring-black/20 outline-none border-none bg-white" placeholder="Enter your email" type="email"/>
-            <a href="/login" class="w-full sm:w-auto bg-black text-white px-8 py-4 rounded-lg font-bold hover:bg-gray-900 transition-all">
-                Get Started Free
+        <div class="text-center mt-12">
+            <a href="/login" class="inline-flex items-center gap-2 bg-primary text-black px-8 py-4 rounded-lg font-bold text-lg hover:bg-white transition-all group">
+                Try It Free Now
+                <span class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
             </a>
         </div>
-        <p class="mt-6 text-sm text-black/50">No credit card required. Connect your FPL team in seconds.</p>
+    </div>
+</section>
+
+<!-- Feature Showcase Section -->
+<section id="features" class="py-20 bg-black/20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 class="text-primary font-bold uppercase tracking-widest text-xs mb-3">Features</h2>
+            <h3 class="text-3xl md:text-4xl font-condensed font-bold uppercase tracking-tight">Everything You Need to Climb</h3>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- Feature 1: AI Scout -->
+            <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 bg-primary/10 text-primary rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <span class="material-symbols-outlined">smart_toy</span>
+                    </div>
+                    <h4 class="text-lg font-condensed font-bold uppercase tracking-wide">AI Scout</h4>
+                </div>
+                <p class="text-primary text-sm italic mb-3">"Should I captain Salah or Haaland this week?"</p>
+                <p class="text-gray-400 text-sm leading-relaxed mb-4">Ask questions in plain English. Fanap's AI uses live FPL data -- form, fixtures, ownership, expected points -- to give you a real answer, not a generic opinion.</p>
+                <div class="bg-black/30 rounded-lg p-4 text-sm space-y-3">
+                    <div class="flex gap-3">
+                        <span class="text-primary font-bold text-xs mt-0.5">YOU</span>
+                        <span class="text-gray-300">Should I captain Salah or Haaland?</span>
+                    </div>
+                    <div class="flex gap-3">
+                        <span class="text-fdr-1 font-bold text-xs mt-0.5">AI</span>
+                        <span class="text-gray-300">Haaland. Man City play Ipswich (FDR 2) at home. Salah faces Arsenal away (FDR 4). Haaland also has a higher xG per 90 over the last 5 matches.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Feature 2: Team Quality Score -->
+            <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 bg-primary/10 text-primary rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <span class="material-symbols-outlined">speed</span>
+                    </div>
+                    <h4 class="text-lg font-condensed font-bold uppercase tracking-wide">Team Quality Score</h4>
+                </div>
+                <p class="text-primary text-sm italic mb-3">"Is my team actually any good?"</p>
+                <p class="text-gray-400 text-sm leading-relaxed mb-4">Your squad gets a score out of 100. You'll see exactly what's strong, what's weak, and what to fix first.</p>
+                <div class="bg-black/30 rounded-lg p-4 text-sm space-y-2">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-white font-bold text-lg font-mono">72/100</span>
+                        <span class="text-xs text-gray-500 uppercase tracking-wider">Your Team Score</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs">
+                        <span class="material-symbols-outlined text-fdr-1 text-sm">check_circle</span>
+                        <span class="text-gray-300">Strong midfield -- Salah, Saka, Palmer all in form</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs">
+                        <span class="material-symbols-outlined text-yellow-400 text-sm">warning</span>
+                        <span class="text-gray-300">Bench too weak -- 3rd bench slot scoring 1pt/week</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs">
+                        <span class="material-symbols-outlined text-fdr-4 text-sm">error</span>
+                        <span class="text-gray-300">Triple Liverpool -- risk of blank GW wipeout</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Feature 3: Smart Transfer Market -->
+            <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 bg-primary/10 text-primary rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <span class="material-symbols-outlined">trending_up</span>
+                    </div>
+                    <h4 class="text-lg font-condensed font-bold uppercase tracking-wide">Smart Transfer Market</h4>
+                </div>
+                <p class="text-primary text-sm italic mb-3">"Which players are about to rise in price?"</p>
+                <p class="text-gray-400 text-sm leading-relaxed mb-4">See every player ranked by upcoming fixtures, form, and predicted price changes. Filter by position, price, and team.</p>
+                <div class="bg-black/30 rounded-lg p-4 text-sm">
+                    <div class="flex items-center justify-between py-2 border-b border-border-dark">
+                        <div>
+                            <span class="text-white font-bold">Mbeumo</span>
+                            <span class="text-gray-500 text-xs ml-2">BRE &middot; MID</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-fdr-1 text-xs font-bold">+0.2 predicted</span>
+                            <span class="text-white text-xs font-mono">7.5m</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between py-2">
+                        <div>
+                            <span class="text-white font-bold">Cunha</span>
+                            <span class="text-gray-500 text-xs ml-2">WOL &middot; FWD</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-fdr-1 text-xs font-bold">+0.1 predicted</span>
+                            <span class="text-white text-xs font-mono">7.0m</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Feature 4: Beat Your Rival -->
+            <div class="bg-card-dark p-6 rounded-xl border border-border-dark hover:border-primary/30 transition-all group">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 bg-primary/10 text-primary rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <span class="material-symbols-outlined">swords</span>
+                    </div>
+                    <h4 class="text-lg font-condensed font-bold uppercase tracking-wide">Beat Your Rival</h4>
+                </div>
+                <p class="text-primary text-sm italic mb-3">"How do I overtake Dave in my mini-league?"</p>
+                <p class="text-gray-400 text-sm leading-relaxed mb-4">Compare your squad head-to-head with any manager. See their differentials, find your advantages, and target the gaps.</p>
+                <div class="bg-black/30 rounded-lg p-4 text-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-white font-bold">You vs Dave</span>
+                        <span class="text-xs text-gray-500">34 pts behind</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs mb-1.5">
+                        <span class="material-symbols-outlined text-fdr-1 text-sm">add_circle</span>
+                        <span class="text-gray-300">Dave doesn't own Palmer -- he's your differential advantage</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs">
+                        <span class="material-symbols-outlined text-fdr-4 text-sm">remove_circle</span>
+                        <span class="text-gray-300">Dave owns Saka, you don't -- close this gap</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- FAQ Section -->
+<section class="py-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12">
+            <h2 class="text-primary font-bold uppercase tracking-widest text-xs mb-3">FAQ</h2>
+            <h3 class="text-3xl md:text-4xl font-condensed font-bold uppercase tracking-tight">Common Questions</h3>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-5xl mx-auto">
+            <!-- FAQ 1 -->
+            <div class="bg-card-dark rounded-xl border border-border-dark overflow-hidden">
+                <button onclick="this.parentElement.classList.toggle('faq-open')" class="w-full flex items-center justify-between p-5 text-left">
+                    <span class="font-semibold text-sm text-white pr-4">Does this break any FPL rules?</span>
+                    <span class="material-symbols-outlined text-gray-500 faq-icon transition-transform text-lg shrink-0">expand_more</span>
+                </button>
+                <div class="faq-answer px-5 pb-5 hidden">
+                    <p class="text-gray-400 text-sm leading-relaxed">No. Fanap only reads publicly available data from the official FPL API. It doesn't automate any actions on your behalf -- you still make all transfers and captain picks yourself.</p>
+                </div>
+            </div>
+
+            <!-- FAQ 2 -->
+            <div class="bg-card-dark rounded-xl border border-border-dark overflow-hidden">
+                <button onclick="this.parentElement.classList.toggle('faq-open')" class="w-full flex items-center justify-between p-5 text-left">
+                    <span class="font-semibold text-sm text-white pr-4">Do I need to give my FPL password?</span>
+                    <span class="material-symbols-outlined text-gray-500 faq-icon transition-transform text-lg shrink-0">expand_more</span>
+                </button>
+                <div class="faq-answer px-5 pb-5 hidden">
+                    <p class="text-gray-400 text-sm leading-relaxed">No. Fanap only needs your Team ID, which is a public number. You can find it in the URL when you view your team on the FPL website. We never ask for your login credentials.</p>
+                </div>
+            </div>
+
+            <!-- FAQ 3 -->
+            <div class="bg-card-dark rounded-xl border border-border-dark overflow-hidden">
+                <button onclick="this.parentElement.classList.toggle('faq-open')" class="w-full flex items-center justify-between p-5 text-left">
+                    <span class="font-semibold text-sm text-white pr-4">How is this different from Fantasy Football Hub?</span>
+                    <span class="material-symbols-outlined text-gray-500 faq-icon transition-transform text-lg shrink-0">expand_more</span>
+                </button>
+                <div class="faq-answer px-5 pb-5 hidden">
+                    <p class="text-gray-400 text-sm leading-relaxed">FFH focuses on expert opinions and video content. Fanap is a data tool -- it analyzes your specific team and gives you personalized recommendations. Think of it as a second opinion powered by data, not pundits.</p>
+                </div>
+            </div>
+
+            <!-- FAQ 4 -->
+            <div class="bg-card-dark rounded-xl border border-border-dark overflow-hidden">
+                <button onclick="this.parentElement.classList.toggle('faq-open')" class="w-full flex items-center justify-between p-5 text-left">
+                    <span class="font-semibold text-sm text-white pr-4">How much does it cost?</span>
+                    <span class="material-symbols-outlined text-gray-500 faq-icon transition-transform text-lg shrink-0">expand_more</span>
+                </button>
+                <div class="faq-answer px-5 pb-5 hidden">
+                    <p class="text-gray-400 text-sm leading-relaxed">The core features are free. Premium features like the AI Scout chat and advanced analytics are available with a subscription. Check the <a href="/pricing" class="text-primary hover:underline">pricing page</a> for details.</p>
+                </div>
+            </div>
+
+            <!-- FAQ 5 -->
+            <div class="bg-card-dark rounded-xl border border-border-dark overflow-hidden">
+                <button onclick="this.parentElement.classList.toggle('faq-open')" class="w-full flex items-center justify-between p-5 text-left">
+                    <span class="font-semibold text-sm text-white pr-4">How good is the AI, really?</span>
+                    <span class="material-symbols-outlined text-gray-500 faq-icon transition-transform text-lg shrink-0">expand_more</span>
+                </button>
+                <div class="faq-answer px-5 pb-5 hidden">
+                    <p class="text-gray-400 text-sm leading-relaxed">The AI recommendations are based on fixture difficulty, player form, expected stats, and ownership data. It won't get every pick right -- nobody can -- but it removes gut-feel bias and helps you make more informed decisions.</p>
+                </div>
+            </div>
+
+            <!-- FAQ 6 -->
+            <div class="bg-card-dark rounded-xl border border-border-dark overflow-hidden">
+                <button onclick="this.parentElement.classList.toggle('faq-open')" class="w-full flex items-center justify-between p-5 text-left">
+                    <span class="font-semibold text-sm text-white pr-4">I'm a beginner. Is this for me?</span>
+                    <span class="material-symbols-outlined text-gray-500 faq-icon transition-transform text-lg shrink-0">expand_more</span>
+                </button>
+                <div class="faq-answer px-5 pb-5 hidden">
+                    <p class="text-gray-400 text-sm leading-relaxed">Absolutely. Fanap is designed to be useful whether you're in your first season or your tenth. The team score and transfer recommendations are especially helpful if you're still learning which stats matter.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Final CTA Section -->
+<section class="py-20 bg-primary">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+        <h2 class="text-3xl md:text-5xl font-condensed font-bold uppercase tracking-tight mb-6 text-black">Ready to Stop Guessing?</h2>
+        <p class="text-black/70 text-lg mb-10 max-w-2xl mx-auto">
+            Connect your FPL team and see what you've been missing.
+        </p>
+        <a href="/login" class="inline-flex items-center gap-2 bg-black text-white px-8 py-4 rounded-lg font-bold text-lg hover:bg-gray-900 transition-all group">
+            Analyze My Team (Free)
+            <span class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
+        </a>
+        <p class="mt-6 text-sm text-black/50">Takes 10 seconds &middot; No password needed &middot; No credit card</p>
     </div>
 </section>
 
@@ -367,7 +473,7 @@
                     <span class="text-lg font-condensed font-bold tracking-tight text-white uppercase">Fanap</span>
                 </div>
                 <p class="text-gray-500 text-sm leading-relaxed mb-6">
-                    Professional FPL analytics for the modern fantasy manager. Data-driven decisions, elite results.
+                    FPL analytics that tell you what to do and why. Built for managers who want to climb.
                 </p>
             </div>
             <div>
@@ -398,22 +504,33 @@
             </div>
         </div>
         <div class="mt-12 pt-8 border-t border-border-dark flex flex-col md:flex-row justify-between items-center gap-4">
-            <p class="text-gray-600 text-xs">© 2026 FANAP. Not affiliated with the Premier League or FPL.</p>
+            <p class="text-gray-600 text-xs">&copy; 2026 FANAP. Not affiliated with the Premier League or FPL.</p>
             <div class="flex gap-6 text-xs text-gray-600">
-                <span>Built for Elite Managers</span>
+                <span>Built for FPL Managers</span>
             </div>
         </div>
     </div>
 </footer>
 
+<!-- FAQ Toggle Script -->
+<script>
+(function() {
+    // FAQ toggle via CSS class
+    const style = document.createElement('style');
+    style.textContent = `
+        .faq-open .faq-answer { display: block !important; }
+        .faq-open .faq-icon { transform: rotate(180deg); }
+    `;
+    document.head.appendChild(style);
+})();
+</script>
+
 <!-- Live Countdown Script -->
 <script>
 (function() {
-    // Get all countdown elements (hero badge and nav badge)
     const countdownEl = document.getElementById('countdown');
     const navCountdownEl = document.getElementById('nav-countdown');
 
-    // Find deadline from either element
     const deadlineSource = countdownEl || navCountdownEl;
     if (!deadlineSource) return;
 
@@ -435,7 +552,6 @@
         const diff = deadlineDate - now;
 
         if (diff <= 0) {
-            // Deadline passed - show LIVE
             const badge = document.getElementById('gw-status-badge');
             const navBadge = document.getElementById('nav-gw-status');
             if (badge) badge.innerHTML = liveHtml;
@@ -463,7 +579,6 @@
         if (navCountdownEl) navCountdownEl.textContent = timeStr;
     }
 
-    // Update immediately and then every second
     updateCountdown();
     setInterval(updateCountdown, 1000);
 })();
