@@ -51,14 +51,19 @@
                 </div>
                 {% for fixture in team.fixtures %}
                 <div class="flex justify-center">
-                    {% if fixture.difficulty == 1 or fixture.difficulty == 2 %}
-                    <div class="w-full max-w-[120px] bg-fdr-2 text-black text-xs font-bold py-1.5 rounded text-center">{{ fixture.opponent }} ({{ fixture.venue }})</div>
+                    {% set is_dgw = fixture.is_dgw is defined and fixture.is_dgw %}
+                    {% set is_bgw = fixture.is_bgw is defined and fixture.is_bgw %}
+                    {% set label = fixture.opponent if is_dgw or is_bgw else fixture.opponent ~ ' (' ~ fixture.venue ~ ')' %}
+                    {% if is_bgw %}
+                    <div class="w-full max-w-[120px] bg-gray-700 text-gray-400 text-xs font-bold py-1.5 rounded text-center">-</div>
+                    {% elif fixture.difficulty == 1 or fixture.difficulty == 2 %}
+                    <div class="w-full max-w-[120px] bg-fdr-2 text-black text-xs font-bold py-1.5 rounded text-center">{{ label }}</div>
                     {% elif fixture.difficulty == 3 %}
-                    <div class="w-full max-w-[120px] bg-fdr-3 text-black text-xs font-bold py-1.5 rounded text-center">{{ fixture.opponent }} ({{ fixture.venue }})</div>
+                    <div class="w-full max-w-[120px] bg-fdr-3 text-black text-xs font-bold py-1.5 rounded text-center">{{ label }}</div>
                     {% elif fixture.difficulty == 4 %}
-                    <div class="w-full max-w-[120px] bg-fdr-4 text-white text-xs font-bold py-1.5 rounded text-center">{{ fixture.opponent }} ({{ fixture.venue }})</div>
+                    <div class="w-full max-w-[120px] bg-fdr-4 text-white text-xs font-bold py-1.5 rounded text-center">{{ label }}</div>
                     {% else %}
-                    <div class="w-full max-w-[120px] bg-fdr-5 text-white text-xs font-bold py-1.5 rounded text-center">{{ fixture.opponent }} ({{ fixture.venue }})</div>
+                    <div class="w-full max-w-[120px] bg-fdr-5 text-white text-xs font-bold py-1.5 rounded text-center">{{ label }}</div>
                     {% endif %}
                 </div>
                 {% endfor %}

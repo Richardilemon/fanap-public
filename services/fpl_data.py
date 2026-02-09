@@ -915,7 +915,8 @@ class FPLDataService:
 
         results = self.execute_query(query)
 
-        # Transform into matrix format: {team: [{gw, venue, opponent, difficulty}, ...]}
+        # Transform into matrix format, grouping fixtures by gameweek
+        # so DGW teams get multiple opponents in one slot instead of extra columns
         matrix = {}
         gameweeks = set()
 
@@ -925,19 +926,52 @@ class FPLDataService:
                 matrix[team] = {
                     'name': row['team_name'],
                     'short_name': team,
-                    'fixtures': []
+                    'fixtures': [],
+                    '_by_gw': {}  # temp: group fixtures by gameweek
                 }
-            matrix[team]['fixtures'].append({
-                'gameweek': row['gameweek'],
+            gw = row['gameweek']
+            fixture = {
+                'gameweek': gw,
                 'venue': row['venue'],
                 'opponent': row['opponent'],
                 'difficulty': row['difficulty']
-            })
-            gameweeks.add(row['gameweek'])
+            }
+            matrix[team]['_by_gw'].setdefault(gw, []).append(fixture)
+            gameweeks.add(gw)
+
+        sorted_gws = sorted(gameweeks)
+
+        # Build fixtures list: one entry per gameweek slot (DGW = multiple opponents)
+        for team_data in matrix.values():
+            by_gw = team_data.pop('_by_gw')
+            for gw in sorted_gws:
+                fixtures_in_gw = by_gw.get(gw, [])
+                if len(fixtures_in_gw) == 1:
+                    team_data['fixtures'].append(fixtures_in_gw[0])
+                elif len(fixtures_in_gw) > 1:
+                    # DGW: combine into one slot with multiple opponents
+                    opponents = ', '.join(f"{f['opponent']} ({f['venue']})" for f in fixtures_in_gw)
+                    avg_diff = round(sum(f['difficulty'] for f in fixtures_in_gw) / len(fixtures_in_gw))
+                    team_data['fixtures'].append({
+                        'gameweek': gw,
+                        'venue': 'DGW',
+                        'opponent': opponents,
+                        'difficulty': avg_diff,
+                        'is_dgw': True
+                    })
+                else:
+                    # Blank gameweek (team doesn't play)
+                    team_data['fixtures'].append({
+                        'gameweek': gw,
+                        'venue': '-',
+                        'opponent': 'BGW',
+                        'difficulty': 3,
+                        'is_bgw': True
+                    })
 
         return {
             'teams': list(matrix.values()),
-            'gameweeks': sorted(list(gameweeks))
+            'gameweeks': sorted_gws
         }
 
     def get_upcoming_fixtures(self, gameweek=None):
