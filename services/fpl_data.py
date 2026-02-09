@@ -285,7 +285,8 @@ class FPLDataService:
                 ORDER BY total_points DESC LIMIT 50
             ),
             defense AS (
-                SELECT player_team_name as team, SUM(clean_sheets) as clean_sheets,
+                SELECT player_team_name as team,
+                       COUNT(DISTINCT gameweek) FILTER (WHERE clean_sheets > 0) as clean_sheets,
                        COUNT(DISTINCT gameweek) as games
                 FROM player_gameweek_stats
                 WHERE season = '{self.CURRENT_SEASON}' AND player_team_name IS NOT NULL
@@ -438,11 +439,11 @@ class FPLDataService:
         return self.execute_query(query)
 
     def get_team_clean_sheets(self, limit=10):
-        """Get teams with most clean sheets"""
+        """Get teams with most clean sheets (count distinct GWs where team kept a CS)"""
         query = f"""
             SELECT
                 player_team_name as team,
-                SUM(clean_sheets) as clean_sheets,
+                COUNT(DISTINCT gameweek) FILTER (WHERE clean_sheets > 0) as clean_sheets,
                 COUNT(DISTINCT gameweek) as games
             FROM player_gameweek_stats
             WHERE season = '{self.CURRENT_SEASON}'
@@ -472,13 +473,13 @@ class FPLDataService:
         return self.execute_query(query)
 
     def get_full_defense_stats(self, limit=20):
-        """Get full defensive stats for all teams"""
+        """Get full defensive stats for all teams (count distinct GWs where team kept a CS)"""
         query = f"""
             SELECT
                 player_team_name as team,
-                SUM(clean_sheets) as clean_sheets,
+                COUNT(DISTINCT gameweek) FILTER (WHERE clean_sheets > 0) as clean_sheets,
                 COUNT(DISTINCT gameweek) as games,
-                ROUND(SUM(clean_sheets)::numeric / NULLIF(COUNT(DISTINCT gameweek), 0) * 100, 1) as cs_percentage
+                ROUND(COUNT(DISTINCT gameweek) FILTER (WHERE clean_sheets > 0)::numeric / NULLIF(COUNT(DISTINCT gameweek), 0) * 100, 1) as cs_percentage
             FROM player_gameweek_stats
             WHERE season = '{self.CURRENT_SEASON}'
               AND player_team_name IS NOT NULL
@@ -488,8 +489,25 @@ class FPLDataService:
         """
         return self.execute_query(query)
 
-    def get_hidden_gems(self, max_ownership=5.0, limit=15, position=None):
-        """Find low-owned players performing well, optionally filtered by position"""
+    # Position-aware weights for gem score components (all sum to 1.0)
+    _GEM_WEIGHTS = {
+        'GK':  {'form': 0.20, 'xgi': 0.05, 'ict': 0.10, 'fdr': 0.25, 'value': 0.20, 'mins': 0.20},
+        'DEF': {'form': 0.20, 'xgi': 0.10, 'ict': 0.15, 'fdr': 0.25, 'value': 0.15, 'mins': 0.15},
+        'MID': {'form': 0.25, 'xgi': 0.25, 'ict': 0.15, 'fdr': 0.15, 'value': 0.10, 'mins': 0.10},
+        'FWD': {'form': 0.25, 'xgi': 0.30, 'ict': 0.15, 'fdr': 0.15, 'value': 0.05, 'mins': 0.10},
+    }
+    _GEM_WEIGHTS_DEFAULT = {'form': 0.25, 'xgi': 0.20, 'ict': 0.15, 'fdr': 0.15, 'value': 0.15, 'mins': 0.10}
+
+    @staticmethod
+    def _percentile_rank(values, value):
+        """Return 0-100 percentile rank of value within a list of values."""
+        if not values or len(values) <= 1:
+            return 50.0
+        below = sum(1 for v in values if v < value)
+        return round(below / (len(values) - 1) * 100, 1)
+
+    def _query_hidden_gem_candidates(self, max_ownership, position=None):
+        """Fetch raw hidden gem candidates with all metrics needed for scoring."""
         position_filter = ""
         if position and position.upper() in ('GK', 'DEF', 'MID', 'FWD'):
             position_filter = f"AND p.position = '{position.upper()}'"
@@ -520,8 +538,15 @@ class FPLDataService:
                     SUM(total_points) as total_points,
                     SUM(goals_scored) as goals,
                     SUM(assists) as assists,
-                    ROUND(AVG(expected_goals), 2) as avg_xg,
-                    ROUND(AVG(expected_assists), 2) as avg_xa
+                    ROUND(AVG(expected_goals), 3) as avg_xg,
+                    ROUND(AVG(expected_assists), 3) as avg_xa,
+                    ROUND(AVG(expected_goal_involvements), 3) as avg_xgi,
+                    ROUND(AVG(expected_goals_conceded), 3) as avg_xgc,
+                    ROUND(AVG(ict_index), 2) as avg_ict,
+                    SUM(bonus) as total_bonus,
+                    COUNT(DISTINCT gameweek) as games_in_window,
+                    COUNT(DISTINCT gameweek) FILTER (WHERE minutes >= 60) as starts,
+                    SUM(clean_sheets) as clean_sheets
                 FROM player_gameweek_stats
                 WHERE season = '{self.CURRENT_SEASON}'
                   AND gameweek >= (SELECT MAX(gameweek) - 4 FROM player_gameweek_stats WHERE season = '{self.CURRENT_SEASON}')
@@ -537,19 +562,100 @@ class FPLDataService:
                 ps.goals,
                 ps.assists,
                 ps.avg_xg,
-                ps.avg_xa
+                ps.avg_xa,
+                ps.avg_xgi,
+                ps.avg_xgc,
+                ps.avg_ict,
+                ps.total_bonus,
+                ps.games_in_window,
+                ps.starts,
+                ps.clean_sheets
             FROM player_stats ps
             JOIN latest_ownership lo ON ps.player_name = lo.player_name
             LEFT JOIN players p ON p.web_name = ps.player_name
                                 OR (p.first_name || ' ' || p.second_name) = ps.player_name
             LEFT JOIN teams t ON p.team_code = t.code AND t.season = '{self.CURRENT_SEASON}'
             WHERE lo.ownership_pct < {max_ownership}
-              AND ps.total_points > 20
+              AND ps.total_points > 10
               {position_filter}
             ORDER BY ps.total_points DESC
-            LIMIT {limit};
+            LIMIT 50;
         """
         return self.execute_query(query)
+
+    def get_hidden_gems(self, max_ownership=5.0, limit=15, position=None):
+        """Find low-owned players with composite gem score based on form, xGI, ICT, fixtures, value, and minutes."""
+        raw_gems = self._query_hidden_gem_candidates(max_ownership, position)
+        if not raw_gems:
+            return []
+
+        # Build avg FDR per team from fixture difficulty matrix
+        fdr_matrix = self.get_fixture_difficulty_matrix(3)
+        team_avg_fdr = {}
+        for team_data in fdr_matrix.get('teams', []):
+            fixtures = team_data.get('fixtures', [])
+            if fixtures:
+                team_avg_fdr[team_data['short_name']] = sum(f['difficulty'] for f in fixtures[:3]) / len(fixtures[:3])
+            else:
+                team_avg_fdr[team_data['short_name']] = 3.0
+
+        # Compute raw component values
+        for gem in raw_gems:
+            pos = gem.get('position') or 'MID'
+            team = gem.get('team', '')
+            price = max(float(gem.get('current_price', 4.0)), 0.1)
+
+            gem['form_raw'] = float(gem.get('points_last_5', 0))
+
+            # xGI: for GKs use inverted xGC, for others use avg_xgi
+            if pos == 'GK':
+                xgc = float(gem.get('avg_xgc') or 1.0)
+                gem['xgi_raw'] = max(0, 1.0 - xgc)
+            else:
+                gem['xgi_raw'] = float(gem.get('avg_xgi') or 0)
+
+            gem['ict_raw'] = float(gem.get('avg_ict') or 0)
+            gem['value_raw'] = gem['form_raw'] / price
+
+            # Minutes consistency: starts / games available
+            games = max(int(gem.get('games_in_window', 1) or 1), 1)
+            starts = int(gem.get('starts', 0) or 0)
+            gem['mins_score'] = round((starts / games) * 100, 1)
+
+            # Fixture score: invert FDR (lower difficulty = higher score)
+            avg_fdr = team_avg_fdr.get(team, 3.0)
+            gem['fdr_score'] = round(max(0, min(100, (6.0 - avg_fdr) / 4.0 * 100)), 1)
+            gem['avg_fdr'] = round(avg_fdr, 2)
+
+        # Group by position for percentile ranking
+        by_position = {}
+        for gem in raw_gems:
+            pos = gem.get('position') or 'MID'
+            by_position.setdefault(pos, []).append(gem)
+
+        for pos, group in by_position.items():
+            for metric in ('form_raw', 'xgi_raw', 'ict_raw', 'value_raw'):
+                values = [g[metric] for g in group]
+                score_key = metric.replace('_raw', '_score')
+                for g in group:
+                    g[score_key] = self._percentile_rank(values, g[metric])
+
+        # Compute composite gem_score with position-aware weights
+        for gem in raw_gems:
+            pos = gem.get('position') or 'MID'
+            w = self._GEM_WEIGHTS.get(pos, self._GEM_WEIGHTS_DEFAULT)
+            gem['gem_score'] = round(
+                w['form']  * gem['form_score']  +
+                w['xgi']   * gem['xgi_score']   +
+                w['ict']   * gem['ict_score']    +
+                w['fdr']   * gem['fdr_score']    +
+                w['value'] * gem['value_score']  +
+                w['mins']  * gem['mins_score'],
+                1
+            )
+
+        raw_gems.sort(key=lambda g: g['gem_score'], reverse=True)
+        return raw_gems[:limit]
 
     def get_top_by_position(self, position: str, limit: int = 5):
         """

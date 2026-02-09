@@ -73,17 +73,22 @@ def analysis_index():
 
 @analysis_bp.route('/discovery')
 def discovery():
-    """Hidden Gems / Discovery page"""
+    """Hidden Gems / Discovery page with composite gem scoring"""
     service = get_fpl_service()
 
     # Get filter parameters
     max_ownership = request.args.get('max_own', type=float, default=5.0)
+    position = request.args.get('pos', default=None)
+    if position and position.upper() not in ('GK', 'DEF', 'MID', 'FWD'):
+        position = None
 
-    # Cache hidden gems by ownership filter
-    cache_key = f'gems_{max_ownership}'
-    gems = cached_data(cache_key, lambda: service.get_hidden_gems(max_ownership=max_ownership, limit=15))
+    # Cache hidden gems by ownership + position filter
+    cache_key = f'gems_{max_ownership}_{position}'
+    gems = cached_data(cache_key, lambda: service.get_hidden_gems(
+        max_ownership=max_ownership, limit=15, position=position
+    ))
 
-    # Cache FDR matrix and use it to add fixtures to gems (avoids N+1 queries)
+    # Cache FDR matrix and use it to add fixture dots to gems (avoids N+1 queries)
     fdr_matrix = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(3))
 
     # Map team fixtures from FDR matrix (use short_name to match hidden gems)
@@ -109,7 +114,8 @@ def discovery():
     summary = {
         'count': len(gems),
         'avg_price': round(sum(g['current_price'] for g in gems) / len(gems), 1) if gems else 0,
-        'avg_points': round(sum(g['points_last_5'] for g in gems) / len(gems), 1) if gems else 0
+        'avg_points': round(sum(g['points_last_5'] for g in gems) / len(gems), 1) if gems else 0,
+        'avg_gem_score': round(sum(g['gem_score'] for g in gems) / len(gems), 1) if gems else 0
     }
 
     return render_template(
@@ -117,6 +123,7 @@ def discovery():
         gems=gems,
         summary=summary,
         max_ownership=max_ownership,
+        position=position,
         watchlist=watchlist,
         active_page='analysis',
         active_sub='discovery'

@@ -14,3 +14,4 @@ plugins/
 airflow_backup/
 x/
 tinker/
+redundant/

@@ -29,6 +29,21 @@
             <span class="text-primary text-xs font-mono bg-primary/10 px-2 py-0.5 rounded border border-primary/20">Active</span>
         </div>
         <form action="{{ url_for('analysis.discovery') }}" method="get">
+            <!-- Position Filter Tabs -->
+            <div class="flex flex-col gap-2 mb-4">
+                <span class="text-gray-400 text-xs">Position</span>
+                <div class="flex gap-1">
+                    {% set positions = [('', 'ALL'), ('GK', 'GK'), ('DEF', 'DEF'), ('MID', 'MID'), ('FWD', 'FWD')] %}
+                    {% for val, label in positions %}
+                    <button type="submit" name="pos" value="{{ val }}"
+                            class="flex-1 py-1.5 text-xs font-condensed font-bold uppercase rounded transition-colors
+                                   {{ 'bg-primary text-black' if (position or '') == val else 'bg-background-dark border border-border-dark text-gray-400 hover:text-white hover:border-gray-500' }}">
+                        {{ label }}
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+            <!-- Ownership Slider -->
             <div class="flex flex-col gap-2">
                 <div class="flex justify-between text-xs">
                     <span class="text-gray-400">Max Ownership</span>
@@ -48,15 +63,25 @@
     </div>
 
     <!-- Summary Cards -->
-    <div class="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="lg:col-span-3 grid grid-cols-2 md:grid-cols-4 gap-4">
         <div class="bg-card-dark border border-border-dark rounded-xl p-5 flex items-center gap-4 relative overflow-hidden group">
             <div class="absolute right-0 top-0 h-full w-1 bg-primary"></div>
             <div class="bg-primary/10 p-3 rounded-full text-primary">
                 <span class="material-symbols-outlined">diamond</span>
             </div>
             <div>
-                <p class="text-gray-400 text-xs font-condensed uppercase tracking-wider mb-0.5">Hidden Gems Found</p>
+                <p class="text-gray-400 text-xs font-condensed uppercase tracking-wider mb-0.5">Gems Found</p>
                 <p class="text-2xl font-condensed font-bold text-white">{{ summary.count }}</p>
+            </div>
+        </div>
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 flex items-center gap-4 relative overflow-hidden">
+            <div class="absolute right-0 top-0 h-full w-1 bg-amber-500"></div>
+            <div class="bg-amber-500/10 p-3 rounded-full text-amber-500">
+                <span class="material-symbols-outlined">star</span>
+            </div>
+            <div>
+                <p class="text-gray-400 text-xs font-condensed uppercase tracking-wider mb-0.5">Avg Gem Score</p>
+                <p class="text-2xl font-condensed font-bold text-white">{{ summary.avg_gem_score }}</p>
             </div>
         </div>
         <div class="bg-card-dark border border-border-dark rounded-xl p-5 flex items-center gap-4">
@@ -64,7 +89,7 @@
                 <span class="material-symbols-outlined">payments</span>
             </div>
             <div>
-                <p class="text-gray-400 text-xs font-condensed uppercase tracking-wider mb-0.5">Average Price</p>
+                <p class="text-gray-400 text-xs font-condensed uppercase tracking-wider mb-0.5">Avg Price</p>
                 <p class="text-2xl font-condensed font-bold text-white">£{{ summary.avg_price }}m</p>
             </div>
         </div>
@@ -73,7 +98,7 @@
                 <span class="material-symbols-outlined">trending_up</span>
             </div>
             <div>
-                <p class="text-gray-400 text-xs font-condensed uppercase tracking-wider mb-0.5">Avg Points (Last 5)</p>
+                <p class="text-gray-400 text-xs font-condensed uppercase tracking-wider mb-0.5">Avg Pts (L5)</p>
                 <p class="text-2xl font-condensed font-bold text-white">{{ summary.avg_points }}</p>
             </div>
         </div>
@@ -87,19 +112,27 @@
             <span class="size-2 rounded-full bg-primary animate-pulse"></span>
             Top Differentials
         </h3>
-        <span class="text-xs text-gray-500">Ownership < {{ max_ownership }}%</span>
+        <span class="text-xs text-gray-500">
+            {% if position %}{{ position }} · {% endif %}Ownership < {{ max_ownership }}%
+        </span>
     </div>
     <div class="overflow-auto">
         <table class="w-full text-sm text-left">
             <thead class="text-xs text-gray-500 font-condensed uppercase bg-background-dark/50 sticky top-0 backdrop-blur-sm z-10">
                 <tr>
-                    <th class="py-3 pl-5 pr-2 font-semibold">Player</th>
+                    <th class="py-3 pl-5 pr-1 font-semibold w-8">#</th>
+                    <th class="py-3 px-2 font-semibold">Player</th>
                     <th class="py-3 px-2 font-semibold text-right">Price</th>
                     <th class="py-3 px-2 font-semibold text-right">Own%</th>
+                    <th class="py-3 px-2 font-semibold text-right">
+                        <span class="inline-flex items-center gap-1 text-amber-500" title="Composite score (0-100) based on form, xGI, ICT index, fixture difficulty, value, and minutes consistency. Weighted by position.">
+                            Gem Score
+                            <span class="material-symbols-outlined text-[12px] text-gray-600">info</span>
+                        </span>
+                    </th>
                     <th class="py-3 px-2 font-semibold text-right">Pts (L5)</th>
-                    <th class="py-3 px-2 font-semibold text-right">Goals</th>
-                    <th class="py-3 px-2 font-semibold text-right">Assists</th>
                     <th class="py-3 px-2 font-semibold text-right text-primary">xGI</th>
+                    <th class="py-3 px-2 font-semibold text-right">FDR</th>
                     <th class="py-3 px-2 font-semibold text-right">Next 3</th>
                     <th class="py-3 pl-2 pr-5 font-semibold text-center">Watch</th>
                 </tr>
@@ -107,7 +140,8 @@
             <tbody class="divide-y divide-border-dark">
                 {% for gem in gems %}
                 <tr class="group cursor-pointer hover:bg-white/5 transition-colors">
-                    <td class="py-3 pl-5 pr-2">
+                    <td class="py-3 pl-5 pr-1 text-gray-600 font-mono text-xs">{{ loop.index }}</td>
+                    <td class="py-3 px-2">
                         <a href="{{ url_for('analysis.player_research', name=gem.player_name) }}" class="block">
                             <div class="font-bold text-white group-hover:text-primary transition-colors">{{ gem.player_name }}</div>
                             <div class="text-[10px] text-gray-500 uppercase">{{ gem.team }} · {{ gem.position or '?' }}</div>
@@ -115,10 +149,17 @@
                     </td>
                     <td class="py-3 px-2 text-right text-white font-medium">£{{ gem.current_price }}m</td>
                     <td class="py-3 px-2 text-right text-gray-400">{{ gem.ownership }}%</td>
+                    <td class="py-3 px-2 text-right">
+                        <span class="font-bold text-amber-500">{{ gem.gem_score }}</span>
+                    </td>
                     <td class="py-3 px-2 text-right text-white font-bold">{{ gem.points_last_5 }}</td>
-                    <td class="py-3 px-2 text-right text-gray-300">{{ gem.goals }}</td>
-                    <td class="py-3 px-2 text-right text-gray-300">{{ gem.assists }}</td>
-                    <td class="py-3 px-2 text-right text-primary font-bold">{{ (gem.avg_xg or 0) + (gem.avg_xa or 0) | round(2) }}</td>
+                    <td class="py-3 px-2 text-right text-primary font-bold">{{ (gem.avg_xgi or ((gem.avg_xg or 0) + (gem.avg_xa or 0))) | round(2) }}</td>
+                    <td class="py-3 px-2 text-right">
+                        <span class="font-mono text-xs px-1.5 py-0.5 rounded
+                                     {{ 'bg-green-500/15 text-green-400' if gem.avg_fdr is defined and gem.avg_fdr <= 2.5 else 'bg-red-500/15 text-red-400' if gem.avg_fdr is defined and gem.avg_fdr >= 3.5 else 'bg-gray-500/15 text-gray-400' }}">
+                            {{ gem.avg_fdr if gem.avg_fdr is defined else '-' }}
+                        </span>
+                    </td>
                     <td class="py-3 px-2 text-right">
                         <div class="flex justify-end gap-1">
                             {% for fixture in gem.fixtures[:3] %}
@@ -151,7 +192,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="9" class="py-8 text-center text-gray-400">
+                    <td colspan="10" class="py-8 text-center text-gray-400">
                         <span class="material-symbols-outlined text-4xl mb-2">search_off</span>
                         <p>No hidden gems found with current filters. Try increasing max ownership.</p>
                     </td>

@@ -60,9 +60,29 @@
                 <span class="text-xl font-condensed font-bold tracking-tight text-white uppercase">Fanap</span>
             </div>
             <div class="hidden md:flex items-center space-x-8">
+                <!-- Live GW Status in Nav -->
+                <div id="nav-gw-status" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider border border-primary/20">
+                    {% if gw_finished and next_gameweek and deadline_iso %}
+                    <span class="material-symbols-outlined text-sm">schedule</span>
+                    <span>GW{{ next_gameweek }}</span>
+                    <span id="nav-countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>
+                    {% elif not gw_finished and current_gameweek %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek }} Live</span>
+                    {% else %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek or '?' }}</span>
+                    {% endif %}
+                </div>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#features">Features</a>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#demo">Demo</a>
-                <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#pricing">Pricing</a>
+                <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="/pricing">Pricing</a>
                 <a class="text-sm font-semibold text-primary hover:text-white transition-colors" href="/login">Log In</a>
                 <a class="bg-primary text-black px-5 py-2 rounded-lg font-bold text-sm hover:bg-white transition-all" href="/dashboard">
                     Launch App
@@ -389,13 +409,26 @@
 <!-- Live Countdown Script -->
 <script>
 (function() {
+    // Get all countdown elements (hero badge and nav badge)
     const countdownEl = document.getElementById('countdown');
-    if (!countdownEl) return;
+    const navCountdownEl = document.getElementById('nav-countdown');
 
-    const deadline = countdownEl.dataset.deadline;
+    // Find deadline from either element
+    const deadlineSource = countdownEl || navCountdownEl;
+    if (!deadlineSource) return;
+
+    const deadline = deadlineSource.dataset.deadline;
     if (!deadline) return;
 
     const deadlineDate = new Date(deadline);
+
+    const liveHtml = `
+        <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+        </span>
+        <span>LIVE</span>
+    `;
 
     function updateCountdown() {
         const now = new Date();
@@ -404,15 +437,9 @@
         if (diff <= 0) {
             // Deadline passed - show LIVE
             const badge = document.getElementById('gw-status-badge');
-            if (badge) {
-                badge.innerHTML = `
-                    <span class="relative flex h-2 w-2">
-                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-                    </span>
-                    <span>LIVE</span>
-                `;
-            }
+            const navBadge = document.getElementById('nav-gw-status');
+            if (badge) badge.innerHTML = liveHtml;
+            if (navBadge) navBadge.innerHTML = liveHtml;
             return;
         }
 
@@ -432,7 +459,8 @@
             timeStr = `${seconds}s`;
         }
 
-        countdownEl.textContent = timeStr;
+        if (countdownEl) countdownEl.textContent = timeStr;
+        if (navCountdownEl) navCountdownEl.textContent = timeStr;
     }
 
     // Update immediately and then every second

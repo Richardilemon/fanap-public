@@ -8,6 +8,9 @@ on:
     - cron: '30 22 * * 4'
   workflow_dispatch:  # Allow manual trigger
 
+permissions:
+  issues: write
+
 jobs:
   weekly-update:
     runs-on: ubuntu-latest

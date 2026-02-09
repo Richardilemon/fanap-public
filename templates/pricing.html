@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html class="" lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>FANAP | Pricing - FPL Analytics</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Roboto+Condensed:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#22756c",
+                        "primary-hover": "#2a8f84",
+                        "primary-dim": "#1a5c55",
+                        "background-dark": "#0a0f0e",
+                        "card-dark": "#121918",
+                        "border-dark": "#1e2a28",
+                        "fdr-1": "#00ff87",
+                        "fdr-3": "#e7e7e7",
+                        "fdr-4": "#ff1751",
+                        "fdr-5": "#80072d",
+                    },
+                    fontFamily: {
+                        sans: ["Inter", "sans-serif"],
+                        condensed: ["Roboto Condensed", "sans-serif"],
+                        mono: ["JetBrains Mono", "monospace"],
+                    },
+                },
+            },
+        };
+    </script>
+    <style>
+        .grid-pattern {
+            background-image: radial-gradient(circle, currentColor 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+        .hero-gradient {
+            background: radial-gradient(ellipse at 50% 0%, rgba(34, 117, 108, 0.12) 0%, transparent 50%);
+        }
+    </style>
+</head>
+<body class="bg-background-dark text-zinc-100 selection:bg-primary selection:text-black transition-colors duration-300 min-h-screen flex flex-col">
+
+<!-- Navigation -->
+<nav class="sticky top-0 z-50 w-full bg-background-dark/90 backdrop-blur-md border-b border-border-dark">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between h-16 items-center">
+            <a href="/" class="flex items-center gap-2">
+                <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Fanap Logo" class="size-9 rounded-lg">
+                <span class="text-xl font-condensed font-bold tracking-tight text-white uppercase">Fanap</span>
+            </a>
+            <div class="hidden md:flex items-center space-x-8">
+                <!-- Live GW Status -->
+                <div id="gw-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider border border-primary/20">
+                    {% if gw_finished and next_gameweek and deadline_iso %}
+                    <span class="material-symbols-outlined text-sm">schedule</span>
+                    <span>GW{{ next_gameweek }}</span>
+                    <span id="countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>
+                    {% elif not gw_finished and current_gameweek %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek }} Live</span>
+                    {% else %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek or '?' }}</span>
+                    {% endif %}
+                </div>
+                <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="/#features">Features</a>
+                <a class="text-sm font-semibold text-primary hover:text-white transition-colors" href="/pricing">Pricing</a>
+                <a class="bg-primary text-black px-5 py-2 rounded-lg font-bold text-sm hover:bg-white transition-all" href="/login">
+                    Get Started
+                </a>
+            </div>
+            <div class="md:hidden flex items-center">
+                <a class="bg-primary text-black px-4 py-2 rounded-lg font-bold text-sm" href="/login">
+                    Get Started
+                </a>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- Main Content -->
+<main class="flex-1 relative overflow-hidden">
+    <div class="absolute inset-0 grid-pattern text-white/[0.02] -z-10"></div>
+    <div class="absolute inset-0 hero-gradient -z-10"></div>
+
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-20">
+        <!-- Header -->
+        <div class="text-center mb-12 md:mb-16">
+            <h2 class="text-primary font-bold uppercase tracking-widest text-xs mb-3">Pricing</h2>
+            <h1 class="text-3xl md:text-5xl font-condensed font-bold uppercase tracking-tight mb-4">
+                Simple, <span class="text-primary">Transparent</span> Pricing
+            </h1>
+            <p class="text-gray-400 text-lg max-w-2xl mx-auto">
+                Start free with powerful analytics. Upgrade to Pro for personalized AI recommendations tailored to YOUR squad.
+            </p>
+        </div>
+
+        <!-- Pricing Cards -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-6 max-w-6xl mx-auto mb-16">
+
+            <!-- Free Tier -->
+            <div class="bg-card-dark border border-border-dark rounded-2xl p-6 flex flex-col">
+                <div class="mb-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-gray-400">explore</span>
+                        <h3 class="text-lg font-condensed font-bold uppercase">Free</h3>
+                    </div>
+                    <p class="text-gray-500 text-sm">Explore and browse FPL data</p>
+                </div>
+
+                <div class="mb-5">
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-4xl font-bold text-white">£0</span>
+                        <span class="text-gray-500 text-sm">/forever</span>
+                    </div>
+                </div>
+
+                <a href="/login" class="w-full py-2.5 bg-white/10 text-white border border-border-dark rounded-lg font-bold text-sm hover:bg-white/20 transition-colors flex items-center justify-center gap-2 mb-6">
+                    Get Started Free
+                </a>
+
+                <div class="flex-1">
+                    <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold mb-3">What's included</p>
+                    <ul class="space-y-2.5">
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Dashboard Overview</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Transfer Market</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Fixture Analysis</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">League Leaders</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Connect Your Team</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-gray-500 text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-gray-400 text-sm">AI Scout (5/week)</span>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Gameweek Pass -->
+            <div class="bg-card-dark border border-yellow-500/50 rounded-2xl p-6 flex flex-col relative">
+                <!-- Deadline Badge -->
+                <div class="absolute -top-3 left-1/2 -translate-x-1/2">
+                    <span class="bg-yellow-500 text-black text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full">Deadline Day</span>
+                </div>
+
+                <div class="mb-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-yellow-500">timer</span>
+                        <h3 class="text-lg font-condensed font-bold uppercase text-yellow-500">GW Pass</h3>
+                    </div>
+                    <p class="text-gray-500 text-sm">48-hour Pro access for crunch time</p>
+                </div>
+
+                <div class="mb-5">
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-4xl font-bold text-white">£2</span>
+                        <span class="text-gray-500 text-sm">/48 hours</span>
+                    </div>
+                    <p class="text-gray-500 text-xs mt-1">Perfect for deadline decisions</p>
+                </div>
+
+                <a href="/login" class="w-full py-2.5 bg-yellow-500 text-black rounded-lg font-bold text-sm hover:bg-yellow-400 transition-colors flex items-center justify-center gap-2 mb-6">
+                    <span class="material-symbols-outlined text-base">bolt</span>
+                    Get GW Pass
+                </a>
+
+                <div class="flex-1">
+                    <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold mb-3">Full Pro access for 48h</p>
+                    <ul class="space-y-2.5">
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-yellow-500 text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">AI Transfer Recommendations</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-yellow-500 text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Squad Score Analysis</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-yellow-500 text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Rival Battle</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-yellow-500 text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Unlimited AI Scout</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-gray-500 text-base mt-0.5">remove_circle_outline</span>
+                            <div>
+                                <span class="text-gray-500 text-sm">Manager DNA</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-gray-500 text-base mt-0.5">remove_circle_outline</span>
+                            <div>
+                                <span class="text-gray-500 text-sm">Priority Updates</span>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="mt-4 pt-4 border-t border-border-dark">
+                    <p class="text-gray-500 text-xs text-center">Ideal for wildcard weeks & double GWs</p>
+                </div>
+            </div>
+
+            <!-- Pro Tier -->
+            <div class="bg-card-dark border-2 border-primary rounded-2xl p-6 flex flex-col relative">
+                <!-- Popular Badge -->
+                <div class="absolute -top-3 left-1/2 -translate-x-1/2">
+                    <span class="bg-primary text-black text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full">Best Value</span>
+                </div>
+
+                <div class="mb-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-primary">workspace_premium</span>
+                        <h3 class="text-lg font-condensed font-bold uppercase text-primary">Pro</h3>
+                    </div>
+                    <p class="text-gray-500 text-sm">Full AI intelligence for your squad</p>
+                </div>
+
+                <div class="mb-5">
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-4xl font-bold text-white">£4</span>
+                        <span class="text-gray-500 text-sm">/month</span>
+                    </div>
+                    <p class="text-gray-500 text-xs mt-1">or £29/season (save 40%)</p>
+                </div>
+
+                <a href="/login" class="w-full py-2.5 bg-primary text-black rounded-lg font-bold text-sm hover:bg-white transition-colors flex items-center justify-center gap-2 mb-6">
+                    <span class="material-symbols-outlined text-base">workspace_premium</span>
+                    Upgrade to Pro
+                </a>
+
+                <div class="flex-1">
+                    <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold mb-3">Everything, always</p>
+                    <ul class="space-y-2.5">
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">AI Transfer Recommendations</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Manager DNA Profile</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Squad Score Analysis</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Rival Battle</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Anti-Template Analysis</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Unlimited AI Scout</span>
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-primary text-base mt-0.5">check_circle</span>
+                            <div>
+                                <span class="text-white text-sm">Priority Data Updates</span>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="mt-4 pt-4 border-t border-border-dark">
+                    <p class="text-gray-500 text-xs text-center">Cancel anytime, no questions asked</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- FAQ Section -->
+        <div class="max-w-3xl mx-auto">
+            <h2 class="text-2xl font-condensed font-bold uppercase text-center mb-8">Frequently Asked Questions</h2>
+
+            <div class="space-y-4">
+                <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+                    <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between text-left">
+                        <span class="text-white font-medium">Can I try Pro features before subscribing?</span>
+                        <span class="material-symbols-outlined text-gray-500 transition-transform">expand_more</span>
+                    </button>
+                    <div class="faq-answer hidden mt-3 text-gray-400 text-sm">
+                        Yes! Connect your team for free and explore the platform. You'll see previews of Pro features like Squad Score and Manager DNA. We want you to see the value before committing.
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+                    <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between text-left">
+                        <span class="text-white font-medium">What payment methods do you accept?</span>
+                        <span class="material-symbols-outlined text-gray-500 transition-transform">expand_more</span>
+                    </button>
+                    <div class="faq-answer hidden mt-3 text-gray-400 text-sm">
+                        We accept all major credit/debit cards and PayPal through our secure payment processor. Your payment information is never stored on our servers.
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+                    <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between text-left">
+                        <span class="text-white font-medium">Can I cancel anytime?</span>
+                        <span class="material-symbols-outlined text-gray-500 transition-transform">expand_more</span>
+                    </button>
+                    <div class="faq-answer hidden mt-3 text-gray-400 text-sm">
+                        Absolutely. Cancel anytime with one click - no questions asked. You'll keep Pro access until the end of your billing period.
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+                    <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between text-left">
+                        <span class="text-white font-medium">Is my FPL data safe?</span>
+                        <span class="material-symbols-outlined text-gray-500 transition-transform">expand_more</span>
+                    </button>
+                    <div class="faq-answer hidden mt-3 text-gray-400 text-sm">
+                        We only access public FPL data using your Team ID. We never store your FPL password. Your email (if provided) is only used for Manager DNA features and is never shared.
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+                    <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between text-left">
+                        <span class="text-white font-medium">Do you offer refunds?</span>
+                        <span class="material-symbols-outlined text-gray-500 transition-transform">expand_more</span>
+                    </button>
+                    <div class="faq-answer hidden mt-3 text-gray-400 text-sm">
+                        Yes, we offer a 7-day money-back guarantee. If Pro isn't helping your FPL game, contact us for a full refund.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CTA Section -->
+        <div class="mt-16 md:mt-20 text-center">
+            <div class="bg-primary/10 border border-primary/20 rounded-2xl p-8 md:p-12 max-w-3xl mx-auto">
+                <h2 class="text-2xl md:text-3xl font-condensed font-bold uppercase mb-4">Ready to Dominate Your Mini-League?</h2>
+                <p class="text-gray-400 mb-6">Join thousands of managers using data-driven decisions to climb the ranks.</p>
+                <a href="/login" class="inline-flex items-center gap-2 bg-primary text-black px-8 py-4 rounded-lg font-bold text-lg hover:bg-white transition-all">
+                    Get Started Free
+                    <span class="material-symbols-outlined">arrow_forward</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="bg-black py-8 border-t border-border-dark mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-2">
+                <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Fanap Logo" class="size-6 rounded">
+                <span class="text-sm font-condensed font-bold tracking-tight text-white uppercase">Fanap</span>
+            </div>
+            <p class="text-gray-600 text-xs">© 2026 FANAP. Not affiliated with the Premier League or FPL.</p>
+        </div>
+    </div>
+</footer>
+
+<script>
+// FAQ Toggle
+function toggleFaq(btn) {
+    const answer = btn.nextElementSibling;
+    const icon = btn.querySelector('.material-symbols-outlined');
+    answer.classList.toggle('hidden');
+    icon.style.transform = answer.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(180deg)';
+}
+
+// Live Countdown
+(function() {
+    const countdownEl = document.getElementById('countdown');
+    if (!countdownEl) return;
+
+    const deadline = countdownEl.dataset.deadline;
+    if (!deadline) return;
+
+    const deadlineDate = new Date(deadline);
+
+    function updateCountdown() {
+        const now = new Date();
+        const diff = deadlineDate - now;
+
+        if (diff <= 0) {
+            const badge = document.getElementById('gw-status-badge');
+            if (badge) {
+                badge.innerHTML = `
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>LIVE</span>
+                `;
+            }
+            return;
+        }
+
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+        let timeStr = '';
+        if (days > 0) {
+            timeStr = `${days}d ${hours}h ${minutes}m ${seconds}s`;
+        } else if (hours > 0) {
+            timeStr = `${hours}h ${minutes}m ${seconds}s`;
+        } else if (minutes > 0) {
+            timeStr = `${minutes}m ${seconds}s`;
+        } else {
+            timeStr = `${seconds}s`;
+        }
+
+        countdownEl.textContent = timeStr;
+    }
+
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+})();
+</script>
+
+</body>
+</html>

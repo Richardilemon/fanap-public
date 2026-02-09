@@ -44,6 +44,12 @@ def index():
     return render_template('landing.html')
 
 
+@app.route('/pricing')
+def pricing():
+    """Pricing page"""
+    return render_template('pricing.html')
+
+
 @app.route('/dashboard')
 def dashboard():
     """Main dashboard page with real data"""

@@ -278,7 +278,7 @@ def get_fpl_context():
     # Hidden gems
     gems = service.get_hidden_gems(max_ownership=5.0, limit=5)
     if gems:
-        gems_str = ", ".join([f"{g['player_name']} (£{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5)" for g in gems])
+        gems_str = ", ".join([f"{g['player_name']} (£{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5, Gem Score: {g.get('gem_score', 'N/A')})" for g in gems])
         context_parts.append(f"Hidden Gems (under 5% ownership): {gems_str}")
 
     # Add top players by position for transfer recommendations (FROM DATABASE)
@@ -741,7 +741,7 @@ def generate_algorithmic_response(query_type: str, user_message: str) -> str:
         if gems:
             response += "**Hidden Gems (under 10% owned):**\n"
             for g in gems:
-                response += f"- {g['player_name']} ({g['team']}) - £{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5\n"
+                response += f"- {g['player_name']} ({g['team']}) - £{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5, Gem Score: {g.get('gem_score', 'N/A')}\n"
             response += "\n"
 
         if in_form:
@@ -758,7 +758,7 @@ def generate_algorithmic_response(query_type: str, user_message: str) -> str:
         if gems:
             response = "**Differentials (under 3% owned):**\n\n"
             for g in gems:
-                response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, only {g['ownership']}% owned, {g['points_last_5']} pts last 5\n"
+                response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, only {g['ownership']}% owned, {g['points_last_5']} pts last 5, Gem Score: {g.get('gem_score', 'N/A')}\n"
             return response
 
     return None  # Need AI for this query
@@ -875,7 +875,7 @@ def generate_fallback_response(user_message: str) -> str:
         if gems:
             response = "**Transfer Targets (Low Ownership, High Returns):**\n\n"
             for g in gems:
-                response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts (last 5 GWs)\n"
+                response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts (last 5 GWs), Gem Score: {g.get('gem_score', 'N/A')}\n"
             return response
 
     # Differential suggestions
@@ -884,7 +884,7 @@ def generate_fallback_response(user_message: str) -> str:
         if gems:
             response = "**Differential Picks (Under 3% Ownership):**\n\n"
             for g in gems:
-                response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, only {g['ownership']}% owned!\n"
+                response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, only {g['ownership']}% owned, Gem Score: {g.get('gem_score', 'N/A')}\n"
             return response
 
     # Top scorers
