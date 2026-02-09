@@ -9,6 +9,7 @@ on:
   workflow_dispatch:  # Allow manual trigger
 
 permissions:
+  contents: read
   issues: write
 
 jobs:
