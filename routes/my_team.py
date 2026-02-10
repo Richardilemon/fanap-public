@@ -153,8 +153,15 @@ def my_team():
             using_pending_picks = True
 
     if not my_team_data:
-        # Fall back to public endpoint for current/past GW
+        # Try current GW first, then next GW if current is finished
         my_team_data = client.get_team_picks(team_id, current_gw, force_refresh=force_refresh)
+
+        # If current GW is finished, try fetching next GW picks (shows pending team)
+        if current_gw_finished and my_team_data:
+            next_gw_data = client.get_team_picks(team_id, current_gw + 1, force_refresh=force_refresh)
+            if next_gw_data and next_gw_data.get('picks'):
+                my_team_data = next_gw_data
+                using_pending_picks = True
 
     team_info = client.get_team_info(team_id)
 
@@ -323,11 +330,15 @@ def my_team():
     squad_teams = list(set(p['team'] for p in starting_xi + subs))
     fdr_matrix = service.get_fixture_difficulty_matrix(5)
 
-    # Filter FDR to only show squad teams
+    # Filter FDR to only show squad teams and detect DGW teams
     squad_fdr = []
+    dgw_teams = set()
     for team_data in fdr_matrix.get('teams', []):
         if team_data['short_name'] in squad_teams:
             squad_fdr.append(team_data)
+        first_fix = team_data.get('fixtures', [None])[0]
+        if first_fix and first_fix.get('is_dgw'):
+            dgw_teams.add(team_data['short_name'])
 
     # Build team fixtures map for watchlist
     team_fixtures_map = {t['short_name']: t.get('fixtures', [])[:3] for t in fdr_matrix.get('teams', [])}
@@ -386,6 +397,7 @@ def my_team():
         watchlist=watchlist,
         squad_fdr=squad_fdr[:5],
         fdr_gameweeks=fdr_matrix.get('gameweeks', [])[:5],
+        dgw_teams=dgw_teams,
         active_page='my_team',
         is_authenticated=is_authenticated,
         using_pending_picks=using_pending_picks,
