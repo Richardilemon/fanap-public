@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}Crypto Payment | Fanap{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto py-12 px-4">
+    <div class="bg-card-dark border border-border-dark rounded-2xl p-6">
+        <!-- Header -->
+        <div class="text-center mb-6">
+            <span class="material-symbols-outlined text-primary text-4xl mb-2">currency_bitcoin</span>
+            <h1 class="text-xl font-condensed font-bold uppercase text-white">Crypto Payment</h1>
+            <p class="text-gray-400 text-sm mt-1">Send the exact amount to the address below</p>
+        </div>
+
+        <!-- Payment Details -->
+        <div class="space-y-4 mb-6">
+            <!-- Amount -->
+            <div class="bg-background-dark rounded-xl p-4">
+                <p class="text-gray-500 text-xs uppercase font-bold mb-1">Amount</p>
+                <div class="flex items-baseline gap-2">
+                    <span id="pay-amount" class="text-2xl font-bold text-white font-mono">{{ pay_amount }}</span>
+                    <span id="pay-currency" class="text-primary font-bold uppercase">{{ pay_currency }}</span>
+                </div>
+            </div>
+
+            <!-- Address -->
+            <div class="bg-background-dark rounded-xl p-4">
+                <p class="text-gray-500 text-xs uppercase font-bold mb-1">Send to Address</p>
+                <div class="flex items-center gap-2">
+                    <code id="pay-address" class="text-sm text-white font-mono break-all flex-1">{{ pay_address }}</code>
+                    <button onclick="copyAddress()" id="copy-btn" class="shrink-0 px-3 py-1.5 bg-primary/20 text-primary rounded-lg text-xs font-bold hover:bg-primary/30 transition-colors flex items-center gap-1">
+                        <span class="material-symbols-outlined text-sm">content_copy</span>
+                        Copy
+                    </button>
+                </div>
+            </div>
+
+            <!-- Countdown -->
+            <div class="bg-background-dark rounded-xl p-4 text-center">
+                <p class="text-gray-500 text-xs uppercase font-bold mb-1">Time Remaining</p>
+                <div id="countdown" class="text-2xl font-mono font-bold text-white">30:00</div>
+                <p class="text-gray-600 text-xs mt-1">Payment expires after 30 minutes</p>
+            </div>
+        </div>
+
+        <!-- Status -->
+        <div id="status-container" class="mb-6">
+            <div class="flex items-center gap-3 p-4 rounded-xl bg-yellow-500/10 border border-yellow-500/20">
+                <div id="status-icon" class="shrink-0">
+                    <span class="material-symbols-outlined text-yellow-500 animate-pulse">hourglass_top</span>
+                </div>
+                <div>
+                    <p id="status-text" class="text-white text-sm font-medium">Waiting for payment...</p>
+                    <p id="status-detail" class="text-gray-400 text-xs">Send the exact amount shown above</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Back link -->
+        <div class="text-center">
+            <a href="/pricing" class="text-gray-500 text-sm hover:text-white transition-colors">Back to pricing</a>
+        </div>
+    </div>
+</div>
+
+<script>
+const paymentId = '{{ payment_id }}';
+let countdownSeconds = 30 * 60; // 30 minutes
+let pollInterval;
+
+// Copy address
+function copyAddress() {
+    const address = document.getElementById('pay-address').textContent;
+    navigator.clipboard.writeText(address).then(() => {
+        const btn = document.getElementById('copy-btn');
+        btn.innerHTML = '<span class="material-symbols-outlined text-sm">check</span> Copied!';
+        setTimeout(() => {
+            btn.innerHTML = '<span class="material-symbols-outlined text-sm">content_copy</span> Copy';
+        }, 2000);
+    });
+}
+
+// Countdown timer
+function updateCountdown() {
+    if (countdownSeconds <= 0) {
+        document.getElementById('countdown').textContent = 'EXPIRED';
+        document.getElementById('countdown').classList.add('text-red-400');
+        clearInterval(pollInterval);
+        updateStatus('expired', 'Payment window expired', 'Please start a new payment');
+        return;
+    }
+    countdownSeconds--;
+    const mins = Math.floor(countdownSeconds / 60);
+    const secs = countdownSeconds % 60;
+    document.getElementById('countdown').textContent =
+        `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+// Status updates
+function updateStatus(status, text, detail) {
+    const container = document.getElementById('status-container');
+    const icon = document.getElementById('status-icon');
+    const statusText = document.getElementById('status-text');
+    const statusDetail = document.getElementById('status-detail');
+
+    statusText.textContent = text;
+    statusDetail.textContent = detail;
+
+    const wrapper = container.querySelector('div');
+
+    if (status === 'confirming' || status === 'sending') {
+        wrapper.className = 'flex items-center gap-3 p-4 rounded-xl bg-blue-500/10 border border-blue-500/20';
+        icon.innerHTML = '<span class="material-symbols-outlined text-blue-400 animate-spin">sync</span>';
+    } else if (status === 'confirmed' || status === 'finished') {
+        wrapper.className = 'flex items-center gap-3 p-4 rounded-xl bg-green-500/10 border border-green-500/20';
+        icon.innerHTML = '<span class="material-symbols-outlined text-green-400">check_circle</span>';
+        clearInterval(pollInterval);
+        // Redirect to dashboard after 3 seconds
+        setTimeout(() => { window.location.href = '/dashboard'; }, 3000);
+    } else if (status === 'expired' || status === 'failed') {
+        wrapper.className = 'flex items-center gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/20';
+        icon.innerHTML = '<span class="material-symbols-outlined text-red-400">error</span>';
+        clearInterval(pollInterval);
+    }
+}
+
+// Poll payment status
+async function pollStatus() {
+    try {
+        const resp = await fetch(`/subscribe/crypto/status/${paymentId}`);
+        const data = await resp.json();
+
+        switch (data.status) {
+            case 'waiting':
+                // Keep current state
+                break;
+            case 'confirming':
+            case 'sending':
+                updateStatus('confirming', 'Payment detected!', 'Waiting for blockchain confirmation...');
+                break;
+            case 'confirmed':
+            case 'finished':
+                updateStatus('confirmed', 'Payment confirmed!', 'Redirecting to dashboard...');
+                break;
+            case 'expired':
+                updateStatus('expired', 'Payment expired', 'Please start a new payment');
+                break;
+            case 'failed':
+                updateStatus('failed', 'Payment failed', 'Please try again or contact support');
+                break;
+        }
+    } catch (e) {
+        // Silently fail -- will retry on next poll
+    }
+}
+
+// Start timers
+setInterval(updateCountdown, 1000);
+pollInterval = setInterval(pollStatus, 10000);
+// Initial poll
+pollStatus();
+</script>
+{% endblock %}

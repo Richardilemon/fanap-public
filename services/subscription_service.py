@@ -1,0 +1,326 @@
+"""
+Subscription Service
+Manages freemium tiers, scout rate limiting, and subscription lifecycle.
+Follows manager_dna.py pattern -- direct psycopg2 via get_connection().
+"""
+import os
+import uuid
+import psycopg2
+from datetime import datetime, timedelta, date, timezone
+from typing import Dict, List, Optional
+from functools import wraps
+import logging
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# =========================================================================
+# CONSTANTS
+# =========================================================================
+EARLY_ADOPTER_LIMIT = 1000
+FREE_SCOUT_DAILY_LIMIT = 3
+
+PLAN_PRICES = {
+    'free':             {'monthly': 0,   'yearly': 0},
+    'gw_pass':          {'once': 100},                      # $1.00 / 48h
+    'premium_early':    {'monthly': 100, 'yearly': 2700},   # $1/mo, $27/yr
+    'premium_regular':  {'monthly': 300, 'yearly': 2700},   # $3/mo, $27/yr
+}
+
+PREMIUM_PLANS = ('premium_early', 'premium_regular', 'gw_pass')
+
+
+class SubscriptionService:
+    """Manages subscriptions, payments, and scout usage tracking."""
+
+    def __init__(self):
+        self.database_url = os.getenv("DATABASE_URL")
+        if not self.database_url:
+            raise ValueError("DATABASE_URL not found in environment")
+
+    # ------------------------------------------------------------------
+    # DB helpers (same pattern as manager_dna.py)
+    # ------------------------------------------------------------------
+    def get_connection(self):
+        return psycopg2.connect(self.database_url, sslmode='require')
+
+    def execute_query(self, query: str, params: tuple = None) -> List[Dict]:
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(query, params or ())
+            if cursor.description:
+                columns = [desc[0] for desc in cursor.description]
+                return [dict(zip(columns, row)) for row in cursor.fetchall()]
+            return []
+        finally:
+            conn.close()
+
+    def execute_write(self, query: str, params: tuple = None) -> Optional[int]:
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(query, params or ())
+            conn.commit()
+            try:
+                return cursor.fetchone()[0] if cursor.description else None
+            except Exception:
+                return None
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------------
+    # SUBSCRIPTION QUERIES
+    # ------------------------------------------------------------------
+    def get_user_subscription(self, user_id: int) -> Optional[Dict]:
+        """Get the current active subscription for a user."""
+        query = """
+            SELECT id, plan, status, billing_cycle, price_cents, currency,
+                   started_at, expires_at, cancelled_at, payment_provider,
+                   is_early_adopter, early_adopter_slot
+            FROM subscriptions
+            WHERE user_id = %s AND status IN ('active', 'past_due')
+            ORDER BY created_at DESC
+            LIMIT 1
+        """
+        rows = self.execute_query(query, (user_id,))
+        if not rows:
+            return None
+        sub = rows[0]
+        # Check expiry
+        if sub.get('expires_at') and sub['expires_at'] < datetime.now(timezone.utc):
+            self._expire_subscription(sub['id'])
+            return None
+        return sub
+
+    def has_active_premium(self, user_id: int) -> bool:
+        sub = self.get_user_subscription(user_id)
+        if not sub:
+            return False
+        return sub['plan'] in PREMIUM_PLANS and sub['status'] == 'active'
+
+    def _expire_subscription(self, subscription_id: int):
+        self.execute_write(
+            "UPDATE subscriptions SET status = 'expired', updated_at = NOW() WHERE id = %s",
+            (subscription_id,)
+        )
+
+    # ------------------------------------------------------------------
+    # SCOUT USAGE / RATE LIMITING
+    # ------------------------------------------------------------------
+    def get_session_fingerprint(self, flask_session) -> str:
+        """Get or create a stable session fingerprint for anonymous rate limiting."""
+        fp = flask_session.get('session_fingerprint')
+        if not fp:
+            fp = str(uuid.uuid4())
+            flask_session['session_fingerprint'] = fp
+        return fp
+
+    def check_scout_usage(self, session_id: str, user_id: int = None) -> Dict:
+        """Check how many scout messages remain today."""
+        # Premium users get unlimited
+        if user_id:
+            if self.has_active_premium(user_id):
+                return {'remaining': 999, 'is_premium': True, 'used_today': 0}
+
+        today = date.today()
+        query = """
+            SELECT COUNT(*) as cnt FROM scout_usage
+            WHERE session_id = %s AND usage_date = %s
+        """
+        rows = self.execute_query(query, (session_id, today))
+        used = rows[0]['cnt'] if rows else 0
+        remaining = max(0, FREE_SCOUT_DAILY_LIMIT - used)
+        return {'remaining': remaining, 'is_premium': False, 'used_today': used}
+
+    def record_scout_usage(self, session_id: str, user_id: int = None):
+        """Record a scout message usage."""
+        query = """
+            INSERT INTO scout_usage (session_id, user_id, usage_date, used_at)
+            VALUES (%s, %s, CURRENT_DATE, NOW())
+        """
+        self.execute_write(query, (session_id, user_id))
+
+    # ------------------------------------------------------------------
+    # EARLY ADOPTER
+    # ------------------------------------------------------------------
+    def get_early_adopter_slots_remaining(self) -> int:
+        query = """
+            SELECT COUNT(*) as cnt FROM subscriptions
+            WHERE is_early_adopter = TRUE AND status IN ('active', 'cancelled')
+        """
+        rows = self.execute_query(query)
+        taken = rows[0]['cnt'] if rows else 0
+        return max(0, EARLY_ADOPTER_LIMIT - taken)
+
+    def _get_next_early_adopter_slot(self) -> Optional[int]:
+        remaining = self.get_early_adopter_slots_remaining()
+        if remaining <= 0:
+            return None
+        return EARLY_ADOPTER_LIMIT - remaining + 1
+
+    # ------------------------------------------------------------------
+    # SUBSCRIPTION LIFECYCLE
+    # ------------------------------------------------------------------
+    def create_subscription(
+        self,
+        user_id: int,
+        plan: str,
+        payment_provider: str,
+        billing_cycle: str = 'monthly',
+        paystack_subscription_code: str = None,
+        paystack_customer_code: str = None
+    ) -> Optional[int]:
+        """Create a new subscription. Returns subscription ID."""
+        # Determine early adopter eligibility
+        is_early = False
+        slot = None
+        if plan == 'premium_early':
+            slot = self._get_next_early_adopter_slot()
+            if slot is None:
+                # No slots left -- upgrade to regular pricing
+                plan = 'premium_regular'
+            else:
+                is_early = True
+
+        price = PLAN_PRICES.get(plan, {}).get(billing_cycle, 0)
+
+        # Calculate expiry
+        now = datetime.now(timezone.utc)
+        if billing_cycle == 'monthly':
+            expires = now + timedelta(days=30)
+        elif billing_cycle == 'yearly':
+            expires = now + timedelta(days=365)
+        elif billing_cycle == 'once':
+            expires = now + timedelta(hours=48)
+        else:
+            expires = now + timedelta(days=30)
+
+        # Cancel any existing active subscriptions
+        self.execute_write(
+            "UPDATE subscriptions SET status = 'cancelled', cancelled_at = NOW(), updated_at = NOW() WHERE user_id = %s AND status = 'active'",
+            (user_id,)
+        )
+
+        query = """
+            INSERT INTO subscriptions (
+                user_id, plan, status, billing_cycle, price_cents, currency,
+                started_at, expires_at, payment_provider,
+                paystack_subscription_code, paystack_customer_code,
+                is_early_adopter, early_adopter_slot
+            ) VALUES (%s, %s, 'active', %s, %s, 'USD', NOW(), %s, %s, %s, %s, %s, %s)
+            RETURNING id
+        """
+        return self.execute_write(query, (
+            user_id, plan, billing_cycle, price, expires, payment_provider,
+            paystack_subscription_code, paystack_customer_code,
+            is_early, slot
+        ))
+
+    def activate_gw_pass(self, user_id: int, payment_provider: str) -> Optional[int]:
+        """Activate a 48-hour gameweek pass."""
+        return self.create_subscription(
+            user_id=user_id,
+            plan='gw_pass',
+            payment_provider=payment_provider,
+            billing_cycle='once'
+        )
+
+    def cancel_subscription(self, subscription_id: int):
+        """Cancel a subscription (keeps access until expiry)."""
+        self.execute_write(
+            "UPDATE subscriptions SET status = 'cancelled', cancelled_at = NOW(), updated_at = NOW() WHERE id = %s",
+            (subscription_id,)
+        )
+
+    # ------------------------------------------------------------------
+    # PAYMENTS
+    # ------------------------------------------------------------------
+    def record_payment(
+        self,
+        user_id: int,
+        amount_cents: int,
+        currency: str,
+        provider: str,
+        provider_reference: str = None,
+        provider_data: dict = None,
+        subscription_id: int = None,
+        crypto_currency: str = None,
+        crypto_amount: str = None,
+        crypto_address: str = None,
+        status: str = 'pending'
+    ) -> Optional[int]:
+        """Record a payment. Returns payment ID."""
+        import json as _json
+        query = """
+            INSERT INTO payments (
+                user_id, subscription_id, amount_cents, currency, status,
+                provider, provider_reference, provider_data,
+                crypto_currency, crypto_amount, crypto_address
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+        """
+        return self.execute_write(query, (
+            user_id, subscription_id, amount_cents, currency, status,
+            provider, provider_reference,
+            _json.dumps(provider_data) if provider_data else None,
+            crypto_currency, crypto_amount, crypto_address
+        ))
+
+    def update_payment_status(self, payment_id: int, status: str, provider_data: dict = None):
+        import json as _json
+        if provider_data:
+            self.execute_write(
+                "UPDATE payments SET status = %s, provider_data = %s, updated_at = NOW() WHERE id = %s",
+                (status, _json.dumps(provider_data), payment_id)
+            )
+        else:
+            self.execute_write(
+                "UPDATE payments SET status = %s, updated_at = NOW() WHERE id = %s",
+                (status, payment_id)
+            )
+
+    def get_payment_by_reference(self, provider_reference: str) -> Optional[Dict]:
+        query = "SELECT * FROM payments WHERE provider_reference = %s"
+        rows = self.execute_query(query, (provider_reference,))
+        return rows[0] if rows else None
+
+
+# =========================================================================
+# DECORATOR
+# =========================================================================
+def premium_required(feature=None):
+    """Decorator to gate routes behind premium subscription."""
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            from flask import session, redirect, url_for, flash
+            user_id = session.get('user_id')
+            if not user_id:
+                return redirect(url_for('subscription.pricing'))
+            try:
+                svc = get_subscription_service()
+                if not svc.has_active_premium(user_id):
+                    return redirect(url_for('subscription.pricing'))
+            except Exception as e:
+                logger.error(f"Error checking premium status: {e}")
+                # Don't block on subscription check failures
+            return f(*args, **kwargs)
+        return decorated_function
+    return decorator
+
+
+# =========================================================================
+# SINGLETON
+# =========================================================================
+_instance = None
+
+
+def get_subscription_service() -> SubscriptionService:
+    global _instance
+    if _instance is None:
+        _instance = SubscriptionService()
+    return _instance

@@ -27,6 +27,7 @@ from routes.scout import scout_bp
 from routes.transfers import transfers_bp
 from routes.settings import settings_bp
 from routes.rival import rival_bp
+from routes.subscription import subscription_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -36,18 +37,13 @@ app.register_blueprint(scout_bp)
 app.register_blueprint(transfers_bp)
 app.register_blueprint(settings_bp)
 app.register_blueprint(rival_bp)
+app.register_blueprint(subscription_bp)
 
 
 @app.route('/')
 def index():
     """Home page - landing page"""
     return render_template('landing.html')
-
-
-@app.route('/pricing')
-def pricing():
-    """Pricing page"""
-    return render_template('pricing.html')
 
 
 @app.route('/dashboard')
@@ -286,10 +282,26 @@ def inject_globals():
         except Exception:
             pass
 
+    # Subscription status
+    user_subscription = None
+    is_premium = False
+    user_id = session.get('user_id')
+    if user_id:
+        try:
+            from services.subscription_service import get_subscription_service
+            sub_svc = get_subscription_service()
+            user_subscription = sub_svc.get_user_subscription(user_id)
+            if user_subscription and user_subscription.get('plan') in ('premium_early', 'premium_regular', 'gw_pass'):
+                is_premium = True
+        except Exception:
+            pass
+
     context.update({
         'manager_name': manager_name,
         'team_name': team_name,
-        'team_connected': 'fpl_team_id' in session
+        'team_connected': 'fpl_team_id' in session,
+        'subscription': user_subscription,
+        'is_premium': is_premium,
     })
 
     return context

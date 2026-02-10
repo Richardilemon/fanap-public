@@ -1007,11 +1007,40 @@ def scout_chat():
     if not user_message:
         return jsonify({'error': 'No message provided'}), 400
 
+    # Rate limiting for free users
+    scout_remaining = None
+    try:
+        from services.subscription_service import get_subscription_service
+        sub_svc = get_subscription_service()
+        session_fp = sub_svc.get_session_fingerprint(session)
+        user_id = session.get('user_id')
+        usage = sub_svc.check_scout_usage(session_fp, user_id)
+
+        if not usage['is_premium'] and usage['remaining'] <= 0:
+            return jsonify({
+                'response': "You've used all 3 free AI Scout messages for today. Upgrade to Premium for unlimited access.\n\n[Upgrade to Premium](/pricing)",
+                'user_message': user_message,
+                'rate_limited': True,
+                'remaining': 0,
+            })
+        scout_remaining = usage['remaining'] if not usage['is_premium'] else None
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Scout rate limit check failed: {e}")
+        # Don't block on rate limit failures
+
     # Get conversation history
     history = session.get('scout_history', [])
 
     # Generate response
     ai_response = generate_ai_response(user_message, history)
+
+    # Record usage for non-premium users
+    try:
+        if scout_remaining is not None:
+            sub_svc.record_scout_usage(session_fp, session.get('user_id'))
+            scout_remaining = max(0, scout_remaining - 1)
+    except Exception:
+        pass
 
     # Update history
     history.append({'role': 'user', 'content': user_message})
@@ -1020,10 +1049,13 @@ def scout_chat():
     # Keep only last 10 messages
     session['scout_history'] = history[-10:]
 
-    return jsonify({
+    response_data = {
         'response': ai_response,
         'user_message': user_message
-    })
+    }
+    if scout_remaining is not None:
+        response_data['remaining'] = scout_remaining
+    return jsonify(response_data)
 
 
 @scout_bp.route('/scout/clear', methods=['POST'])
