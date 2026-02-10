@@ -790,7 +790,30 @@ class FPLDataService:
         return self.execute_query(query)
 
     def get_player_form(self, player_name, last_n_games=10):
-        """Get player's recent form"""
+        """Get player's recent form (resolves exact player first to avoid name collisions)"""
+        # First resolve the exact player_name from player_gameweek_stats
+        resolve_query = f"""
+            SELECT player_name FROM (
+                SELECT DISTINCT pgs.player_name,
+                    CASE
+                        WHEN p.web_name ILIKE %s THEN 1
+                        WHEN pgs.player_name ILIKE %s THEN 2
+                        ELSE 3
+                    END as priority
+                FROM player_gameweek_stats pgs
+                LEFT JOIN players p ON (p.first_name || ' ' || p.second_name) = pgs.player_name
+                                    OR p.web_name = pgs.player_name
+                WHERE (p.web_name ILIKE %s OR pgs.player_name ILIKE %s)
+                  AND pgs.season = '{self.CURRENT_SEASON}'
+            ) sub
+            ORDER BY priority, LENGTH(player_name)
+            LIMIT 1;
+        """
+        resolved = self.execute_query(resolve_query, (player_name, player_name, player_name, player_name))
+        if not resolved:
+            return []
+        exact_name = resolved[0]['player_name']
+
         query = f"""
             SELECT
                 gameweek,
@@ -804,13 +827,13 @@ class FPLDataService:
                 ROUND(expected_goals, 2) as xg,
                 ROUND(expected_assists, 2) as xa
             FROM player_gameweek_stats
-            WHERE player_name ILIKE %s
+            WHERE player_name = %s
               AND season = '{self.CURRENT_SEASON}'
               AND minutes > 0
             ORDER BY gameweek DESC
             LIMIT {last_n_games};
         """
-        return self.execute_query(query, (f'%{player_name}%',))
+        return self.execute_query(query, (exact_name,))
 
     def get_team_fixtures(self, team_name, next_n=5):
         """Get team's upcoming fixtures"""
@@ -1091,7 +1114,7 @@ class FPLDataService:
         ))
 
     def get_player_stats(self, player_name):
-        """Get detailed stats for a single player"""
+        """Get detailed stats for a single player (exact match prioritized over substring)"""
         query = f"""
             WITH total_mgrs AS (
                 SELECT COALESCE(total_players, 10000000) as total
@@ -1122,30 +1145,42 @@ class FPLDataService:
                 CASE
                     WHEN p.web_name ILIKE %s THEN 1
                     WHEN pgs.player_name ILIKE %s THEN 2
-                    ELSE 3
+                    WHEN pgs.player_name ILIKE %s THEN 3
+                    ELSE 4
                 END as match_priority
             FROM player_gameweek_stats pgs
             LEFT JOIN players p ON (p.first_name || ' ' || p.second_name) = pgs.player_name
                                 OR p.web_name = pgs.player_name
             LEFT JOIN teams t ON p.team_code = t.code AND t.season = '{self.CURRENT_SEASON}'
-            WHERE (pgs.player_name ILIKE %s OR p.web_name ILIKE %s)
+            WHERE (p.web_name ILIKE %s
+                   OR pgs.player_name ILIKE %s
+                   OR pgs.player_name ILIKE %s)
               AND pgs.season = '{self.CURRENT_SEASON}'
             GROUP BY pgs.player_name, t.short_name, pgs.player_team_name, p.position, p.web_name
             ORDER BY match_priority, SUM(pgs.total_points) DESC
             LIMIT 1;
         """
-        result = self.execute_query(query, (player_name, player_name, f'%{player_name}%', f'%{player_name}%'))
+        result = self.execute_query(query, (
+            player_name, player_name, f'%{player_name}%',
+            player_name, player_name, f'%{player_name}%'
+        ))
         return result[0] if result else None
 
     def get_player_fixtures(self, player_name, next_n=5):
-        """Get player's upcoming fixtures"""
+        """Get player's upcoming fixtures (exact match prioritized)"""
         query = f"""
             WITH player_team_info AS (
                 SELECT t.id as team_id, t.name as team_name, t.short_name
                 FROM players p
                 JOIN teams t ON p.team_code = t.code AND t.season = '{self.CURRENT_SEASON}'
-                WHERE (p.first_name || ' ' || p.second_name) ILIKE %s
-                   OR p.web_name ILIKE %s
+                WHERE p.web_name ILIKE %s
+                   OR (p.first_name || ' ' || p.second_name) ILIKE %s
+                ORDER BY
+                    CASE
+                        WHEN p.web_name ILIKE %s THEN 1
+                        WHEN (p.first_name || ' ' || p.second_name) ILIKE %s THEN 2
+                        ELSE 3
+                    END
                 LIMIT 1
             ),
             next_gameweeks AS (
@@ -1189,7 +1224,7 @@ class FPLDataService:
             FROM player_fixtures pf
             ORDER BY pf.gameweek;
         """
-        return self.execute_query(query, (f'%{player_name}%', f'%{player_name}%'))
+        return self.execute_query(query, (player_name, player_name, player_name, player_name))
 
 
 # Singleton instance for convenience

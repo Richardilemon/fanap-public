@@ -424,7 +424,7 @@
                                     </div>
                                     <div>
                                         <div class="font-bold text-white group-hover:text-primary transition-colors">{{ player.player_name }}</div>
-                                        <div class="text-[11px] text-gray-500">{{ player.team }}</div>
+                                        <div class="text-[11px] text-gray-500">{{ player.team }}{% if player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %}</div>
                                     </div>
                                 </a>
                             </td>
@@ -512,7 +512,7 @@
                     <div class="flex justify-between items-start mb-2">
                         <div>
                             <a href="{{ url_for('analysis.player_research', name=diff.player_name) }}" class="text-white font-bold text-sm group-hover:text-primary transition-colors">{{ diff.player_name }}</a>
-                            <p class="text-[10px] text-gray-400">{{ diff.team }}</p>
+                            <p class="text-[10px] text-gray-400">{{ diff.team }}{% if diff.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %}</p>
                         </div>
                         <div class="flex items-center gap-1">
                             <span class="text-white font-bold text-sm">£{{ diff.current_price }}m</span>

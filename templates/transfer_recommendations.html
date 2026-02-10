@@ -91,7 +91,7 @@
                                class="text-white font-bold text-lg hover:text-primary transition-colors">
                                 {{ pair.out_player.player_name }}
                             </a>
-                            <div class="text-gray-400 text-xs">{{ pair.out_player.team }} · {{ pair.out_player.position }}</div>
+                            <div class="text-gray-400 text-xs">{{ pair.out_player.team }}{% if pair.out_player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %} · {{ pair.out_player.position }}</div>
                         </div>
                         <div class="text-right">
                             <div class="text-white font-bold">£{{ pair.out_player.price }}m</div>
@@ -138,7 +138,7 @@
                                class="text-white font-bold text-lg hover:text-primary transition-colors">
                                 {{ pair.in_player.player_name }}
                             </a>
-                            <div class="text-gray-400 text-xs">{{ pair.in_player.team }} · {{ pair.in_player.position }}</div>
+                            <div class="text-gray-400 text-xs">{{ pair.in_player.team }}{% if pair.in_player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %} · {{ pair.in_player.position }}</div>
                         </div>
                         <div class="text-right">
                             <div class="text-white font-bold">£{{ pair.in_player.price }}m</div>
@@ -268,7 +268,7 @@
                            class="text-white font-medium hover:text-primary transition-colors">
                             {{ player.player_name }}
                         </a>
-                        <div class="text-[10px] text-gray-500">{{ player.team }} · {{ player.position }} · £{{ player.price }}m</div>
+                        <div class="text-[10px] text-gray-500">{{ player.team }}{% if player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %} · {{ player.position }} · £{{ player.price }}m</div>
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -322,7 +322,7 @@
                                class="text-white font-medium hover:text-primary transition-colors">
                                 {{ player.player_name }}
                             </a>
-                            <div class="text-[10px] text-gray-500">{{ player.team }} · £{{ player.price }}m · {{ player.ownership }}%</div>
+                            <div class="text-[10px] text-gray-500">{{ player.team }}{% if player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %} · £{{ player.price }}m · {{ player.ownership }}%</div>
                         </div>
                     </div>
                     <div class="text-right">

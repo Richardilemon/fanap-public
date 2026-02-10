@@ -121,7 +121,7 @@
                     </div>
                     <div class="text-center">
                         <p class="text-white text-xs font-medium group-hover:text-primary transition-colors">{{ player.name }}</p>
-                        <p class="text-[10px] text-gray-500">{{ player.team }} · {{ player.points }}pts</p>
+                        <p class="text-[10px] text-gray-500">{{ player.team }}{% if player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %} · {{ player.points }}pts</p>
                     </div>
                 </a>
                 {% endfor %}
@@ -156,7 +156,7 @@
                             {% endif %}
                         </div>
                         <div class="flex items-center gap-2 text-[10px] text-gray-500">
-                            <span>{{ player.team }}</span>
+                            <span>{{ player.team }}{% if player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %}</span>
                             <span>•</span>
                             <span>{{ player.position }}</span>
                             <span>•</span>

@@ -144,7 +144,7 @@
                     <td class="py-3 px-2">
                         <a href="{{ url_for('analysis.player_research', name=gem.player_name) }}" class="block">
                             <div class="font-bold text-white group-hover:text-primary transition-colors">{{ gem.player_name }}</div>
-                            <div class="text-[10px] text-gray-500 uppercase">{{ gem.team }} · {{ gem.position or '?' }}</div>
+                            <div class="text-[10px] text-gray-500 uppercase">{{ gem.team }}{% if gem.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold normal-case">DGW</span>{% endif %} · {{ gem.position or '?' }}</div>
                         </a>
                     </td>
                     <td class="py-3 px-2 text-right text-white font-medium">£{{ gem.current_price }}m</td>

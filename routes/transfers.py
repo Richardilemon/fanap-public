@@ -163,9 +163,13 @@ def transfers():
 
     # Build team fixtures map (keyed by short_name to match player data)
     team_fixtures_map = {}
+    dgw_teams = set()
     for team_data in fdr_matrix.get('teams', []):
         short_name = team_data.get('short_name', '')
         team_fixtures_map[short_name] = team_data.get('fixtures', [])[:5]
+        first_fix = team_data.get('fixtures', [None])[0]
+        if first_fix and first_fix.get('is_dgw'):
+            dgw_teams.add(short_name)
 
     # Add fixtures and predicted points to top players
     for player in top_players:
@@ -357,6 +361,7 @@ def transfers():
         timing_intel=timing_intel,
         player_search=player_search,
         search_query=search_query,
+        dgw_teams=dgw_teams,
         active_page='transfers'
     )
 
@@ -420,6 +425,14 @@ def transfer_recommendations():
     }
     archetype_desc = archetype_descriptions.get(dna_archetype, 'Balanced approach')
 
+    # Get DGW teams for badge display
+    fdr_matrix = cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
+    rec_dgw_teams = set()
+    for team_data in fdr_matrix.get('teams', []):
+        first_fix = team_data.get('fixtures', [None])[0]
+        if first_fix and first_fix.get('is_dgw'):
+            rec_dgw_teams.add(team_data['short_name'])
+
     return render_template(
         'transfer_recommendations.html',
         gameweek=current_gw,
@@ -427,5 +440,6 @@ def transfer_recommendations():
         team_name=team_name,
         dna_archetype=dna_archetype,
         archetype_description=archetype_desc,
+        dgw_teams=rec_dgw_teams,
         active_page='transfers'
     )

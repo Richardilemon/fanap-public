@@ -93,9 +93,14 @@ def discovery():
 
     # Map team fixtures from FDR matrix (use short_name to match hidden gems)
     team_fixtures_map = {}
+    dgw_teams = set()
     for team_data in fdr_matrix.get('teams', []):
         short_name = team_data.get('short_name', '')
         team_fixtures_map[short_name] = team_data.get('fixtures', [])[:3]
+        # Check if first fixture is a DGW
+        first_fix = team_data.get('fixtures', [None])[0]
+        if first_fix and first_fix.get('is_dgw'):
+            dgw_teams.add(short_name)
 
     # Get watchlist and player ID mapping
     watchlist = session.get('watchlist', [])
@@ -125,6 +130,7 @@ def discovery():
         max_ownership=max_ownership,
         position=position,
         watchlist=watchlist,
+        dgw_teams=dgw_teams,
         active_page='analysis',
         active_sub='discovery'
     )
