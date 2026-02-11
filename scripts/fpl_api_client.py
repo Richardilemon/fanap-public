@@ -5,8 +5,14 @@ Fetches data from the official Fantasy Premier League API
 import requests
 import time
 import logging
+import hashlib
+import base64
+import secrets
+import json
+import re
 from typing import Dict, List, Optional
 from datetime import datetime, timedelta
+from urllib.parse import urlparse, parse_qs
 
 logger = logging.getLogger(__name__)
 
@@ -78,10 +84,12 @@ class FPLAPIClient:
     def __init__(self):
         self.session = requests.Session()
         self.session.headers.update({
-            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
+            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+                          'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36'
         })
         self.logged_in = False
         self.user_info = None
+        self.jwt_token = None
 
     def get_user_info(self) -> Optional[Dict]:
         """
@@ -364,6 +372,10 @@ class FPLAPIClient:
             if bust_cache:
                 headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
                 headers['Pragma'] = 'no-cache'
+
+            # Add JWT auth header for authenticated endpoints
+            if self.jwt_token:
+                headers['x-api-authorization'] = f'Bearer {self.jwt_token}'
 
             response = self.session.get(url, params=params, headers=headers, timeout=30)
             response.raise_for_status()

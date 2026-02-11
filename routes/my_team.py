@@ -6,8 +6,6 @@ from services.fpl_data import get_fpl_service
 from datetime import datetime
 import sys
 import os
-import pickle
-import base64
 import logging
 
 # Add scripts to path for FPL API client
@@ -31,22 +29,18 @@ def get_fpl_client() -> FPLAPIClient:
 
 
 def get_authenticated_client() -> FPLAPIClient:
-    """Get an authenticated FPL client from session cookies"""
-    if 'fpl_session_cookies' not in session:
+    """Get an authenticated FPL client from session JWT"""
+    if 'fpl_jwt_token' not in session:
         return None
 
     try:
-        # Create a new client and restore session cookies
         client = FPLAPIClient()
-        cookies_data = base64.b64decode(session['fpl_session_cookies'])
-        cookies = pickle.loads(cookies_data)
-        client.session.cookies.update(cookies)
+        client.jwt_token = session['fpl_jwt_token']
         client.logged_in = True
         return client
     except Exception as e:
         print(f"Error restoring FPL session: {e}")
-        # Clear invalid session data
-        session.pop('fpl_session_cookies', None)
+        session.pop('fpl_jwt_token', None)
         session.pop('fpl_logged_in', None)
         return None
 
@@ -106,7 +100,7 @@ def my_team():
             session['fpl_team_id'] = team_id  # Store for other features
         else:
             flash('Could not fetch your team info. Please login again.', 'error')
-            session.pop('fpl_session_cookies', None)
+            session.pop('fpl_jwt_token', None)
             session.pop('fpl_logged_in', None)
             return redirect(url_for('my_team.connect'))
     else:
@@ -145,7 +139,7 @@ def my_team():
     my_team_data = None
     using_pending_picks = False
 
-    if is_authenticated and current_gw_finished:
+    if is_authenticated:
         # Try to get pending picks for next gameweek via my-team endpoint
         pending_data = auth_client.get_my_team(team_id)
         if pending_data and 'picks' in pending_data:
@@ -476,7 +470,7 @@ def connect():
 def disconnect():
     """Disconnect team and logout"""
     session.pop('fpl_team_id', None)
-    session.pop('fpl_session_cookies', None)
+    session.pop('fpl_jwt_token', None)
     session.pop('fpl_logged_in', None)
     session.pop('team_last_updated', None)
     flash('Team disconnected.', 'info')
