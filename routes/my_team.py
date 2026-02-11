@@ -228,6 +228,13 @@ def my_team():
     # Get team summary
     entry_history = my_team_data.get('entry_history', {})
 
+    # Fallback: if entry_history is empty (e.g. authenticated my-team endpoint or next GW),
+    # use the latest entry from team history
+    if not entry_history.get('value'):
+        team_history_data = client.get_team_history(team_id)
+        if team_history_data and team_history_data.get('current'):
+            entry_history = team_history_data['current'][-1]
+
     # Get free transfers info
     ft_info = client.get_free_transfers(team_id)
 
@@ -236,8 +243,8 @@ def my_team():
         'overall_rank': team_info.get('summary_overall_rank', 0),
         'team_value': entry_history.get('value', 0) / 10,
         'bank': entry_history.get('bank', 0) / 10,
-        'gw_points': entry_history.get('points', 0),
-        'gw_rank': entry_history.get('rank', 0),
+        'gw_points': None if using_pending_picks else entry_history.get('points', 0),
+        'gw_rank': None if using_pending_picks else entry_history.get('rank', 0),
         'team_name': team_info.get('name', 'My Team'),
         'manager_name': f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}",
         'transfers_made': team_info.get('last_deadline_total_transfers', 0),
@@ -249,11 +256,18 @@ def my_team():
         'chip_active': ft_info.get('chip_active', False),
     }
 
-    # Get team history for chips
+    # Get team history for chips and GW points history
     team_history = client.get_team_history(team_id)
     chips_data = []
+    gw_history = []
     if team_history:
         chips_data = team_history.get('chips', [])
+        # Get all completed GWs, most recent first
+        # Enrich with average score from bootstrap events
+        gw_avg_map = {e['id']: e.get('average_entry_score', 0) for e in bootstrap.get('events', [])}
+        for entry in team_history.get('current', []):
+            entry['average'] = gw_avg_map.get(entry.get('event'), 0)
+        gw_history = list(reversed(team_history.get('current', [])))
 
     # Determine which half of season we're in (GW 1-19 = first half, GW 20-38 = second half)
     is_second_half = current_gw >= 20
@@ -337,6 +351,39 @@ def my_team():
     # Build team fixtures map for watchlist
     team_fixtures_map = {t['short_name']: t.get('fixtures', [])[:3] for t in fdr_matrix.get('teams', [])}
 
+    # Calculate predicted team points for next GW
+    predicted_team_points = 0.0
+    for player in starting_xi:
+        ppg = float(player.get('form', 0) or 0)
+        team_short = player['team']
+        fixtures = team_fixtures_map.get(team_short, [])
+        # Only count next GW fixtures (multiple if DGW)
+        if fixtures:
+            next_gw = fixtures[0].get('gameweek')
+            next_gw_fixtures = [f for f in fixtures if f.get('gameweek') == next_gw]
+        else:
+            next_gw_fixtures = []
+
+        if next_gw_fixtures:
+            player_pred = 0.0
+            for fix in next_gw_fixtures:
+                fdr = fix.get('difficulty', 3)
+                if fdr <= 2:
+                    multiplier = 1.3
+                elif fdr == 3:
+                    multiplier = 1.0
+                else:
+                    multiplier = 0.75
+                player_pred += ppg * multiplier
+        else:
+            player_pred = ppg
+
+        # Apply captain multiplier
+        player_pred *= player.get('multiplier', 1)
+        predicted_team_points += player_pred
+
+    predicted_team_points = round(predicted_team_points, 1)
+
     # Get watchlist players
     watchlist_ids = session.get('watchlist', [])
     watchlist = []
@@ -397,6 +444,9 @@ def my_team():
         using_pending_picks=using_pending_picks,
         team_score=team_score,
         manager_dna_status=manager_dna_status,
+        team_fixtures_map=team_fixtures_map,
+        predicted_team_points=predicted_team_points,
+        gw_history=gw_history,
         data_age=data_age,
         last_updated=last_updated_display
     )

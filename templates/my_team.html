@@ -63,6 +63,15 @@
     <div class="lg:col-span-8 flex flex-col gap-6">
         <!-- Football Pitch -->
         <div class="relative w-full aspect-[4/5] md:aspect-[16/11] rounded-2xl overflow-hidden border border-emerald-800 shadow-2xl pitch-gradient pitch-lines flex flex-col justify-between p-4 py-6 md:py-8">
+            <!-- Predicted Points Badge -->
+            {% if predicted_team_points %}
+            <div class="absolute top-3 right-3 z-20 bg-black/60 backdrop-blur border border-primary/40 rounded-lg px-3 py-1.5 text-center">
+                <p class="text-[9px] text-gray-400 uppercase tracking-wider">Predicted</p>
+                <p class="text-primary text-lg font-bold leading-tight">{{ predicted_team_points }}</p>
+                <p class="text-[9px] text-gray-500">pts</p>
+            </div>
+            {% endif %}
+
             <!-- Pitch decorations -->
             <div class="absolute inset-0 pointer-events-none opacity-20 flex items-center justify-center">
                 <div class="w-full h-[1px] bg-white absolute top-1/2"></div>
@@ -106,12 +115,12 @@
             <div class="flex justify-between md:justify-start md:gap-8 overflow-x-auto pb-2 md:pb-0">
                 {% for player in subs %}
                 <a href="{{ url_for('analysis.player_research', name=player.name) }}" class="flex flex-col items-center gap-1 opacity-70 hover:opacity-100 transition-opacity cursor-pointer min-w-[80px] group">
-                    <div class="relative">
-                        <div class="bg-gray-700 text-gray-300 p-1.5 rounded-t-sm">
-                            <span class="material-symbols-outlined text-2xl">checkroom</span>
+                    <div class="flex flex-col items-center">
+                        <div class="bg-gray-700 text-gray-300 px-3 py-1.5 rounded-t-sm flex items-center justify-center min-w-[44px]">
+                            <span class="text-xs font-bold">{{ player.team }}</span>
                         </div>
                         <!-- Position badge -->
-                        <div class="absolute -top-1 -left-1 text-[8px] font-bold px-1 py-0.5 rounded
+                        <div class="text-[8px] font-bold px-1.5 py-0.5 w-full text-center
                             {% if player.position == 'GKP' %}bg-yellow-500 text-black
                             {% elif player.position == 'DEF' %}bg-blue-500 text-white
                             {% elif player.position == 'MID' %}bg-green-500 text-white
@@ -121,7 +130,22 @@
                     </div>
                     <div class="text-center">
                         <p class="text-white text-xs font-medium group-hover:text-primary transition-colors">{{ player.name }}</p>
-                        <p class="text-[10px] text-gray-500">{{ player.team }}{% if player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %} · {{ player.points }}pts</p>
+                        <p class="text-[10px] text-gray-500">{{ player.points }}pts</p>
+                        {% if team_fixtures_map is defined and player.team in team_fixtures_map %}
+                        {% set next_gw_fixtures = team_fixtures_map[player.team] | selectattr('gameweek', 'equalto', team_fixtures_map[player.team][0].gameweek) | list if team_fixtures_map[player.team] else [] %}
+                        <div class="flex justify-center gap-0.5 mt-0.5">
+                            {% for fix in next_gw_fixtures %}
+                            <div class="rounded px-1 py-0.5 text-[7px] font-bold leading-tight
+                                {% if fix.difficulty <= 2 %}bg-fdr-1 text-black
+                                {% elif fix.difficulty == 3 %}bg-fdr-3 text-black
+                                {% elif fix.difficulty == 4 %}bg-fdr-4 text-white
+                                {% else %}bg-fdr-5 text-white{% endif %}"
+                                title="GW{{ fix.gameweek }} - {{ fix.opponent }} ({{ fix.venue }})">
+                                {{ fix.opponent[:3] }}({{ fix.venue[0] }})
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
                     </div>
                 </a>
                 {% endfor %}
@@ -198,6 +222,49 @@
             </div>
             {% endif %}
         </div>
+
+        <!-- Gameweek Points History -->
+        {% if gw_history %}
+        <div class="bg-card-dark border border-border-dark rounded-xl p-4">
+            <h3 class="text-gray-400 text-sm font-medium mb-4 uppercase tracking-wider flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary text-lg">timeline</span>
+                Gameweek History
+            </h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-gray-500 text-[10px] uppercase tracking-wider">
+                            <th class="text-left pb-2 font-medium">GW</th>
+                            <th class="text-right pb-2 font-medium">Pts</th>
+                            <th class="text-right pb-2 font-medium">Avg</th>
+                            <th class="text-right pb-2 font-medium">Rank</th>
+                            <th class="text-right pb-2 font-medium">Overall</th>
+                            <th class="text-right pb-2 font-medium">Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for gw in gw_history %}
+                        <tr class="border-t border-border-dark {{ 'bg-primary/5' if gw.event == gameweek else '' }}">
+                            <td class="py-2 text-white font-medium">
+                                {{ gw.event }}
+                                {% if gw.event == gameweek %}
+                                <span class="text-[8px] bg-primary/20 text-primary px-1 py-0.5 rounded font-bold ml-1">LIVE</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-2 text-right">
+                                <span class="font-bold {{ 'text-green-400' if gw.points >= 60 else 'text-primary' if gw.points >= 45 else 'text-white' }}">{{ gw.points }}</span>
+                            </td>
+                            <td class="py-2 text-right text-gray-500">{{ gw.average if gw.average else '-' }}</td>
+                            <td class="py-2 text-right text-gray-400">{{ "{:,}".format(gw.rank) if gw.rank else '-' }}</td>
+                            <td class="py-2 text-right text-gray-400">{{ "{:,}".format(gw.overall_rank) if gw.overall_rank else '-' }}</td>
+                            <td class="py-2 text-right text-gray-500">£{{ "%.1f"|format(gw.value / 10) }}m</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
     </div>
 
     <!-- Sidebar -->
@@ -378,7 +445,7 @@
             <div class="grid grid-cols-2 gap-3 mb-4">
                 <div class="bg-background-dark/50 p-3 rounded-lg border border-border-dark">
                     <p class="text-gray-400 text-xs uppercase tracking-wider mb-1">GW {{ gameweek }} Pts</p>
-                    <p class="text-white text-lg font-bold">{{ summary.gw_points }}</p>
+                    <p class="text-white text-lg font-bold">{{ summary.gw_points if summary.gw_points is not none else '-' }}</p>
                 </div>
                 <div class="bg-background-dark/50 p-3 rounded-lg border border-border-dark">
                     <p class="text-gray-400 text-xs uppercase tracking-wider mb-1">GW Rank</p>

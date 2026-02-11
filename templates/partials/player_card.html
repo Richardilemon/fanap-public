@@ -1,9 +1,9 @@
 {# Player card for pitch display #}
 <a href="{{ url_for('analysis.player_research', name=player.name) }}" class="flex flex-col items-center gap-1 group cursor-pointer hover:scale-105 transition-transform">
     <div class="relative">
-        {# Jersey with team-based color #}
-        <div class="bg-gray-700 text-white p-2 rounded-t-md shadow-lg border border-gray-600">
-            <span class="material-symbols-outlined text-3xl md:text-4xl">checkroom</span>
+        {# Team short name badge #}
+        <div class="bg-gray-700 text-white px-3 py-2 rounded-t-md shadow-lg border border-gray-600 flex items-center justify-center min-w-[48px] md:min-w-[56px]">
+            <span class="text-sm md:text-base font-bold tracking-wide">{{ player.team }}</span>
         </div>
         {# Captain badge #}
         {% if player.is_captain %}
@@ -18,9 +18,22 @@
     </div>
     <div class="bg-card-dark/90 backdrop-blur border border-border-dark rounded px-2 md:px-3 py-1 text-center min-w-[70px] md:min-w-[90px]">
         <p class="text-white text-[10px] md:text-xs font-bold truncate group-hover:text-primary transition-colors">{{ player.name }}</p>
-        <div class="flex justify-center items-center gap-1 text-[9px] md:text-[10px] text-gray-400">
-            <span>{{ player.team }}{% if dgw_teams is defined and player.team in dgw_teams %} <span class="text-[7px] bg-amber-500/20 text-amber-400 px-0.5 rounded font-bold">DGW</span>{% endif %}</span>
-            <span class="text-primary font-bold">{{ player.points }}pts</span>
+        <p class="text-primary text-[9px] md:text-[10px] font-bold">{{ player.points }}pts</p>
+        {# Next fixture badges #}
+        {% if team_fixtures_map is defined and player.team in team_fixtures_map %}
+        {% set next_gw_fixtures = team_fixtures_map[player.team] | selectattr('gameweek', 'equalto', team_fixtures_map[player.team][0].gameweek) | list if team_fixtures_map[player.team] else [] %}
+        <div class="flex justify-center gap-0.5 mt-0.5">
+            {% for fix in next_gw_fixtures %}
+            <div class="rounded px-1 py-0.5 text-[7px] md:text-[8px] font-bold leading-tight
+                {% if fix.difficulty <= 2 %}bg-fdr-1 text-black
+                {% elif fix.difficulty == 3 %}bg-fdr-3 text-black
+                {% elif fix.difficulty == 4 %}bg-fdr-4 text-white
+                {% else %}bg-fdr-5 text-white{% endif %}"
+                title="GW{{ fix.gameweek }} - {{ fix.opponent }} ({{ fix.venue }})">
+                {{ fix.opponent[:3] }}({{ fix.venue[0] }})
+            </div>
+            {% endfor %}
         </div>
+        {% endif %}
     </div>
 </a>
