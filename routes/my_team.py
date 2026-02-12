@@ -20,6 +20,42 @@ my_team_bp = Blueprint('my_team', __name__)
 _fpl_client = None
 
 
+def _persist_watchlist():
+    """Save session watchlist to DB if user_id is available"""
+    user_id = session.get('user_id')
+    if not user_id:
+        return
+    try:
+        from services.manager_dna import get_dna_service
+        dna_service = get_dna_service()
+        dna_service.save_watchlist(user_id, session.get('watchlist', []))
+    except Exception as e:
+        logger.error(f"Error persisting watchlist: {e}")
+
+
+def _sync_watchlist_from_db():
+    """On login/connect, merge DB watchlist with session watchlist"""
+    user_id = session.get('user_id')
+    if not user_id:
+        return
+    try:
+        from services.manager_dna import get_dna_service
+        dna_service = get_dna_service()
+        db_watchlist = dna_service.get_watchlist(user_id)
+        session_watchlist = session.get('watchlist', [])
+        # Union, preserving order (session first, then DB additions)
+        merged = list(session_watchlist)
+        for pid in db_watchlist:
+            if pid not in merged:
+                merged.append(pid)
+        session['watchlist'] = merged
+        session.modified = True
+        # Save merged result back to DB
+        dna_service.save_watchlist(user_id, merged)
+    except Exception as e:
+        logger.error(f"Error syncing watchlist from DB: {e}")
+
+
 def get_fpl_client() -> FPLAPIClient:
     """Get shared FPL client"""
     global _fpl_client
@@ -492,7 +528,21 @@ def connect():
                     logger.error(f"Error creating user for DNA tracking: {e}")
                     flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})!", 'success')
             else:
+                # No email — try to restore user_id from previous sessions via team_id
+                try:
+                    from services.manager_dna import get_dna_service
+                    dna_service = get_dna_service()
+                    existing_user = dna_service.get_user_by_team_id(team_id)
+                    if existing_user:
+                        session['user_id'] = existing_user['id']
+                        session['user_email'] = existing_user.get('email', '')
+                        logger.info(f"Restored user {existing_user['id']} via team_id {team_id}")
+                except Exception as e:
+                    logger.error(f"Error restoring user by team_id: {e}")
                 flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})!", 'success')
+
+            # Sync watchlist from DB after connect
+            _sync_watchlist_from_db()
 
             # Handle Remember Me cookie
             response = make_response(redirect(url_for('my_team.my_team')))
@@ -562,6 +612,7 @@ def watchlist_add(player_id):
         watchlist.append(player_id)
         session['watchlist'] = watchlist
         session.modified = True
+        _persist_watchlist()
     # Return JSON for AJAX calls
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return {'status': 'added', 'player_id': player_id}
@@ -576,6 +627,7 @@ def watchlist_remove(player_id):
         watchlist.remove(player_id)
         session['watchlist'] = watchlist
         session.modified = True
+        _persist_watchlist()
     # Return JSON for AJAX calls
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return {'status': 'removed', 'player_id': player_id}
@@ -614,7 +666,8 @@ def watchlist_add_by_name():
     if player_id not in watchlist:
         watchlist.append(player_id)
         session['watchlist'] = watchlist
-        session.modified = True  # Ensure Flask persists the session change
+        session.modified = True
+        _persist_watchlist()
         flash(f'{player_name} added to watchlist', 'success')
     else:
         flash(f'{player_name} already in watchlist', 'info')

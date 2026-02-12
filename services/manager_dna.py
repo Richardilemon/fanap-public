@@ -130,6 +130,34 @@ class ManagerDNAService:
         return results[0] if results else None
 
     # =========================================================================
+    # WATCHLIST PERSISTENCE
+    # =========================================================================
+
+    def get_watchlist(self, user_id: int) -> List[int]:
+        """Read watchlist from users.settings JSONB column"""
+        query = "SELECT settings->'watchlist' AS watchlist FROM users WHERE id = %s"
+        results = self.execute_query(query, (user_id,))
+        if results and results[0].get('watchlist'):
+            wl = results[0]['watchlist']
+            if isinstance(wl, str):
+                wl = json.loads(wl)
+            return [int(pid) for pid in wl] if isinstance(wl, list) else []
+        return []
+
+    def save_watchlist(self, user_id: int, watchlist: List[int]) -> None:
+        """Write watchlist to users.settings JSONB column via jsonb_set"""
+        query = """
+            UPDATE users
+            SET settings = jsonb_set(
+                COALESCE(settings, '{}'),
+                '{watchlist}',
+                %s::jsonb
+            )
+            WHERE id = %s
+        """
+        self.execute_write(query, (json.dumps(watchlist), user_id))
+
+    # =========================================================================
     # DECISION TRACKING
     # =========================================================================
 

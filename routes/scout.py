@@ -661,7 +661,9 @@ def handle_watchlist_command(query_type: str, message: str) -> str:
 
         watchlist.append(player['id'])
         session['watchlist'] = watchlist
-        session.modified = True  # Mark session as modified for Flask to persist
+        session.modified = True
+        from routes.my_team import _persist_watchlist
+        _persist_watchlist()
 
         return f"**Added to watchlist:** {player['name']} ({player['team']})\n\n" \
                f"- Price: £{player['price']}m\n" \
@@ -683,7 +685,9 @@ def handle_watchlist_command(query_type: str, message: str) -> str:
 
         watchlist.remove(player['id'])
         session['watchlist'] = watchlist
-        session.modified = True  # Mark session as modified for Flask to persist
+        session.modified = True
+        from routes.my_team import _persist_watchlist
+        _persist_watchlist()
 
         return f"**Removed from watchlist:** {player['name']} ({player['team']})\n\n" \
                f"*You now have {len(watchlist)} players on your watchlist.*"
