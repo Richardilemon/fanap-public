@@ -75,7 +75,7 @@ def profile():
     if 'fpl_team_id' not in session:
         return redirect(url_for('my_team.connect'))
 
-    team_id = session['fpl_team_id']
+    team_id = session.get('fpl_team_id')
     client = FPLAPIClient()
     service = get_fpl_service()
 

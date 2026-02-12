@@ -308,7 +308,7 @@ def transfers():
         try:
             from services.manager_dna import get_dna_service
             dna_service = get_dna_service()
-            team_id = session['fpl_team_id']
+            team_id = session.get('fpl_team_id')
             transfer_dna = dna_service.analyze_transfer_outcomes(team_id)
         except Exception as e:
             print(f"[PERF] Transfer DNA error: {e}")
@@ -319,7 +319,7 @@ def transfers():
         try:
             from services.herd_pressure import get_herd_service
             herd_service = get_herd_service()
-            team_id = session['fpl_team_id']
+            team_id = session.get('fpl_team_id')
 
             # Get user's current squad player IDs
             client = get_fpl_client()
@@ -336,7 +336,7 @@ def transfers():
         try:
             from services.manager_dna import get_dna_service
             dna_service = get_dna_service()
-            team_id = session['fpl_team_id']
+            team_id = session.get('fpl_team_id')
             timing_intel = dna_service.analyze_transfer_timing_intelligence(team_id)
         except Exception as e:
             print(f"[PERF] Timing intelligence error: {e}")
@@ -376,7 +376,7 @@ def transfer_recommendations():
     if 'fpl_team_id' not in session:
         return redirect(url_for('my_team.connect'))
 
-    team_id = session['fpl_team_id']
+    team_id = session.get('fpl_team_id')
     service = get_fpl_service()
     current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
 
@@ -392,7 +392,7 @@ def transfer_recommendations():
         try:
             from services.manager_dna import get_dna_service
             dna_service = get_dna_service()
-            dna_profile = dna_service.get_profile(session['user_id'])
+            dna_profile = dna_service.get_profile(session.get('user_id'))
             if dna_profile:
                 dna_archetype = dna_profile.get('manager_archetype')
         except Exception as e:

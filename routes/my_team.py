@@ -552,7 +552,7 @@ def connect():
                     str(team_id),
                     max_age=30*24*60*60,  # 30 days
                     httponly=True,
-                    secure=False,  # Set to True in production with HTTPS
+                    secure=True,
                     samesite='Lax'
                 )
             else:
@@ -573,6 +573,8 @@ def disconnect():
     session.pop('fpl_jwt_token', None)
     session.pop('fpl_logged_in', None)
     session.pop('team_last_updated', None)
+    session.pop('user_id', None)
+    session.pop('user_email', None)
     flash('Team disconnected.', 'info')
     return redirect(url_for('my_team.connect'))
 
@@ -584,7 +586,7 @@ def refresh_team():
         flash('No team connected.', 'error')
         return redirect(url_for('my_team.connect'))
 
-    team_id = session['fpl_team_id']
+    team_id = session.get('fpl_team_id')
 
     try:
         # Clear the cache for this team
