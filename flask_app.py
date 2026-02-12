@@ -16,7 +16,10 @@ CONTEXT_CACHE_TTL = 60  # 1 minute
 
 # Create Flask app
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.getenv('FLASK_SECRET_KEY', 'dev-secret-key-change-in-prod')
+_secret_key = os.getenv('FLASK_SECRET_KEY')
+if not _secret_key and os.environ.get('FLASK_ENV') == 'production':
+    raise RuntimeError("FLASK_SECRET_KEY must be set in production")
+app.config['SECRET_KEY'] = _secret_key or 'dev-secret-key-local-only'
 
 # Register blueprints
 from routes.league import league_bp
