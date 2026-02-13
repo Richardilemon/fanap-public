@@ -150,235 +150,48 @@
 </div>
 {% endif %}
 
-<!-- Transfer DNA Section (only if user connected and has data) -->
-{% if team_connected and transfer_dna and transfer_dna.total_transfers > 0 %}
-<div class="bg-card-dark border border-border-dark rounded-xl p-6 mt-6">
-    <div class="flex items-center justify-between mb-4">
-        <h3 class="text-white font-bold font-condensed text-lg flex items-center gap-2 uppercase tracking-wide">
-            <span class="material-symbols-outlined text-primary">psychology</span>
-            Your Transfer DNA
-        </h3>
-        <span class="text-xs text-gray-500">Based on {{ transfer_dna.total_transfers }} transfers this season</span>
-    </div>
-
-    <!-- Key Stats -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
-            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Transfer Success</p>
-            <p class="text-2xl font-bold {% if transfer_dna.success_rate >= 50 %}text-green-400{% elif transfer_dna.success_rate >= 30 %}text-yellow-400{% else %}text-red-400{% endif %}">{{ transfer_dna.success_rate|round(0) }}%</p>
-            <p class="text-[10px] text-gray-600">{{ transfer_dna.successful_transfers }}/{{ transfer_dna.total_transfers }} successful</p>
+<!-- Personalized Sections (lazy-loaded via AJAX for logged-in users) -->
+{% if team_connected %}
+<div id="transfer-dna-container" class="mt-6">
+    <div class="bg-card-dark border border-border-dark rounded-xl p-6 animate-pulse">
+        <div class="flex items-center gap-2 mb-4">
+            <span class="material-symbols-outlined text-gray-600">psychology</span>
+            <div class="h-5 bg-gray-700 rounded w-40"></div>
         </div>
-        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
-            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Hit ROI</p>
-            <p class="text-2xl font-bold {% if transfer_dna.hit_roi > 0 %}text-green-400{% elif transfer_dna.hit_roi == 0 %}text-gray-400{% else %}text-red-400{% endif %}">
-                {% if transfer_dna.hit_roi > 0 %}+{% endif %}{{ transfer_dna.hit_roi }} pts
-            </p>
-            <p class="text-[10px] text-gray-600">{{ transfer_dna.hits_taken }} hits taken</p>
-        </div>
-        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
-            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Form Chase Success</p>
-            <p class="text-2xl font-bold {% if transfer_dna.form_success >= 50 %}text-green-400{% elif transfer_dna.form_success >= 30 %}text-yellow-400{% else %}text-red-400{% endif %}">{{ transfer_dna.form_success|round(0) }}%</p>
-            <p class="text-[10px] text-gray-600">{{ transfer_dna.form_chases }} form chases</p>
-        </div>
-        <div class="bg-white/5 rounded-lg p-3 border border-white/5">
-            <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Timing Style</p>
-            <p class="text-xl font-bold text-white">{{ transfer_dna.timing_style }}</p>
-            <p class="text-[10px] text-gray-600">{{ transfer_dna.deadline_day_rate|round(0) }}% deadline day</p>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div class="bg-white/5 rounded-lg p-3 h-20"></div>
+            <div class="bg-white/5 rounded-lg p-3 h-20"></div>
+            <div class="bg-white/5 rounded-lg p-3 h-20"></div>
+            <div class="bg-white/5 rounded-lg p-3 h-20"></div>
         </div>
     </div>
-
-    <!-- Warnings -->
-    {% if transfer_dna.warnings %}
-    <div class="space-y-2">
-        {% for warning in transfer_dna.warnings %}
-        <div class="flex items-start gap-2 p-3 rounded-lg {% if warning.severity == 'high' %}bg-red-500/10 border border-red-500/20{% else %}bg-yellow-500/10 border border-yellow-500/20{% endif %}">
-            <span class="material-symbols-outlined text-sm {% if warning.severity == 'high' %}text-red-400{% else %}text-yellow-400{% endif %}">warning</span>
-            <p class="text-sm {% if warning.severity == 'high' %}text-red-300{% else %}text-yellow-300{% endif %}">{{ warning.message }}</p>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
 </div>
-{% endif %}
-
-<!-- Anti-Template Heatmap (only if user connected) -->
-{% if team_connected and anti_template %}
-<div class="bg-card-dark border border-border-dark rounded-xl p-6 mt-6">
-    <div class="flex items-center justify-between mb-4">
-        <h3 class="text-white font-bold font-condensed text-lg flex items-center gap-2 uppercase tracking-wide">
-            <span class="material-symbols-outlined text-primary">thermostat</span>
-            Anti-Template Heatmap
-        </h3>
-        <span class="text-xs text-gray-500">Template = >20% owned | Differential = <10% owned</span>
-    </div>
-
-    <!-- Template Score Bar -->
-    <div class="mb-6">
-        <div class="flex justify-between items-center mb-2">
-            <span class="text-sm text-gray-400">Your Template Score</span>
-            <span class="text-lg font-bold {% if anti_template.user_template_score >= 70 %}text-red-400{% elif anti_template.user_template_score >= 40 %}text-yellow-400{% else %}text-green-400{% endif %}">
-                {{ anti_template.user_template_score }}%
-            </span>
+<div id="anti-template-container" class="mt-6">
+    <div class="bg-card-dark border border-border-dark rounded-xl p-6 animate-pulse">
+        <div class="flex items-center gap-2 mb-4">
+            <span class="material-symbols-outlined text-gray-600">thermostat</span>
+            <div class="h-5 bg-gray-700 rounded w-48"></div>
         </div>
-        <div class="w-full bg-gray-800 h-3 rounded-full overflow-hidden">
-            <div class="h-full rounded-full bg-gradient-to-r from-green-500 via-yellow-500 to-red-500"
-                 style="width: {{ anti_template.user_template_score }}%"></div>
-        </div>
-        <p class="text-xs text-gray-500 mt-2">{{ anti_template.rank_impact.message }}</p>
-    </div>
-
-    <!-- Two Column Layout -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <!-- Crowded Zone -->
-        <div class="bg-red-500/5 border border-red-500/20 rounded-lg p-4">
-            <h4 class="text-red-400 font-bold text-sm mb-3 flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">group</span>
-                Crowded Zone (Template)
-            </h4>
-            <p class="text-[10px] text-gray-500 mb-3">High ownership = Low rank gain potential</p>
-            <div class="space-y-2">
-                {% for player in anti_template.template_players[:5] %}
-                <div class="flex items-center justify-between">
-                    <a href="{{ url_for('analysis.player_research', name=player.player_name) }}" class="text-sm text-white hover:text-primary transition-colors">{{ player.player_name }}</a>
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs text-red-400 font-mono">{{ player.overall_ownership|round(1) }}%</span>
-                        {% if player.player_id in anti_template.user_template_ids %}
-                        <span class="text-[10px] bg-white/10 text-gray-300 px-1.5 py-0.5 rounded">IN SQUAD</span>
-                        {% endif %}
-                    </div>
-                </div>
-                {% else %}
-                <p class="text-gray-500 text-sm">No data available</p>
-                {% endfor %}
-            </div>
-        </div>
-
-        <!-- Opportunity Zone -->
-        <div class="bg-green-500/5 border border-green-500/20 rounded-lg p-4">
-            <h4 class="text-green-400 font-bold text-sm mb-3 flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">diamond</span>
-                Opportunity Zone (Differentials)
-            </h4>
-            <p class="text-[10px] text-gray-500 mb-3">Low ownership + Good form = Rank gain potential</p>
-            <div class="space-y-2">
-                {% for player in anti_template.differentials[:5] %}
-                <div class="flex items-center justify-between">
-                    <a href="{{ url_for('analysis.player_research', name=player.player_name) }}" class="text-sm text-white hover:text-primary transition-colors">{{ player.player_name }}</a>
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs text-green-400 font-mono">{{ player.overall_ownership|round(1) }}%</span>
-                        <span class="text-xs text-gray-500">Form: {{ player.form|round(1) }}</span>
-                    </div>
-                </div>
-                {% else %}
-                <p class="text-gray-500 text-sm">No data available</p>
-                {% endfor %}
-            </div>
+        <div class="h-3 bg-gray-700 rounded-full w-full mb-4"></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-white/5 rounded-lg p-4 h-32"></div>
+            <div class="bg-white/5 rounded-lg p-4 h-32"></div>
         </div>
     </div>
-
-    <!-- User Squad Breakdown -->
-    {% if anti_template.user_in_template or anti_template.user_differentials %}
-    <div class="mt-4 pt-4 border-t border-border-dark">
-        <h4 class="text-white font-bold text-sm mb-2">Your Squad Breakdown</h4>
-        <div class="flex flex-wrap gap-2">
-            {% for player in anti_template.user_in_template %}
-            <span class="text-xs bg-red-500/20 text-red-300 px-2 py-1 rounded border border-red-500/30">{{ player.player_name }}</span>
-            {% endfor %}
-            {% for player in anti_template.user_mid_range %}
-            <span class="text-xs bg-gray-500/20 text-gray-300 px-2 py-1 rounded border border-gray-500/30">{{ player.player_name }}</span>
-            {% endfor %}
-            {% for player in anti_template.user_differentials %}
-            <span class="text-xs bg-green-500/20 text-green-300 px-2 py-1 rounded border border-green-500/30">{{ player.player_name }}</span>
-            {% endfor %}
-        </div>
-        <div class="flex gap-4 mt-2 text-[10px] text-gray-500">
-            <span><span class="inline-block w-2 h-2 rounded bg-red-400 mr-1"></span>Template</span>
-            <span><span class="inline-block w-2 h-2 rounded bg-gray-400 mr-1"></span>Mid-range</span>
-            <span><span class="inline-block w-2 h-2 rounded bg-green-400 mr-1"></span>Differential</span>
-        </div>
-    </div>
-    {% endif %}
 </div>
-{% endif %}
-
-<!-- Transfer Timing Intelligence (only if user connected and has timing data) -->
-{% if team_connected and timing_intel and timing_intel.total_transfers > 0 %}
-<div class="bg-card-dark border border-border-dark rounded-xl p-6 mt-6">
-    <div class="flex items-center justify-between mb-4">
-        <h3 class="text-white font-bold font-condensed text-lg flex items-center gap-2 uppercase tracking-wide">
-            <span class="material-symbols-outlined text-primary">schedule</span>
-            Transfer Timing Intelligence
-        </h3>
-    </div>
-
-    <!-- Timing Profile -->
-    <div class="mb-6 p-4 bg-gray-800/50 rounded-lg">
-        <div class="text-lg font-bold text-white">{{ timing_intel.profile.name }}</div>
-        <div class="text-sm text-gray-400">{{ timing_intel.profile.description }}</div>
-    </div>
-
-    <!-- Timing Breakdown -->
-    <div class="mb-6">
-        <h4 class="text-sm text-gray-400 mb-3">Transfer Timing Breakdown</h4>
+<div id="timing-intel-container" class="mt-6">
+    <div class="bg-card-dark border border-border-dark rounded-xl p-6 animate-pulse">
+        <div class="flex items-center gap-2 mb-4">
+            <span class="material-symbols-outlined text-gray-600">schedule</span>
+            <div class="h-5 bg-gray-700 rounded w-56"></div>
+        </div>
+        <div class="bg-gray-800/50 rounded-lg p-4 h-16 mb-4"></div>
         <div class="space-y-3">
-            {% set early_pct = (timing_intel.timing_breakdown.early.count / timing_intel.total_transfers * 100) if timing_intel.total_transfers else 0 %}
-            {% set mid_pct = (timing_intel.timing_breakdown.mid.count / timing_intel.total_transfers * 100) if timing_intel.total_transfers else 0 %}
-            {% set deadline_pct = (timing_intel.timing_breakdown.deadline.count / timing_intel.total_transfers * 100) if timing_intel.total_transfers else 0 %}
-
-            <div>
-                <div class="flex justify-between text-sm mb-1">
-                    <span class="text-gray-300">{{ timing_intel.timing_breakdown.early.label }}</span>
-                    <span class="text-white font-mono">{{ timing_intel.timing_breakdown.early.count }} ({{ early_pct|round(0)|int }}%)</span>
-                </div>
-                <div class="w-full bg-gray-700 h-2 rounded-full overflow-hidden">
-                    <div class="h-full rounded-full bg-green-500" style="width: {{ early_pct }}%"></div>
-                </div>
-            </div>
-            <div>
-                <div class="flex justify-between text-sm mb-1">
-                    <span class="text-gray-300">{{ timing_intel.timing_breakdown.mid.label }}</span>
-                    <span class="text-white font-mono">{{ timing_intel.timing_breakdown.mid.count }} ({{ mid_pct|round(0)|int }}%)</span>
-                </div>
-                <div class="w-full bg-gray-700 h-2 rounded-full overflow-hidden">
-                    <div class="h-full rounded-full bg-yellow-500" style="width: {{ mid_pct }}%"></div>
-                </div>
-            </div>
-            <div>
-                <div class="flex justify-between text-sm mb-1">
-                    <span class="text-gray-300">{{ timing_intel.timing_breakdown.deadline.label }}</span>
-                    <span class="text-white font-mono">{{ timing_intel.timing_breakdown.deadline.count }} ({{ deadline_pct|round(0)|int }}%)</span>
-                </div>
-                <div class="w-full bg-gray-700 h-2 rounded-full overflow-hidden">
-                    <div class="h-full rounded-full bg-red-500" style="width: {{ deadline_pct }}%"></div>
-                </div>
-            </div>
+            <div class="h-2 bg-gray-700 rounded-full w-full"></div>
+            <div class="h-2 bg-gray-700 rounded-full w-full"></div>
+            <div class="h-2 bg-gray-700 rounded-full w-full"></div>
         </div>
     </div>
-
-    <!-- Price Capture -->
-    {% if timing_intel.price_capture.risers_caught + timing_intel.price_capture.risers_missed > 0 %}
-    <div class="mb-6 p-4 bg-green-500/10 border border-green-500/20 rounded-lg">
-        <h4 class="text-green-400 font-bold text-sm mb-2">Price Rise Capture Rate</h4>
-        <div class="text-2xl font-bold text-white">
-            {{ timing_intel.price_capture.capture_rate|int }}%
-            <span class="text-sm text-gray-400 font-normal">
-                ({{ timing_intel.price_capture.risers_caught }}/{{ timing_intel.price_capture.risers_caught + timing_intel.price_capture.risers_missed }} risers caught early)
-            </span>
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Insights -->
-    {% if timing_intel.insights %}
-    <div class="space-y-2">
-        {% for insight in timing_intel.insights %}
-        <div class="flex items-start gap-2 text-sm">
-            <span class="material-symbols-outlined text-primary text-sm mt-0.5">lightbulb</span>
-            <span class="text-gray-300">{{ insight }}</span>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
 </div>
 {% endif %}
 
@@ -665,5 +478,33 @@ document.addEventListener('click', function(e) {
         }
     });
 });
+
+// Lazy-load personalized sections via AJAX (fire all 3 in parallel)
+async function loadSection(url, containerId) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    try {
+        const res = await fetch(url);
+        if (res.status === 204 || !res.ok) {
+            container.remove();
+            return;
+        }
+        const html = await res.text();
+        if (html.trim()) {
+            container.innerHTML = html;
+        } else {
+            container.remove();
+        }
+    } catch (err) {
+        console.error(`Failed to load ${containerId}:`, err);
+        container.remove();
+    }
+}
+
+{% if team_connected %}
+loadSection('{{ url_for("transfers.api_transfer_dna") }}', 'transfer-dna-container');
+loadSection('{{ url_for("transfers.api_anti_template") }}', 'anti-template-container');
+loadSection('{{ url_for("transfers.api_timing_intel") }}', 'timing-intel-container');
+{% endif %}
 </script>
 {% endblock %}

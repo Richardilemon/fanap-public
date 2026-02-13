@@ -4,6 +4,7 @@ Transfer Market routes - player analysis and transfer suggestions
 from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
 from scripts.fpl_api_client import FPLAPIClient
+from concurrent.futures import ThreadPoolExecutor
 import time
 
 transfers_bp = Blueprint('transfers', __name__)
@@ -147,19 +148,83 @@ def transfers():
     position_filter = request.args.get('pos', 'all')
     pos_arg = position_filter if position_filter != 'all' else None
 
-    # Get current gameweek
+    # Get current gameweek first (others may depend on it indirectly)
     current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
 
-    # Get top points players (our "smart targets") - filtered by position
+    # --- Parallel data fetches ---
     cache_key = f'top_players_30_{position_filter}'
-    top_players = cached_data(cache_key, lambda: service.get_top_points(30, position=pos_arg))
-
-    # Get hidden gems for differentials - filtered by position
     diff_cache_key = f'differentials_{position_filter}'
-    differentials = cached_data(diff_cache_key, lambda: service.get_hidden_gems(max_ownership=10.0, limit=10, position=pos_arg))
 
-    # Get FDR matrix for fixtures (5 games for predictions)
-    fdr_matrix = cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
+    def fetch_top_players():
+        return cached_data(cache_key, lambda: service.get_top_points(30, position=pos_arg))
+
+    def fetch_differentials():
+        return cached_data(diff_cache_key, lambda: service.get_hidden_gems(max_ownership=10.0, limit=10, position=pos_arg))
+
+    def fetch_fdr_matrix():
+        return cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
+
+    def fetch_transfer_movers():
+        def get_transfer_movers():
+            try:
+                client = get_fpl_client()
+                bootstrap = client.get_bootstrap_static()
+                if not bootstrap:
+                    return [], []
+
+                players = bootstrap.get('elements', [])
+                teams = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
+                positions = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+
+                transfers_in = sorted(players, key=lambda x: x.get('transfers_in_event', 0), reverse=True)[:5]
+                transfers_out = sorted(players, key=lambda x: x.get('transfers_out_event', 0), reverse=True)[:5]
+
+                risers = []
+                for p in transfers_in:
+                    transfers = p.get('transfers_in_event', 0)
+                    if transfers > 0:
+                        risers.append({
+                            'name': p.get('web_name'),
+                            'team': teams.get(p.get('team'), ''),
+                            'position': positions.get(p.get('element_type'), ''),
+                            'transfers': transfers,
+                            'net_transfers': p.get('transfers_in_event', 0) - p.get('transfers_out_event', 0)
+                        })
+
+                fallers = []
+                for p in transfers_out:
+                    transfers = p.get('transfers_out_event', 0)
+                    if transfers > 0:
+                        fallers.append({
+                            'name': p.get('web_name'),
+                            'team': teams.get(p.get('team'), ''),
+                            'position': positions.get(p.get('element_type'), ''),
+                            'transfers': transfers,
+                            'net_transfers': p.get('transfers_in_event', 0) - p.get('transfers_out_event', 0)
+                        })
+
+                return risers, fallers
+            except Exception as e:
+                print(f"[PERF] Transfer movers error: {e}")
+                return [], []
+
+        return cached_data('transfer_movers', get_transfer_movers)
+
+    def fetch_player_id_map():
+        return get_player_id_map()
+
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        future_top = executor.submit(fetch_top_players)
+        future_diff = executor.submit(fetch_differentials)
+        future_fdr = executor.submit(fetch_fdr_matrix)
+        future_movers = executor.submit(fetch_transfer_movers)
+        future_ids = executor.submit(fetch_player_id_map)
+
+        top_players = future_top.result()
+        differentials = future_diff.result()
+        fdr_matrix = future_fdr.result()
+        price_risers, price_fallers = future_movers.result()
+        name_to_id = future_ids.result()
 
     # Build team fixtures map (keyed by short_name to match player data)
     team_fixtures_map = {}
@@ -175,21 +240,18 @@ def transfers():
     for player in top_players:
         team_name = player.get('team', '')
         player['fixtures'] = team_fixtures_map.get(team_name, [])
-        # Calculate a simple "form" score based on points per game
         games = player.get('games', 1)
         if games > 0:
             player['form'] = round(player['total_points'] / games, 1)
         else:
             player['form'] = 0
 
-        # Calculate predicted points for next 5 games based on form and FDR
         ppg = player['form']
         predicted_total = 0
         predictions_breakdown = []
         fixtures = player['fixtures'][:5]
         for fix in fixtures:
             fdr = fix.get('difficulty', 3)
-            # FDR multiplier: easy (1-2) = 1.3x, medium (3) = 1.0x, hard (4-5) = 0.75x
             if fdr <= 2:
                 multiplier = 1.3
             elif fdr == 3:
@@ -212,7 +274,6 @@ def transfers():
     for diff in differentials:
         team_name = diff.get('team', '')
         diff['fixtures'] = team_fixtures_map.get(team_name, [])
-        # Calculate predicted points based on recent form (points_last_5 / 5 games = PPG)
         ppg = diff.get('points_last_5', 0) / 5 if diff.get('points_last_5') else 0
         predicted_total = 0
         predictions_breakdown = []
@@ -237,58 +298,8 @@ def transfers():
         diff['predicted_pts'] = round(predicted_total, 1) if fixtures else None
         diff['predictions'] = predictions_breakdown
 
-    # Get most transferred in/out players from FPL API
-    def get_transfer_movers():
-        try:
-            client = get_fpl_client()
-            bootstrap = client.get_bootstrap_static()
-            if not bootstrap:
-                return [], []
-
-            players = bootstrap.get('elements', [])
-            teams = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
-            positions = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
-
-            # Sort by transfers in (most transferred in)
-            transfers_in = sorted(players, key=lambda x: x.get('transfers_in_event', 0), reverse=True)[:5]
-            # Sort by transfers out (most transferred out)
-            transfers_out = sorted(players, key=lambda x: x.get('transfers_out_event', 0), reverse=True)[:5]
-
-            risers = []
-            for p in transfers_in:
-                transfers = p.get('transfers_in_event', 0)
-                if transfers > 0:
-                    risers.append({
-                        'name': p.get('web_name'),
-                        'team': teams.get(p.get('team'), ''),
-                        'position': positions.get(p.get('element_type'), ''),
-                        'transfers': transfers,
-                        'net_transfers': p.get('transfers_in_event', 0) - p.get('transfers_out_event', 0)
-                    })
-
-            fallers = []
-            for p in transfers_out:
-                transfers = p.get('transfers_out_event', 0)
-                if transfers > 0:
-                    fallers.append({
-                        'name': p.get('web_name'),
-                        'team': teams.get(p.get('team'), ''),
-                        'position': positions.get(p.get('element_type'), ''),
-                        'transfers': transfers,
-                        'net_transfers': p.get('transfers_in_event', 0) - p.get('transfers_out_event', 0)
-                    })
-
-            return risers, fallers
-        except Exception as e:
-            print(f"[PERF] Transfer movers error: {e}")
-            return [], []
-
-    transfer_movers_key = 'transfer_movers'
-    price_risers, price_fallers = cached_data(transfer_movers_key, get_transfer_movers)
-
-    # Get watchlist and player ID mapping
+    # Get watchlist
     watchlist = session.get('watchlist', [])
-    name_to_id = get_player_id_map()
 
     # Add player_id to top_players and check watchlist status
     for player in top_players:
@@ -301,45 +312,6 @@ def transfers():
         diff_name = diff.get('player_name', '').lower()
         diff['player_id'] = name_to_id.get(diff_name)
         diff['in_watchlist'] = diff.get('player_id') in watchlist
-
-    # Get Transfer DNA if user has connected their team
-    transfer_dna = None
-    if 'fpl_team_id' in session:
-        try:
-            from services.manager_dna import get_dna_service
-            dna_service = get_dna_service()
-            team_id = session.get('fpl_team_id')
-            transfer_dna = dna_service.analyze_transfer_outcomes(team_id)
-        except Exception as e:
-            print(f"[PERF] Transfer DNA error: {e}")
-
-    # Get Anti-Template analysis if user has connected their team
-    anti_template = None
-    if 'fpl_team_id' in session:
-        try:
-            from services.herd_pressure import get_herd_service
-            herd_service = get_herd_service()
-            team_id = session.get('fpl_team_id')
-
-            # Get user's current squad player IDs
-            client = get_fpl_client()
-            picks_data = client.get_team_picks(team_id, current_gw)
-            user_player_ids = [p['element'] for p in picks_data.get('picks', [])] if picks_data else []
-
-            anti_template = herd_service.get_anti_template_analysis(user_player_ids, current_gw)
-        except Exception as e:
-            print(f"[PERF] Anti-template error: {e}")
-
-    # Get Transfer Timing Intelligence if user has connected their team
-    timing_intel = None
-    if 'fpl_team_id' in session:
-        try:
-            from services.manager_dna import get_dna_service
-            dna_service = get_dna_service()
-            team_id = session.get('fpl_team_id')
-            timing_intel = dna_service.analyze_transfer_timing_intelligence(team_id)
-        except Exception as e:
-            print(f"[PERF] Timing intelligence error: {e}")
 
     # Get player search result if query provided
     player_search = None
@@ -356,14 +328,66 @@ def transfers():
         price_fallers=price_fallers,
         position_filter=position_filter,
         watchlist=watchlist,
-        transfer_dna=transfer_dna,
-        anti_template=anti_template,
-        timing_intel=timing_intel,
         player_search=player_search,
         search_query=search_query,
         dgw_teams=dgw_teams,
         active_page='transfers'
     )
+
+
+@transfers_bp.route('/transfers/api/transfer-dna')
+def api_transfer_dna():
+    """AJAX endpoint: returns rendered Transfer DNA HTML"""
+    if 'fpl_team_id' not in session:
+        return '', 204
+    try:
+        from services.manager_dna import get_dna_service
+        dna_service = get_dna_service()
+        team_id = session.get('fpl_team_id')
+        transfer_dna = dna_service.analyze_transfer_outcomes(team_id)
+        return render_template('partials/transfer_dna.html', transfer_dna=transfer_dna)
+    except Exception as e:
+        print(f"[PERF] Transfer DNA API error: {e}")
+        return '', 204
+
+
+@transfers_bp.route('/transfers/api/anti-template')
+def api_anti_template():
+    """AJAX endpoint: returns rendered Anti-Template HTML"""
+    if 'fpl_team_id' not in session:
+        return '', 204
+    try:
+        from services.herd_pressure import get_herd_service
+        herd_service = get_herd_service()
+        team_id = session.get('fpl_team_id')
+        service = get_fpl_service()
+        current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
+
+        client = get_fpl_client()
+        picks_data = client.get_team_picks(team_id, current_gw)
+        user_player_ids = [p['element'] for p in picks_data.get('picks', [])] if picks_data else []
+
+        anti_template = herd_service.get_anti_template_analysis(user_player_ids, current_gw)
+        return render_template('partials/anti_template.html', anti_template=anti_template)
+    except Exception as e:
+        print(f"[PERF] Anti-template API error: {e}")
+        return '', 204
+
+
+@transfers_bp.route('/transfers/api/timing-intel')
+def api_timing_intel():
+    """AJAX endpoint: returns rendered Timing Intelligence HTML"""
+    if 'fpl_team_id' not in session:
+        return '', 204
+    try:
+        from services.manager_dna import get_dna_service
+        dna_service = get_dna_service()
+        team_id = session.get('fpl_team_id')
+        timing_intel = dna_service.analyze_transfer_timing_intelligence(team_id)
+        return render_template('partials/timing_intel.html', timing_intel=timing_intel)
+    except Exception as e:
+        print(f"[PERF] Timing intel API error: {e}")
+        return '', 204
 
 
 @transfers_bp.route('/transfers/recommendations')
