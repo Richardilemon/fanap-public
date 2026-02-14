@@ -21,13 +21,15 @@ class RivalService:
     def __init__(self):
         self.fpl_client = FPLAPIClient()
 
-    def get_squad_with_details(self, team_id: int, gameweek: int = None) -> Optional[Dict]:
+    def get_squad_with_details(self, team_id: int, gameweek: int = None, jwt_token: str = None, validated_team_id: int = None) -> Optional[Dict]:
         """
         Fetch a team's squad with full player details for a gameweek.
 
         Args:
             team_id: FPL team ID
             gameweek: Gameweek number (defaults to current)
+            jwt_token: Optional JWT token for authenticated data (selling prices, bank, FTs)
+            validated_team_id: The team ID the JWT was issued for (must match team_id for auth to be used)
 
         Returns:
             Dict with squad info, picks, captain, etc.
@@ -43,11 +45,32 @@ class RivalService:
             logger.error(f"Could not fetch team info for {team_id}")
             return None
 
-        # Get picks for this gameweek
+        # Get picks for this gameweek (public endpoint - has GW points/rank)
         picks_data = self.fpl_client.get_team_picks(team_id, gameweek)
         if not picks_data:
             logger.error(f"Could not fetch picks for team {team_id} GW{gameweek}")
             return None
+
+        # If JWT provided, also fetch authenticated my-team data for selling prices & bank.
+        # Only use JWT for the team it was issued for (validated_team_id must match).
+        my_team_data = None
+        if jwt_token and validated_team_id is not None and team_id == validated_team_id:
+            try:
+                auth_client = FPLAPIClient()
+                auth_client.jwt_token = jwt_token
+                auth_client.logged_in = True
+                my_team_data = auth_client.get_my_team(team_id)
+            except Exception as e:
+                logger.warning(f"Authenticated my-team fetch failed for {team_id}: {e}")
+
+        # Build selling price lookup from authenticated data
+        selling_prices = {}
+        purchase_prices = {}
+        if my_team_data:
+            for pick in my_team_data.get('picks', []):
+                pid = pick.get('element')
+                selling_prices[pid] = pick.get('selling_price', 0) / 10
+                purchase_prices[pid] = pick.get('purchase_price', 0) / 10
 
         # Get bootstrap for player names
         bootstrap = self.fpl_client.get_bootstrap_static()
@@ -74,7 +97,7 @@ class RivalService:
             if pick.get('is_vice_captain'):
                 vice_captain_id = player_id
 
-            processed_picks.append({
+            pick_data = {
                 'player_id': player_id,
                 'player_name': player.get('web_name', 'Unknown'),
                 'full_name': f"{player.get('first_name', '')} {player.get('second_name', '')}".strip(),
@@ -89,12 +112,22 @@ class RivalService:
                 'form': float(player.get('form', 0)),
                 'selected_by_percent': float(player.get('selected_by_percent', 0)),
                 'now_cost': player.get('now_cost', 0) / 10,
-            })
+            }
+
+            # Add selling/purchase prices from authenticated data
+            if player_id in selling_prices:
+                pick_data['selling_price'] = selling_prices[player_id]
+                pick_data['purchase_price'] = purchase_prices.get(player_id)
+                profit = round(pick_data['selling_price'] - pick_data['purchase_price'], 1) if pick_data['purchase_price'] else None
+                pick_data['profit'] = profit
+
+            processed_picks.append(pick_data)
 
         # Entry history for this GW
         entry_history = picks_data.get('entry_history', {})
 
-        return {
+        # Build result
+        result = {
             'team_id': team_id,
             'team_name': team_info.get('name', 'Unknown'),
             'player_name': f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}".strip(),
@@ -112,6 +145,19 @@ class RivalService:
             'starting_xi': [p for p in processed_picks if p['position'] <= 11],
             'bench': [p for p in processed_picks if p['position'] > 11],
         }
+
+        # Add financial data from authenticated endpoint
+        if my_team_data:
+            transfers_info = my_team_data.get('transfers', {})
+            result['bank'] = transfers_info.get('bank', 0) / 10
+            result['free_transfers'] = transfers_info.get('limit')
+            result['transfers_made_this_gw'] = transfers_info.get('made', 0)
+            result['squad_value'] = sum(p.get('selling_price', p['now_cost']) for p in processed_picks)
+            result['is_authenticated'] = True
+        else:
+            result['is_authenticated'] = False
+
+        return result
 
     def compare_squads(self, my_squad: Dict, opponent_squad: Dict) -> Dict:
         """
@@ -423,7 +469,8 @@ class RivalService:
         self,
         my_team_id: int,
         rival_team_id: int,
-        gameweek: int
+        gameweek: int,
+        jwt_token: str = None
     ) -> Dict:
         """
         Generate transfer suggestions to gain H2H advantage.
@@ -433,8 +480,8 @@ class RivalService:
         - exploit_gaps: High-form players neither owns (pure differentials)
         - reduce_overlap: Shared low-form players you could sell
         """
-        # Get both squads
-        my_squad = self.get_squad_with_details(my_team_id, gameweek)
+        # Get both squads (user's squad with auth for bank/selling prices)
+        my_squad = self.get_squad_with_details(my_team_id, gameweek, jwt_token=jwt_token, validated_team_id=my_team_id)
         rival_squad = self.get_squad_with_details(rival_team_id, gameweek)
 
         if not my_squad or not rival_squad:
@@ -448,6 +495,14 @@ class RivalService:
         players_map = {p['id']: p for p in bootstrap.get('elements', [])}
         teams_map = {t['id']: t['short_name'] for t in bootstrap.get('teams', [])}
 
+        # Bank & selling price info from authenticated data
+        bank = my_squad.get('bank')
+        selling_price_map = {}
+        if my_squad.get('is_authenticated'):
+            for p in my_squad.get('picks', []):
+                if 'selling_price' in p:
+                    selling_price_map[p['player_id']] = p['selling_price']
+
         # 1. Match Their Threats
         # Rival's differentials with high form that you should consider getting
         match_threats = []
@@ -455,15 +510,19 @@ class RivalService:
             player_data = players_map.get(player['player_id'], {})
             form = float(player_data.get('form', 0))
             if form >= 5.0:  # High form threshold
-                match_threats.append({
+                price = player_data.get('now_cost', 0) / 10
+                entry = {
                     'player_id': player['player_id'],
                     'player_name': player['player_name'],
                     'team': player['team_name'],
                     'form': form,
-                    'price': player_data.get('now_cost', 0) / 10,
+                    'price': price,
                     'points': player_data.get('total_points', 0),
                     'reason': 'Rival owns - neutralize threat'
-                })
+                }
+                if bank is not None:
+                    entry['affordable'] = price <= bank
+                match_threats.append(entry)
 
         # Sort by form, take top 3
         match_threats = sorted(match_threats, key=lambda x: x['form'], reverse=True)[:3]
@@ -479,16 +538,20 @@ class RivalService:
                 form = float(player.get('form', 0))
                 if form >= 6.0:  # Strong form threshold
                     team_name = teams_map.get(player.get('team'), 'UNK')
-                    exploit_gaps.append({
+                    price = player.get('now_cost', 0) / 10
+                    entry = {
                         'player_id': pid,
                         'player_name': player.get('web_name'),
                         'team': team_name,
                         'form': form,
-                        'price': player.get('now_cost', 0) / 10,
+                        'price': price,
                         'ownership': float(player.get('selected_by_percent', 0)),
                         'points': player.get('total_points', 0),
                         'reason': 'Neither owns - pure swing upside'
-                    })
+                    }
+                    if bank is not None:
+                        entry['affordable'] = price <= bank
+                    exploit_gaps.append(entry)
 
         # Sort by form, take top 5
         exploit_gaps = sorted(exploit_gaps, key=lambda x: x['form'], reverse=True)[:5]
@@ -500,19 +563,23 @@ class RivalService:
             player_data = players_map.get(player['player_id'], {})
             form = float(player_data.get('form', 0))
             if form < 4.0:  # Low form = dead weight
-                reduce_overlap.append({
+                entry = {
                     'player_id': player['player_id'],
                     'player_name': player['player_name'],
                     'team': player['team_name'],
                     'form': form,
                     'price': player_data.get('now_cost', 0) / 10,
                     'reason': 'Both own, low form - 0 swing'
-                })
+                }
+                # Add selling price if available
+                if player['player_id'] in selling_price_map:
+                    entry['selling_price'] = selling_price_map[player['player_id']]
+                reduce_overlap.append(entry)
 
         # Sort by form ascending (worst first), take top 3
         reduce_overlap = sorted(reduce_overlap, key=lambda x: x['form'])[:3]
 
-        return {
+        result = {
             'rival_name': rival_squad.get('team_name', 'Rival'),
             'rival_id': rival_team_id,
             'match_threats': match_threats,
@@ -522,6 +589,13 @@ class RivalService:
             'my_differential_count': comparison['my_differential_count'],
             'opponent_differential_count': comparison['opponent_differential_count']
         }
+
+        # Add budget info if authenticated
+        if bank is not None:
+            result['bank'] = bank
+            result['free_transfers'] = my_squad.get('free_transfers')
+
+        return result
 
     def _empty_h2h_suggestions(self) -> Dict:
         """Return empty H2H suggestions structure"""

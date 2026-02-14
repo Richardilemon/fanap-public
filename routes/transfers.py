@@ -213,6 +213,7 @@ def transfers():
     def fetch_player_id_map():
         return get_player_id_map()
 
+    # NOTE: Functions submitted here must NOT access Flask request context (request, session, g).
     with ThreadPoolExecutor(max_workers=5) as executor:
         future_top = executor.submit(fetch_top_players)
         future_diff = executor.submit(fetch_differentials)
