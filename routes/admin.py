@@ -59,3 +59,42 @@ def analytics():
         total_views=total_views,
         active_page='admin',
     )
+
+
+@admin_bp.route('/admin/predictions')
+def predictions():
+    if not _is_admin():
+        return redirect(url_for('index'))
+
+    from services.prediction_feedback import get_prediction_feedback_service
+    from scripts.utils.infer_season import infer_season
+    service = get_prediction_feedback_service()
+    season = infer_season()
+
+    try:
+        summary = service.get_accuracy_summary(season)
+        by_position = service.get_accuracy_by_position(season)
+        by_fdr = service.get_accuracy_by_fdr(season)
+        by_price = service.get_accuracy_by_price_tier(season)
+        latest_gw = service.get_latest_scored_gameweek(season)
+        mispredictions = service.get_top_mispredictions(season, latest_gw) if latest_gw else []
+    except Exception as e:
+        return render_template(
+            'admin_predictions.html',
+            error=str(e),
+            summary={}, by_position=[], by_fdr=[], by_price=[],
+            mispredictions=[], latest_gw=None, season=season,
+            active_page='admin',
+        )
+
+    return render_template(
+        'admin_predictions.html',
+        summary=summary,
+        by_position=by_position,
+        by_fdr=by_fdr,
+        by_price=by_price,
+        mispredictions=mispredictions,
+        latest_gw=latest_gw,
+        season=season,
+        active_page='admin',
+    )

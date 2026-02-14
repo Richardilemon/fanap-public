@@ -1,0 +1,44 @@
+-- Prediction Feedback Loop Schema
+-- Stores pre-GW prediction snapshots and post-GW accuracy scores
+
+-- Per-player predictions captured before each gameweek deadline
+CREATE TABLE IF NOT EXISTS prediction_snapshots (
+    id SERIAL PRIMARY KEY,
+    season VARCHAR(10) NOT NULL,
+    gameweek INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    player_name VARCHAR(100),
+    position VARCHAR(5),
+    predicted_points NUMERIC(6,2) NOT NULL,
+    form_value NUMERIC(5,2),
+    price NUMERIC(5,1),
+    next_fixture_fdr INTEGER,
+    fdr_multiplier NUMERIC(4,2),
+    is_dgw BOOLEAN DEFAULT FALSE,
+    prediction_method VARCHAR(30) DEFAULT 'ppg_x_fdr',
+    created_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE (season, gameweek, player_id, prediction_method)
+);
+
+-- Scored predictions: snapshot joined with actual results
+CREATE TABLE IF NOT EXISTS prediction_accuracy (
+    id SERIAL PRIMARY KEY,
+    season VARCHAR(10) NOT NULL,
+    gameweek INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    predicted_points NUMERIC(6,2) NOT NULL,
+    actual_points INTEGER NOT NULL,
+    absolute_error NUMERIC(6,2) NOT NULL,
+    signed_error NUMERIC(6,2) NOT NULL,
+    position VARCHAR(5),
+    fixture_fdr INTEGER,
+    price_tier VARCHAR(10),
+    scored_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE (season, gameweek, player_id)
+);
+
+-- Indexes for dashboard queries
+CREATE INDEX IF NOT EXISTS idx_pred_snap_season_gw ON prediction_snapshots(season, gameweek);
+CREATE INDEX IF NOT EXISTS idx_pred_acc_season_gw ON prediction_accuracy(season, gameweek);
+CREATE INDEX IF NOT EXISTS idx_pred_acc_position ON prediction_accuracy(position);
+CREATE INDEX IF NOT EXISTS idx_pred_acc_fdr ON prediction_accuracy(fixture_fdr);

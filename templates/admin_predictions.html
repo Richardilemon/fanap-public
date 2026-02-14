@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Prediction Accuracy - Fanap{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+    <!-- Header -->
+    <div>
+        <h1 class="text-2xl font-bold font-condensed uppercase tracking-tight">Prediction Accuracy</h1>
+        <p class="text-sm text-gray-400 mt-1">PPG × FDR prediction feedback loop &middot; {{ season }}</p>
+        <div class="flex gap-3 mt-2">
+            <a href="{{ url_for('admin.analytics') }}" class="text-xs text-gray-500 hover:text-gray-300">← Analytics</a>
+        </div>
+    </div>
+
+    {% if error %}
+    <div class="bg-red-500/10 border border-red-500/20 rounded-lg p-4">
+        <p class="text-red-400 text-sm">Error loading predictions: {{ error }}</p>
+        <p class="text-gray-500 text-xs mt-1">Have you run <code>psql $DATABASE_URL -f sql/prediction_feedback_schema.sql</code>?</p>
+    </div>
+    {% endif %}
+
+    <!-- Summary Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">MAE</p>
+            <p class="text-2xl font-bold mt-1">{{ summary.get('mae', '—') }}</p>
+            <p class="text-xs text-gray-500 mt-1">mean absolute error</p>
+        </div>
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">RMSE</p>
+            <p class="text-2xl font-bold mt-1">{{ summary.get('rmse', '—') }}</p>
+            <p class="text-xs text-gray-500 mt-1">root mean squared error</p>
+        </div>
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Bias</p>
+            {% set bias = summary.get('bias', 0) %}
+            <p class="text-2xl font-bold mt-1 {{ 'text-yellow-400' if bias and bias|float > 0.5 else 'text-blue-400' if bias and bias|float < -0.5 else '' }}">
+                {{ ('+' ~ bias) if bias and bias|float > 0 else bias if bias else '—' }}
+            </p>
+            <p class="text-xs text-gray-500 mt-1">{{ 'overpredicting' if bias and bias|float > 0 else 'underpredicting' if bias and bias|float < 0 else 'avg signed error' }}</p>
+        </div>
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Sample</p>
+            <p class="text-2xl font-bold mt-1">{{ summary.get('sample_size', 0) }}</p>
+            <p class="text-xs text-gray-500 mt-1">predictions scored</p>
+        </div>
+    </div>
+
+    <!-- Tables row -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- By Position -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">By Position</h2>
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-xs text-gray-500 border-b border-border-dark">
+                        <th class="text-left pb-2 font-medium">Pos</th>
+                        <th class="text-right pb-2 font-medium">MAE</th>
+                        <th class="text-right pb-2 font-medium">Bias</th>
+                        <th class="text-right pb-2 font-medium">N</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in by_position %}
+                    <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                        <td class="py-1.5 text-gray-300 font-medium">{{ row.position }}</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ row.mae }}</td>
+                        <td class="py-1.5 text-right {{ 'text-yellow-400' if row.bias|float > 0.5 else 'text-blue-400' if row.bias|float < -0.5 else 'text-gray-400' }}">
+                            {{ ('+' ~ row.bias) if row.bias|float > 0 else row.bias }}
+                        </td>
+                        <td class="py-1.5 text-right text-gray-500">{{ row.sample_size }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% if not by_position %}
+                    <tr><td colspan="4" class="py-2 text-gray-500 text-center">No data yet</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- By FDR -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">By FDR Bracket</h2>
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-xs text-gray-500 border-b border-border-dark">
+                        <th class="text-left pb-2 font-medium">FDR</th>
+                        <th class="text-right pb-2 font-medium">Mult</th>
+                        <th class="text-right pb-2 font-medium">MAE</th>
+                        <th class="text-right pb-2 font-medium">Bias</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in by_fdr %}
+                    <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                        <td class="py-1.5 text-gray-300">{{ row.fdr_bracket }}</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ row.current_multiplier }}×</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ row.mae }}</td>
+                        <td class="py-1.5 text-right {{ 'text-yellow-400' if row.bias|float > 0.5 else 'text-blue-400' if row.bias|float < -0.5 else 'text-gray-400' }}">
+                            {{ ('+' ~ row.bias) if row.bias|float > 0 else row.bias }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% if not by_fdr %}
+                    <tr><td colspan="4" class="py-2 text-gray-500 text-center">No data yet</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+            <p class="text-[10px] text-gray-600 mt-2">Positive bias = overpredicting for this bracket. Consider lowering multiplier.</p>
+        </div>
+
+        <!-- By Price Tier -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">By Price Tier</h2>
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-xs text-gray-500 border-b border-border-dark">
+                        <th class="text-left pb-2 font-medium">Tier</th>
+                        <th class="text-right pb-2 font-medium">MAE</th>
+                        <th class="text-right pb-2 font-medium">Bias</th>
+                        <th class="text-right pb-2 font-medium">N</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in by_price %}
+                    <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                        <td class="py-1.5 text-gray-300 capitalize">{{ row.price_tier }}</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ row.mae }}</td>
+                        <td class="py-1.5 text-right {{ 'text-yellow-400' if row.bias|float > 0.5 else 'text-blue-400' if row.bias|float < -0.5 else 'text-gray-400' }}">
+                            {{ ('+' ~ row.bias) if row.bias|float > 0 else row.bias }}
+                        </td>
+                        <td class="py-1.5 text-right text-gray-500">{{ row.sample_size }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% if not by_price %}
+                    <tr><td colspan="4" class="py-2 text-gray-500 text-center">No data yet</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Top Mispredictions -->
+    {% if mispredictions %}
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">Top Mispredictions — GW{{ latest_gw }}</h2>
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-xs text-gray-500 border-b border-border-dark">
+                    <th class="text-left pb-2 font-medium">Player</th>
+                    <th class="text-center pb-2 font-medium">Pos</th>
+                    <th class="text-right pb-2 font-medium">Predicted</th>
+                    <th class="text-right pb-2 font-medium">Actual</th>
+                    <th class="text-right pb-2 font-medium">Error</th>
+                    <th class="text-center pb-2 font-medium">FDR</th>
+                    <th class="text-center pb-2 font-medium">Tier</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in mispredictions %}
+                <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                    <td class="py-1.5 text-gray-300">{{ row.player_name }}</td>
+                    <td class="py-1.5 text-center text-gray-400">{{ row.position }}</td>
+                    <td class="py-1.5 text-right text-gray-400">{{ row.predicted_points }}</td>
+                    <td class="py-1.5 text-right text-gray-300 font-medium">{{ row.actual_points }}</td>
+                    <td class="py-1.5 text-right {{ 'text-yellow-400' if row.signed_error|float > 0 else 'text-blue-400' }}">
+                        {{ ('+' ~ row.signed_error) if row.signed_error|float > 0 else row.signed_error }}
+                    </td>
+                    <td class="py-1.5 text-center text-gray-500">{{ row.fixture_fdr }}</td>
+                    <td class="py-1.5 text-center text-gray-500 capitalize">{{ row.price_tier }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% elif not error %}
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <p class="text-gray-500 text-sm text-center">No scored predictions yet. Run <code>snapshot_predictions.py</code> before a GW, then wait for the weekly sync to score them.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
