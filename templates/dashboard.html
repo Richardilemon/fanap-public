@@ -226,6 +226,11 @@
                     <div class="flex items-center gap-2">
                         <span class="text-white text-sm font-medium group-hover:text-primary transition-colors">{{ player.name }}</span>
                         <span class="text-xs text-gray-500">{{ player.team }}</span>
+                        {% if player.is_rising %}
+                        <span class="material-symbols-outlined text-green-400 text-xs" title="Price rising">arrow_upward</span>
+                        {% elif player.is_falling %}
+                        <span class="material-symbols-outlined text-red-400 text-xs" title="Price falling">arrow_downward</span>
+                        {% endif %}
                     </div>
                     <span class="text-primary font-bold text-sm">{{ player.form }}</span>
                 </a>

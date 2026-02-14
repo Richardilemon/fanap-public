@@ -185,6 +185,11 @@
                             <span>{{ player.position }}</span>
                             <span>•</span>
                             <span>£{{ "%.1f"|format(player.price) }}m</span>
+                            {% if player.is_rising %}
+                            <span class="inline-flex items-center gap-0.5 bg-green-500/20 text-green-400 px-1.5 rounded-full text-[10px] font-bold"><span class="material-symbols-outlined text-[10px]">arrow_upward</span>Rising</span>
+                            {% elif player.is_falling %}
+                            <span class="inline-flex items-center gap-0.5 bg-red-500/20 text-red-400 px-1.5 rounded-full text-[10px] font-bold"><span class="material-symbols-outlined text-[10px]">arrow_downward</span>Falling</span>
+                            {% endif %}
                         </div>
                     </div>
                     <div class="flex items-center gap-2">

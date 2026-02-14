@@ -429,6 +429,9 @@ def my_team():
             team_info_player = teams_map.get(player_info.get('team'), {})
             position_info = positions_map.get(player_info.get('element_type'), {})
             team_short = team_info_player.get('short_name', '???')
+            transfers_in = player_info.get('transfers_in_event', 0)
+            transfers_out = player_info.get('transfers_out_event', 0)
+            net_transfers = transfers_in - transfers_out
             watchlist.append({
                 'id': pid,
                 'name': player_info.get('web_name', 'Unknown'),
@@ -440,6 +443,11 @@ def my_team():
                 'news': player_info.get('news', ''),
                 'status': player_info.get('status', 'a'),
                 'fixtures': team_fixtures_map.get(team_short, []),
+                'transfers_in': transfers_in,
+                'transfers_out': transfers_out,
+                'net_transfers': net_transfers,
+                'is_rising': net_transfers > 50000,
+                'is_falling': net_transfers < -50000,
             })
 
     # Determine display gameweek

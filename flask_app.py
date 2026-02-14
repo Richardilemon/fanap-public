@@ -234,10 +234,13 @@ def dashboard():
                         player_info = players_map.get(pid)
                         if player_info:
                             team_info_player = teams_map.get(player_info.get('team'), {})
+                            net_transfers = player_info.get('transfers_in_event', 0) - player_info.get('transfers_out_event', 0)
                             watchlist.append({
                                 'name': player_info.get('web_name', 'Unknown'),
                                 'team': team_info_player.get('short_name', '???'),
                                 'form': player_info.get('form', '0.0'),
+                                'is_rising': net_transfers > 50000,
+                                'is_falling': net_transfers < -50000,
                             })
         except Exception:
             pass
