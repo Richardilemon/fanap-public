@@ -1,18 +1,25 @@
 """
-Admin routes - Analytics dashboard (email-whitelist protected)
+Admin routes - Analytics dashboard (secret key protected)
+Access via /admin/analytics?key=<ADMIN_SECRET_KEY>
 """
 import os
-from flask import Blueprint, render_template, session, redirect, url_for
+import hmac
+from flask import Blueprint, render_template, request, session, redirect, url_for
 
 admin_bp = Blueprint('admin', __name__)
 
-# Comma-separated list of allowed admin emails
-ADMIN_EMAILS = [e.strip().lower() for e in os.getenv('ADMIN_EMAILS', '').split(',') if e.strip()]
+ADMIN_SECRET = os.getenv('ADMIN_SECRET_KEY', '')
 
 
 def _is_admin() -> bool:
-    email = session.get('user_email', '').lower()
-    return email != '' and email in ADMIN_EMAILS
+    # Once authenticated via ?key=, store in session so you don't need it on every click
+    if session.get('is_admin'):
+        return True
+    key = request.args.get('key', '')
+    if ADMIN_SECRET and key and hmac.compare_digest(key, ADMIN_SECRET):
+        session['is_admin'] = True
+        return True
+    return False
 
 
 @admin_bp.route('/admin/analytics')
