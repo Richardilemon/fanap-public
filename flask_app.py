@@ -4,7 +4,7 @@ FPL Analytics Dashboard
 """
 import os
 import time
-from flask import Flask, render_template, redirect, url_for
+from flask import Flask, render_template, redirect, url_for, g, request, session
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -31,6 +31,7 @@ from routes.transfers import transfers_bp
 from routes.settings import settings_bp
 from routes.rival import rival_bp
 from routes.subscription import subscription_bp
+from routes.admin import admin_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -41,6 +42,56 @@ app.register_blueprint(transfers_bp)
 app.register_blueprint(settings_bp)
 app.register_blueprint(rival_bp)
 app.register_blueprint(subscription_bp)
+app.register_blueprint(admin_bp)
+
+# ---- Analytics tracking paths to skip ----
+_ANALYTICS_SKIP_PREFIXES = ('/static/', '/api/', '/admin/')
+
+
+@app.before_request
+def _analytics_start_timer():
+    g.start_time = time.time()
+
+
+@app.after_request
+def _analytics_track(response):
+    # Only track GET page requests that returned HTML
+    if request.method != 'GET':
+        return response
+    if any(request.path.startswith(p) for p in _ANALYTICS_SKIP_PREFIXES):
+        return response
+    if request.path.startswith('/favicon'):
+        return response
+    # Only track successful page responses
+    if response.status_code != 200:
+        return response
+
+    try:
+        from services.analytics_tracker import get_analytics_tracker
+
+        # Reuse session_fingerprint pattern from subscription_service
+        fp = session.get('session_fingerprint')
+        if not fp:
+            import uuid
+            fp = str(uuid.uuid4())
+            session['session_fingerprint'] = fp
+
+        elapsed_ms = int((time.time() - getattr(g, 'start_time', time.time())) * 1000)
+        tracker = get_analytics_tracker()
+        tracker.log_page_view(
+            session_id=fp,
+            path=request.path,
+            ip=request.remote_addr or '127.0.0.1',
+            user_agent=request.headers.get('User-Agent'),
+            referrer=request.referrer,
+            user_id=session.get('user_id'),
+            is_authenticated='fpl_team_id' in session,
+            response_time_ms=elapsed_ms,
+        )
+    except Exception:
+        pass  # Analytics must never break the app
+
+    return response
 
 
 @app.route('/')

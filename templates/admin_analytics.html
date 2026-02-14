@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}Analytics Dashboard - Fanap{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+    <!-- Header -->
+    <div>
+        <h1 class="text-2xl font-bold font-condensed uppercase tracking-tight">Analytics Dashboard</h1>
+        <p class="text-sm text-gray-400 mt-1">User growth &amp; engagement metrics</p>
+    </div>
+
+    {% if error %}
+    <div class="bg-red-500/10 border border-red-500/20 rounded-lg p-4">
+        <p class="text-red-400 text-sm">Error loading analytics: {{ error }}</p>
+        <p class="text-gray-500 text-xs mt-1">Have you run <code>psql $DATABASE_URL -f sql/analytics_schema.sql</code>?</p>
+    </div>
+    {% endif %}
+
+    <!-- Summary Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Today's Uniques -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Today</p>
+            <p class="text-2xl font-bold mt-1">{{ growth.get('today', 0) }}</p>
+            <p class="text-xs text-gray-500 mt-1">unique visitors</p>
+        </div>
+        <!-- Week over Week -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">This Week</p>
+            <p class="text-2xl font-bold mt-1">{{ growth.get('this_week', 0) }}</p>
+            {% set wow = growth.get('wow_pct', 0) %}
+            <p class="text-xs mt-1 {{ 'text-green-400' if wow > 0 else 'text-red-400' if wow < 0 else 'text-gray-500' }}">
+                {{ '+' if wow > 0 else '' }}{{ wow }}% vs last week
+            </p>
+        </div>
+        <!-- Total Views -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Views (7d)</p>
+            <p class="text-2xl font-bold mt-1">{{ total_views }}</p>
+            <p class="text-xs text-gray-500 mt-1">page views</p>
+        </div>
+        <!-- Connection Rate -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Connected</p>
+            <p class="text-2xl font-bold mt-1">{{ connection.get('rate_pct', 0) }}%</p>
+            <p class="text-xs text-gray-500 mt-1">{{ connection.get('connected', 0) }}/{{ connection.get('total', 0) }} sessions</p>
+        </div>
+    </div>
+
+    <!-- Daily Uniques Chart (pure CSS bars) -->
+    {% if daily %}
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-4">Daily Unique Visitors (30 days)</h2>
+        {% set max_val = daily | map(attribute='uniques') | max %}
+        <div class="flex items-end gap-[2px] h-40">
+            {% for d in daily %}
+            {% set pct = (d.uniques / max_val * 100) if max_val > 0 else 0 %}
+            <div class="flex-1 flex flex-col items-center justify-end h-full group relative">
+                <div class="w-full bar-gradient rounded-t opacity-80 group-hover:opacity-100 transition-opacity"
+                     style="height: {{ pct }}%; min-height: 2px;"
+                     title="{{ d.day }}: {{ d.uniques }} uniques, {{ d.views }} views">
+                </div>
+                <!-- Tooltip -->
+                <div class="hidden group-hover:block absolute bottom-full mb-2 bg-black/90 border border-border-dark rounded px-2 py-1 text-[10px] whitespace-nowrap z-10">
+                    <p class="text-white font-bold">{{ d.day }}</p>
+                    <p class="text-gray-300">{{ d.uniques }} uniques &middot; {{ d.views }} views</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <!-- X-axis labels (show first, middle, last) -->
+        {% if daily | length > 2 %}
+        <div class="flex justify-between mt-2">
+            <span class="text-[10px] text-gray-500">{{ daily[0].day }}</span>
+            <span class="text-[10px] text-gray-500">{{ daily[(daily | length) // 2].day }}</span>
+            <span class="text-[10px] text-gray-500">{{ daily[-1].day }}</span>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Tables row -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Top Pages -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">Top Pages (7d)</h2>
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-xs text-gray-500 border-b border-border-dark">
+                        <th class="text-left pb-2 font-medium">Path</th>
+                        <th class="text-right pb-2 font-medium">Views</th>
+                        <th class="text-right pb-2 font-medium">Uniq</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in top_pages %}
+                    <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                        <td class="py-1.5 text-gray-300 truncate max-w-[160px]" title="{{ p.path }}">{{ p.path }}</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ p.views }}</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ p.uniques }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% if not top_pages %}
+                    <tr><td colspan="3" class="py-2 text-gray-500 text-center">No data yet</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Top Referrers -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">Top Referrers (7d)</h2>
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-xs text-gray-500 border-b border-border-dark">
+                        <th class="text-left pb-2 font-medium">Source</th>
+                        <th class="text-right pb-2 font-medium">Hits</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in top_referrers %}
+                    <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                        <td class="py-1.5 text-gray-300 truncate max-w-[200px]">{{ r.domain }}</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ r.hits }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% if not top_referrers %}
+                    <tr><td colspan="2" class="py-2 text-gray-500 text-center">No data yet</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Countries -->
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">Top Countries (7d)</h2>
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-xs text-gray-500 border-b border-border-dark">
+                        <th class="text-left pb-2 font-medium">Country</th>
+                        <th class="text-right pb-2 font-medium">Uniques</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in countries %}
+                    <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                        <td class="py-1.5 text-gray-300">{{ c.country }}</td>
+                        <td class="py-1.5 text-right text-gray-400">{{ c.uniques }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% if not countries %}
+                    <tr><td colspan="2" class="py-2 text-gray-500 text-center">No data yet</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Month-over-month summary -->
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">Monthly Growth</h2>
+        <div class="flex gap-8">
+            <div>
+                <p class="text-xs text-gray-500">This month (30d)</p>
+                <p class="text-lg font-bold">{{ growth.get('this_month', 0) }} <span class="text-sm font-normal text-gray-400">uniques</span></p>
+            </div>
+            <div>
+                <p class="text-xs text-gray-500">Last month</p>
+                <p class="text-lg font-bold">{{ growth.get('last_month', 0) }} <span class="text-sm font-normal text-gray-400">uniques</span></p>
+            </div>
+            <div>
+                {% set mom = growth.get('mom_pct', 0) %}
+                <p class="text-xs text-gray-500">MoM Growth</p>
+                <p class="text-lg font-bold {{ 'text-green-400' if mom > 0 else 'text-red-400' if mom < 0 else 'text-gray-400' }}">
+                    {{ '+' if mom > 0 else '' }}{{ mom }}%
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
