@@ -173,10 +173,6 @@ class TeamScoringService:
         Returns:
             FanapTeamScore with breakdown, score, and insights
         """
-        # Validate inputs
-        if not team_id and not team_data:
-            raise ValueError("Must provide either team_id or team_data")
-
         # Clamp horizon
         horizon_gws = max(3, min(8, horizon_gws))
 
@@ -184,12 +180,14 @@ class TeamScoringService:
         bootstrap = self._get_bootstrap()
         current_gw = self._get_current_gameweek(bootstrap)
 
-        if team_id:
+        if team_data:
+            squad_data = self._process_team_data(team_data, bootstrap)
+        elif team_id:
             squad_data = self._fetch_squad_data(team_id, current_gw, bootstrap)
             if not squad_data:
                 raise ValueError(f"Could not fetch squad data for team {team_id}")
         else:
-            squad_data = self._process_team_data(team_data, bootstrap)
+            raise ValueError("Must provide either team_id or team_data")
 
         squad = squad_data['picks']
         entry_history = squad_data.get('entry_history', {})
@@ -1117,3 +1115,11 @@ def get_team_scoring_service() -> TeamScoringService:
     if _team_scoring_service is None:
         _team_scoring_service = TeamScoringService()
     return _team_scoring_service
+
+
+def clear_scoring_cache():
+    """Clear cached data in the scoring service so next call uses fresh data."""
+    global _team_scoring_service
+    if _team_scoring_service is not None:
+        _team_scoring_service._bootstrap_cache = None
+        _team_scoring_service._fixtures_cache = None

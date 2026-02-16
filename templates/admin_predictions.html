@@ -85,16 +85,22 @@
                 <thead>
                     <tr class="text-xs text-gray-500 border-b border-border-dark">
                         <th class="text-left pb-2 font-medium">FDR</th>
-                        <th class="text-right pb-2 font-medium">Mult</th>
+                        <th class="text-right pb-2 font-medium">Live</th>
+                        <th class="text-right pb-2 font-medium">Default</th>
                         <th class="text-right pb-2 font-medium">MAE</th>
                         <th class="text-right pb-2 font-medium">Bias</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in by_fdr %}
+                    {% set bracket_key = 'easy' if 'Easy' in row.fdr_bracket else 'medium' if 'Medium' in row.fdr_bracket else 'hard' %}
+                    {% set mult_info = multipliers|selectattr('bracket', 'equalto', bracket_key)|first if multipliers else none %}
                     <tr class="border-b border-border-dark/50 hover:bg-white/5">
                         <td class="py-1.5 text-gray-300">{{ row.fdr_bracket }}</td>
-                        <td class="py-1.5 text-right text-gray-400">{{ row.current_multiplier }}×</td>
+                        <td class="py-1.5 text-right {{ 'text-emerald-400' if mult_info and mult_info.is_adjusted else 'text-gray-400' }}">
+                            {{ '%0.2f'|format(mult_info.current) if mult_info else row.current_multiplier }}×
+                        </td>
+                        <td class="py-1.5 text-right text-gray-600">{{ '%0.2f'|format(mult_info.default) if mult_info else row.current_multiplier }}×</td>
                         <td class="py-1.5 text-right text-gray-400">{{ row.mae }}</td>
                         <td class="py-1.5 text-right {{ 'text-yellow-400' if row.bias|float > 0.5 else 'text-blue-400' if row.bias|float < -0.5 else 'text-gray-400' }}">
                             {{ ('+' ~ row.bias) if row.bias|float > 0 else row.bias }}
@@ -102,11 +108,19 @@
                     </tr>
                     {% endfor %}
                     {% if not by_fdr %}
-                    <tr><td colspan="4" class="py-2 text-gray-500 text-center">No data yet</td></tr>
+                    <tr><td colspan="5" class="py-2 text-gray-500 text-center">No data yet</td></tr>
                     {% endif %}
                 </tbody>
             </table>
-            <p class="text-[10px] text-gray-600 mt-2">Positive bias = overpredicting for this bracket. Consider lowering multiplier.</p>
+            {% if multipliers %}
+            {% set any_adjusted = multipliers|selectattr('is_adjusted')|list %}
+            {% if any_adjusted %}
+            <p class="text-[10px] text-emerald-600 mt-2">
+                Last recalibrated: {{ any_adjusted[0].adjusted_at.strftime('%d %b %H:%M') if any_adjusted[0].adjusted_at else '—' }}
+            </p>
+            {% endif %}
+            {% endif %}
+            <p class="text-[10px] text-gray-600 mt-1">Positive bias = overpredicting. Multipliers auto-adjust after 50+ samples per bracket.</p>
         </div>
 
         <!-- By Price Tier -->

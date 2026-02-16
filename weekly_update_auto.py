@@ -223,6 +223,25 @@ except Exception as e:
     print(f"⚠️ Prediction scoring failed (non-blocking): {e}")
     results['prediction_scoring'] = False
 
+# 8. Recalibrate FDR Multipliers
+print("\n" + "=" * 70)
+print(f"8️⃣ RECALIBRATING FDR MULTIPLIERS")
+print("=" * 70)
+try:
+    from services.prediction_feedback import get_prediction_feedback_service
+    pf_service = get_prediction_feedback_service()
+    multiplier_changes = pf_service.recalibrate_multipliers(infer_season())
+    if multiplier_changes:
+        for bracket, change in multiplier_changes.items():
+            print(f"  {bracket}: {change['previous']} → {change['new']} (bias={change['bias']}, n={change['sample_size']})")
+        print(f"✅ Recalibrated {len(multiplier_changes)} FDR multiplier(s)")
+    else:
+        print("ℹ️ No multiplier adjustments needed (insufficient data or no bias)")
+    results['fdr_recalibration'] = True
+except Exception as e:
+    print(f"⚠️ FDR recalibration failed (non-blocking): {e}")
+    results['fdr_recalibration'] = False
+
 # Summary
 duration = (datetime.now() - start_time).total_seconds()
 

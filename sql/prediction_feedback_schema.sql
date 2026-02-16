@@ -42,3 +42,16 @@ CREATE INDEX IF NOT EXISTS idx_pred_snap_season_gw ON prediction_snapshots(seaso
 CREATE INDEX IF NOT EXISTS idx_pred_acc_season_gw ON prediction_accuracy(season, gameweek);
 CREATE INDEX IF NOT EXISTS idx_pred_acc_position ON prediction_accuracy(position);
 CREATE INDEX IF NOT EXISTS idx_pred_acc_fdr ON prediction_accuracy(fixture_fdr);
+
+-- Dynamic FDR multipliers adjusted by the prediction feedback loop
+CREATE TABLE IF NOT EXISTS fdr_multipliers (
+    id SERIAL PRIMARY KEY,
+    season VARCHAR(10) NOT NULL,
+    fdr_bracket VARCHAR(20) NOT NULL,  -- 'easy', 'medium', 'hard'
+    multiplier NUMERIC(4,2) NOT NULL,
+    previous_multiplier NUMERIC(4,2),
+    bias_at_adjustment NUMERIC(6,2),
+    sample_size INTEGER,
+    adjusted_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE (season, fdr_bracket)
+);

@@ -6,6 +6,7 @@ and provides dashboard queries for accuracy analysis.
 Follows subscription_service.py pattern (psycopg2 direct, singleton).
 """
 import os
+import time
 import psycopg2
 import psycopg2.extras
 from typing import Dict, List, Optional
@@ -19,6 +20,66 @@ logger = logging.getLogger(__name__)
 
 POSITIONS_MAP = {1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD'}
 
+# Default multipliers and bounds per FDR bracket
+FDR_DEFAULTS = {
+    'easy':   {'default': 1.3,  'min': 1.0, 'max': 1.6},
+    'medium': {'default': 1.0,  'min': 0.7, 'max': 1.3},
+    'hard':   {'default': 0.75, 'min': 0.5, 'max': 1.0},
+}
+
+# Module-level cache for dynamic multipliers (avoids per-player DB calls)
+_multiplier_cache: Dict[str, float] = {}
+_multiplier_cache_time: float = 0
+_CACHE_TTL = 300  # 5 minutes
+
+
+def _fdr_bracket(fdr: int) -> str:
+    """Map FDR int to bracket name."""
+    if fdr <= 2:
+        return 'easy'
+    elif fdr == 3:
+        return 'medium'
+    else:
+        return 'hard'
+
+
+def _load_multiplier_cache():
+    """Refresh the module-level multiplier cache from DB."""
+    global _multiplier_cache, _multiplier_cache_time
+    try:
+        from scripts.utils.infer_season import infer_season
+        season = infer_season()
+        database_url = os.getenv("DATABASE_URL")
+        if not database_url:
+            return
+        conn = psycopg2.connect(database_url, sslmode='require')
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT fdr_bracket, multiplier FROM fdr_multipliers WHERE season = %s",
+                (season,)
+            )
+            _multiplier_cache = {row[0]: float(row[1]) for row in cursor.fetchall()}
+            _multiplier_cache_time = time.time()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.debug(f"Could not load multiplier cache: {e}")
+
+
+def get_fdr_multiplier(fdr: int) -> float:
+    """Get the current FDR multiplier (dynamic from DB, fallback to default)."""
+    global _multiplier_cache_time
+    if time.time() - _multiplier_cache_time > _CACHE_TTL:
+        _load_multiplier_cache()
+    bracket = _fdr_bracket(fdr)
+    return _multiplier_cache.get(bracket, FDR_DEFAULTS[bracket]['default'])
+
+
+def _fdr_multiplier(fdr: int) -> float:
+    """Delegates to get_fdr_multiplier for backward compat."""
+    return get_fdr_multiplier(fdr)
+
 
 def _price_tier(price: float) -> str:
     if price < 6.0:
@@ -27,16 +88,6 @@ def _price_tier(price: float) -> str:
         return 'mid'
     else:
         return 'premium'
-
-
-def _fdr_multiplier(fdr: int) -> float:
-    """Same multipliers as transfer_recommendations.py:565-571"""
-    if fdr <= 2:
-        return 1.3
-    elif fdr == 3:
-        return 1.0
-    else:
-        return 0.75
 
 
 class PredictionFeedbackService:
@@ -354,6 +405,123 @@ class PredictionFeedbackService:
             (season,)
         )
         return rows[0]['gw'] if rows and rows[0]['gw'] else None
+
+    # ------------------------------------------------------------------
+    # FDR MULTIPLIER RECALIBRATION
+    # ------------------------------------------------------------------
+    def recalibrate_multipliers(self, season: str) -> Dict:
+        """
+        Adjust FDR multipliers based on observed bias over the last 5 GWs.
+        Conservative: 0.02 learning rate, ±0.05 max adjustment, 50 sample min.
+        Returns dict of changes made.
+        """
+        fdr_data = self.get_accuracy_by_fdr(season, gameweeks=5)
+        if not fdr_data:
+            logger.info("No FDR accuracy data — skipping recalibration")
+            return {}
+
+        # Map the SQL bracket labels to our bracket keys
+        bracket_map = {
+            'Easy (1-2)': 'easy',
+            'Medium (3)': 'medium',
+            'Hard (4-5)': 'hard',
+        }
+
+        changes = {}
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            for row in fdr_data:
+                bracket = bracket_map.get(row['fdr_bracket'])
+                if not bracket:
+                    continue
+
+                sample_size = int(row['sample_size'])
+                if sample_size < 50:
+                    logger.info(f"FDR {bracket}: only {sample_size} samples (need 50) — skipping")
+                    continue
+
+                bias = float(row['bias'])
+                defaults = FDR_DEFAULTS[bracket]
+
+                # Get current multiplier from DB or use default
+                cursor.execute(
+                    "SELECT multiplier FROM fdr_multipliers WHERE season = %s AND fdr_bracket = %s",
+                    (season, bracket)
+                )
+                db_row = cursor.fetchone()
+                current = float(db_row[0]) if db_row else defaults['default']
+
+                # Adjustment: negative bias means underpredicting → increase multiplier
+                raw_adjustment = -bias * 0.02
+                adjustment = max(-0.05, min(0.05, raw_adjustment))
+                new_multiplier = max(defaults['min'], min(defaults['max'], round(current + adjustment, 2)))
+
+                if new_multiplier == current:
+                    logger.info(f"FDR {bracket}: no change needed (bias={bias}, mult={current})")
+                    continue
+
+                cursor.execute("""
+                    INSERT INTO fdr_multipliers (season, fdr_bracket, multiplier, previous_multiplier, bias_at_adjustment, sample_size, adjusted_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                    ON CONFLICT (season, fdr_bracket) DO UPDATE SET
+                        multiplier = EXCLUDED.multiplier,
+                        previous_multiplier = EXCLUDED.previous_multiplier,
+                        bias_at_adjustment = EXCLUDED.bias_at_adjustment,
+                        sample_size = EXCLUDED.sample_size,
+                        adjusted_at = NOW()
+                """, (season, bracket, new_multiplier, current, bias, sample_size))
+
+                changes[bracket] = {
+                    'previous': current,
+                    'new': new_multiplier,
+                    'adjustment': round(adjustment, 4),
+                    'bias': bias,
+                    'sample_size': sample_size,
+                }
+                logger.info(f"FDR {bracket}: {current} → {new_multiplier} (bias={bias}, adj={adjustment:.4f}, n={sample_size})")
+
+            conn.commit()
+        finally:
+            conn.close()
+
+        # Invalidate cache so new values are picked up immediately
+        global _multiplier_cache_time
+        _multiplier_cache_time = 0
+
+        return changes
+
+    def get_current_multipliers(self, season: str) -> List[Dict]:
+        """Get current multiplier state for the admin dashboard."""
+        rows = self.execute_query("""
+            SELECT fdr_bracket, multiplier, previous_multiplier,
+                   bias_at_adjustment, sample_size, adjusted_at
+            FROM fdr_multipliers
+            WHERE season = %s
+            ORDER BY
+                CASE fdr_bracket
+                    WHEN 'easy' THEN 1
+                    WHEN 'medium' THEN 2
+                    WHEN 'hard' THEN 3
+                END
+        """, (season,))
+
+        # Enrich with defaults
+        result = []
+        for bracket in ['easy', 'medium', 'hard']:
+            defaults = FDR_DEFAULTS[bracket]
+            db_row = next((r for r in rows if r['fdr_bracket'] == bracket), None)
+            result.append({
+                'bracket': bracket,
+                'default': defaults['default'],
+                'current': float(db_row['multiplier']) if db_row else defaults['default'],
+                'previous': float(db_row['previous_multiplier']) if db_row and db_row['previous_multiplier'] else None,
+                'bias': float(db_row['bias_at_adjustment']) if db_row and db_row['bias_at_adjustment'] else None,
+                'sample_size': db_row['sample_size'] if db_row else None,
+                'adjusted_at': db_row['adjusted_at'] if db_row else None,
+                'is_adjusted': db_row is not None and float(db_row['multiplier']) != defaults['default'],
+            })
+        return result
 
 
 # Singleton

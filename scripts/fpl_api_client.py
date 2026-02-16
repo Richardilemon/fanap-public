@@ -60,9 +60,8 @@ def set_cached(key: str, value):
 
 def clear_cache():
     """Clear all cached data"""
-    global _api_cache, _cache_timestamps
-    _api_cache = {}
-    _cache_timestamps = {}
+    _api_cache.clear()
+    _cache_timestamps.clear()
 
 
 def clear_team_cache(team_id: int):

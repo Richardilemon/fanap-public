@@ -556,19 +556,16 @@ class TransferRecommendationService:
         if not form or not fixtures:
             return 0
 
+        from services.prediction_feedback import get_fdr_multiplier
+
         ppg = form  # Form is essentially PPG over recent games
         predicted_total = 0
 
         for fix in fixtures:
             fdr = fix.get('difficulty', 3)
             games = fix.get('fixture_count', 1)
-            # FDR multiplier: easy (1-2) = 1.3x, medium (3) = 1.0x, hard (4-5) = 0.75x
-            if fdr <= 2:
-                multiplier = 1.3
-            elif fdr == 3:
-                multiplier = 1.0
-            else:
-                multiplier = 0.75
+            # Dynamic FDR multiplier from prediction feedback loop
+            multiplier = get_fdr_multiplier(fdr)
             # DGW: multiply by number of games (2 games = ~2x opportunity)
             # Apply a 0.85 factor per extra game to account for fatigue/rotation risk
             if games > 1:

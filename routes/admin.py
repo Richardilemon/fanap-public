@@ -78,12 +78,14 @@ def predictions():
         by_price = service.get_accuracy_by_price_tier(season)
         latest_gw = service.get_latest_scored_gameweek(season)
         mispredictions = service.get_top_mispredictions(season, latest_gw) if latest_gw else []
+        multipliers = service.get_current_multipliers(season)
     except Exception as e:
         return render_template(
             'admin_predictions.html',
             error=str(e),
             summary={}, by_position=[], by_fdr=[], by_price=[],
             mispredictions=[], latest_gw=None, season=season,
+            multipliers=[],
             active_page='admin',
         )
 
@@ -96,5 +98,6 @@ def predictions():
         mispredictions=mispredictions,
         latest_gw=latest_gw,
         season=season,
+        multipliers=multipliers,
         active_page='admin',
     )

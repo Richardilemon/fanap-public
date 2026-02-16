@@ -460,11 +460,16 @@ def my_team():
                 break
 
     # Calculate Fanap Team Score
+    # Pass live team data so scoring uses current picks (including pending transfers)
     team_score = None
     try:
         from services.team_scoring import get_team_scoring_service
         scoring_service = get_team_scoring_service()
-        team_score = scoring_service.compute_fanap_team_score(team_id=team_id, horizon_gws=5)
+        team_score = scoring_service.compute_fanap_team_score(
+            team_id=team_id,
+            team_data=my_team_data,
+            horizon_gws=5
+        )
     except Exception as e:
         logger.warning(f"Could not calculate team score: {e}")
 
@@ -597,8 +602,13 @@ def refresh_team():
     team_id = session.get('fpl_team_id')
 
     try:
-        # Clear the cache for this team
-        clear_team_cache(team_id)
+        # Clear all API caches (team picks, bootstrap, team info)
+        from scripts.fpl_api_client import clear_cache
+        clear_cache()
+
+        # Clear scoring service internal caches so Fanap score recalculates
+        from services.team_scoring import clear_scoring_cache
+        clear_scoring_cache()
 
         # Set flag to force refresh on next page load
         session['force_refresh'] = True
