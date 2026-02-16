@@ -215,6 +215,10 @@
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'rival' else '' }} group-hover:text-primary transition-colors">swords</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'rival' else 'font-medium' }}">Rival Mode</p>
                     </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'manager_dna' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.manager_dna') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'manager_dna' else '' }} group-hover:text-primary transition-colors">fingerprint</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'manager_dna' else 'font-medium' }}">Manager DNA</p>
+                    </a>
                     <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'scout' else 'font-medium' }}">AI Scout</p>
@@ -331,6 +335,10 @@
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'rival' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('rival.rival') }}">
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'rival' else '' }} group-hover:text-primary transition-colors">swords</span>
                             <p class="text-sm {{ 'font-bold' if active_page == 'rival' else 'font-medium' }}">Rival Mode</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'manager_dna' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.manager_dna') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'manager_dna' else '' }} group-hover:text-primary transition-colors">fingerprint</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'manager_dna' else 'font-medium' }}">Manager DNA</p>
                         </a>
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>

@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: Manager DNA{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="flex flex-col gap-6">
+    <div>
+        <div class="flex items-center gap-2 text-sm font-condensed mb-1 uppercase tracking-wider">
+            <span class="text-primary font-bold">Manager DNA</span>
+        </div>
+        <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">Your Play Style</h1>
+        <p class="text-gray-400 text-sm mt-1">How you manage, decoded from your decisions</p>
+    </div>
+</div>
+
+{% if not profile %}
+<!-- Empty State -->
+<div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center mt-6">
+    <div class="flex flex-col items-center gap-4">
+        <div class="size-16 rounded-full bg-primary/10 flex items-center justify-center">
+            <span class="material-symbols-outlined text-primary text-3xl">fingerprint</span>
+        </div>
+        <h2 class="text-white font-condensed font-bold text-xl uppercase">No DNA Profile Yet</h2>
+        <p class="text-gray-400 text-sm max-w-md">
+            We need gameweek data to build your Manager DNA profile. Play a few gameweeks and come back — your profile sharpens after 5+ gameweeks of decisions.
+        </p>
+        <a href="{{ url_for('my_team.my_team') }}" class="mt-2 px-5 py-2.5 bg-primary/10 border border-primary/30 text-primary rounded-lg text-sm font-medium hover:bg-primary/20 transition-colors">
+            Go to My Team
+        </a>
+    </div>
+</div>
+
+{% else %}
+
+{% if sync_status and not sync_status.sync_complete %}
+<div class="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-4 mt-4 flex items-center gap-3">
+    <span class="material-symbols-outlined text-yellow-500">warning</span>
+    <p class="text-yellow-400 text-sm">Some gameweeks couldn't be synced. Showing data from {{ sync_status.recorded_gws }} of {{ sync_status.available_gws }} available gameweeks.</p>
+</div>
+{% endif %}
+
+<!-- A. Archetype Hero Card -->
+{% if archetype %}
+<div class="bg-card-dark border border-border-dark rounded-xl overflow-hidden shadow-lg mt-6 relative">
+    <div class="p-6 md:p-8 bg-gradient-to-r from-{{ archetype.color }}-500/10 to-transparent">
+        <!-- Streak badge -->
+        {% if streak and streak.type %}
+        <div class="absolute top-4 right-4">
+            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold {{ 'bg-green-500/20 text-green-400 border border-green-500/30' if streak.type == 'green' else 'bg-red-500/20 text-red-400 border border-red-500/30' }}">
+                <span class="material-symbols-outlined text-base">{{ 'arrow_upward' if streak.type == 'green' else 'arrow_downward' }}</span>
+                {{ streak.count }}
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="flex items-center gap-5">
+            <div class="size-20 md:size-24 rounded-full bg-{{ archetype.color }}-500/20 flex items-center justify-center border-2 border-{{ archetype.color }}-500/40 shrink-0">
+                <span class="material-symbols-outlined text-{{ archetype.color }}-400 text-4xl md:text-5xl">{{ archetype.icon }}</span>
+            </div>
+            <div class="flex flex-col gap-1 min-w-0">
+                <h2 class="text-white font-condensed font-bold text-2xl md:text-3xl uppercase">{{ archetype.name }}</h2>
+                <p class="text-{{ archetype.color }}-400 text-sm font-medium">{{ archetype.tagline }}</p>
+                <p class="text-gray-400 text-sm mt-1">{{ archetype.description }}</p>
+            </div>
+        </div>
+
+        <!-- Confidence bar -->
+        <div class="mt-6">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-gray-400 text-xs uppercase tracking-wider font-condensed">Confidence</span>
+                <span class="text-gray-500 text-xs">Based on {{ (profile.confidence_score * 10) | int }} gameweeks</span>
+            </div>
+            <div class="w-full bg-white/5 rounded-full h-2.5">
+                <div class="bg-primary h-2.5 rounded-full transition-all" style="width: {{ (profile.confidence_score * 100) | int }}%"></div>
+            </div>
+            {% if profile.confidence_score < 0.3 %}
+            <p class="text-gray-500 text-xs mt-2 italic">Early read — your profile sharpens after 5+ gameweeks</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Two column layout -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+
+    <!-- B. Left Column -->
+    <div class="flex flex-col gap-6">
+
+        <!-- Decision Quality -->
+        {% if transfer_outcomes %}
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
+            <h3 class="text-white font-condensed font-bold uppercase text-sm mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary text-sm">analytics</span>
+                Decision Quality
+            </h3>
+            <div class="grid grid-cols-3 gap-4">
+                <div class="bg-background-dark rounded-lg p-4 text-center">
+                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Transfer Success</p>
+                    <p class="text-2xl font-bold text-primary">{{ transfer_outcomes.success_rate | default(0) }}%</p>
+                </div>
+                <div class="bg-background-dark rounded-lg p-4 text-center">
+                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Hit ROI</p>
+                    <p class="text-2xl font-bold {{ 'text-green-400' if (transfer_outcomes.hit_roi or 0) >= 0 else 'text-red-400' }}">
+                        {{ '%+d' | format(transfer_outcomes.hit_roi | default(0) | int) }}
+                    </p>
+                </div>
+                <div class="bg-background-dark rounded-lg p-4 text-center">
+                    <p class="text-gray-400 text-xs uppercase tracking-wider mb-1 font-condensed">Form Chase</p>
+                    <p class="text-2xl font-bold text-white">{{ transfer_outcomes.form_success | default(0) }}%</p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Captain Tendencies -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
+            <h3 class="text-white font-condensed font-bold uppercase text-sm mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary text-sm">military_tech</span>
+                Captain Tendencies
+            </h3>
+            {% set cap_rate = ((profile.captain_template_rate or 0) * 100) | int %}
+            <div class="flex flex-col gap-4">
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-gray-400 text-sm">Template Rate</span>
+                        <span class="text-white font-bold text-sm">{{ cap_rate }}%</span>
+                    </div>
+                    <div class="w-full bg-white/5 rounded-full h-2">
+                        <div class="bg-primary h-2 rounded-full" style="width: {{ cap_rate }}%"></div>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between py-2 border-t border-border-dark">
+                    <span class="text-gray-400 text-sm">Avg Captain Ownership</span>
+                    <span class="text-white font-bold">{{ '%.1f' | format(profile.captain_avg_ownership or 0) }}%</span>
+                </div>
+                <p class="text-gray-500 text-xs">
+                    {% if cap_rate > 70 %}
+                    You usually captain the popular picks — safe and consistent.
+                    {% elif cap_rate > 40 %}
+                    You mix popular and differential captains.
+                    {% else %}
+                    You love a differential captain — high risk, high reward.
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+
+        <!-- Transfer Timing -->
+        {% if timing and timing.timing_breakdown %}
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
+            <h3 class="text-white font-condensed font-bold uppercase text-sm mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary text-sm">schedule</span>
+                Transfer Timing
+            </h3>
+            <p class="text-white font-medium mb-4">{{ timing.profile.name }}</p>
+            {% set total_t = timing.total_transfers or 1 %}
+            {% for key, bracket in [('early', timing.timing_breakdown.early), ('mid', timing.timing_breakdown.mid), ('deadline', timing.timing_breakdown.deadline)] %}
+            {% set pct = ((bracket.count / total_t) * 100) | int %}
+            <div class="mb-3">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-gray-400 text-xs">{{ bracket.label }}</span>
+                    <span class="text-gray-300 text-xs font-bold">{{ bracket.count }}</span>
+                </div>
+                <div class="w-full bg-white/5 rounded-full h-2">
+                    <div class="bg-primary h-2 rounded-full" style="width: {{ pct }}%"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+    </div>
+
+    <!-- C. Right Column -->
+    <div class="flex flex-col gap-6">
+
+        <!-- Risk & Herd Profile -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
+            <h3 class="text-white font-condensed font-bold uppercase text-sm mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary text-sm">shield</span>
+                Risk & Herd Profile
+            </h3>
+            <div class="flex flex-col gap-4">
+                {% set metrics = [
+                    ('Template Deviation', (profile.template_deviation or 0) * 100),
+                    ('Differentials Affinity', (profile.differentials_affinity or 0) * 100),
+                    ('Panic Rate', (profile.panic_transfer_rate or 0) * 100),
+                    ('Green Arrow Hold Rate', (profile.green_arrow_hold_rate or 0) * 100),
+                ] %}
+                {% for label, val in metrics %}
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-gray-400 text-sm">{{ label }}</span>
+                        <span class="text-white font-bold text-sm">{{ val | int }}%</span>
+                    </div>
+                    <div class="w-full bg-white/5 rounded-full h-2">
+                        <div class="bg-primary h-2 rounded-full" style="width: {{ [val, 100] | min | int }}%"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Anti-Template Analysis -->
+        {% if anti_template %}
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
+            <h3 class="text-white font-condensed font-bold uppercase text-sm mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary text-sm">diversity_3</span>
+                Anti-Template Analysis
+            </h3>
+
+            <!-- Template Score -->
+            {% set tscore = anti_template.user_template_score | default(0) | int %}
+            <div class="mb-5">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-gray-400 text-sm">Squad Template Score</span>
+                    <span class="text-white font-bold">{{ tscore }}%</span>
+                </div>
+                <div class="w-full bg-white/5 rounded-full h-2.5">
+                    <div class="bg-primary h-2.5 rounded-full" style="width: {{ tscore }}%"></div>
+                </div>
+            </div>
+
+            <!-- Template players in squad -->
+            {% if anti_template.user_in_template %}
+            <div class="mb-4">
+                <p class="text-gray-500 text-xs uppercase tracking-wider mb-2 font-condensed">Template Players in Squad</p>
+                <div class="flex flex-wrap gap-2">
+                    {% for p in anti_template.user_in_template[:5] %}
+                    <span class="px-2.5 py-1 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded text-xs font-medium">{{ p.player_name if p is mapping else p }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Differentials in squad -->
+            {% if anti_template.user_differentials %}
+            <div>
+                <p class="text-gray-500 text-xs uppercase tracking-wider mb-2 font-condensed">Differentials in Squad</p>
+                <div class="flex flex-wrap gap-2">
+                    {% for p in anti_template.user_differentials[:5] %}
+                    <span class="px-2.5 py-1 bg-purple-500/10 border border-purple-500/20 text-purple-400 rounded text-xs font-medium">{{ p.player_name if p is mapping else p }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    </div>
+</div>
+
+<!-- D. Recent Decisions Timeline -->
+{% if recent_decisions %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg mt-6">
+    <h3 class="text-white font-condensed font-bold uppercase text-sm mb-4 flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-sm">timeline</span>
+        Recent Decisions
+    </h3>
+    <div class="flex flex-col gap-3">
+        {% for d in recent_decisions %}
+        <details class="group bg-background-dark rounded-lg border border-white/5 overflow-hidden">
+            <summary class="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-white/5 transition-colors list-none">
+                <div class="flex items-center gap-3">
+                    <span class="text-white font-condensed font-bold text-sm">GW{{ d.gameweek }}</span>
+                    {% if d.rank_change is not none %}
+                    <span class="flex items-center gap-0.5 text-xs font-bold {{ 'text-green-400' if d.rank_change > 0 else 'text-red-400' if d.rank_change < 0 else 'text-gray-500' }}">
+                        <span class="material-symbols-outlined text-sm">{{ 'arrow_upward' if d.rank_change > 0 else 'arrow_downward' if d.rank_change < 0 else 'remove' }}</span>
+                        {{ '{:,}'.format(d.rank_change | abs) if d.rank_change != 0 else '-' }}
+                    </span>
+                    {% endif %}
+                    <span class="text-gray-400 text-xs">{{ d.gw_points | default('-') }} pts</span>
+                    {% if d.captain_name %}
+                    <span class="text-xs text-gray-500">(C) {{ d.captain_name }}</span>
+                    {% endif %}
+                    {% if d.chip_used %}
+                    <span class="px-2 py-0.5 bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 rounded text-xs font-bold uppercase">{{ d.chip_used }}</span>
+                    {% endif %}
+                </div>
+                <span class="material-symbols-outlined text-gray-500 text-lg group-open:rotate-180 transition-transform">expand_more</span>
+            </summary>
+            <div class="px-4 pb-4 pt-2 border-t border-white/5">
+                {% if d.transfers_in %}
+                <div class="flex flex-col gap-2">
+                    {% for i in range(d.transfers_in | length) %}
+                    <div class="flex items-center gap-3 text-sm">
+                        <span class="text-green-400 flex items-center gap-1">
+                            <span class="material-symbols-outlined text-sm">arrow_upward</span>
+                            {{ d.transfers_in[i].name if d.transfers_in[i] is mapping else d.transfers_in[i] }}
+                        </span>
+                        {% if d.transfers_out and d.transfers_out | length > i %}
+                        <span class="text-gray-600">for</span>
+                        <span class="text-red-400 flex items-center gap-1">
+                            <span class="material-symbols-outlined text-sm">arrow_downward</span>
+                            {{ d.transfers_out[i].name if d.transfers_out[i] is mapping else d.transfers_out[i] }}
+                        </span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                    {% if d.points_hit and d.points_hit > 0 %}
+                    <p class="text-red-400 text-xs mt-1">-{{ d.points_hit }} pts hit</p>
+                    {% endif %}
+                </div>
+                {% else %}
+                <p class="text-gray-500 text-sm">No transfers this week</p>
+                {% endif %}
+            </div>
+        </details>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
