@@ -3,7 +3,9 @@ My Team routes - view FPL team by Team ID
 """
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, make_response
 from services.fpl_data import get_fpl_service
+from services.prediction_feedback import get_fdr_multiplier
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import os
 import logging
@@ -81,6 +83,223 @@ def get_authenticated_client() -> FPLAPIClient:
         return None
 
 
+def _predict_player_pts(player, team_fixtures_map):
+    """Predict points for a player based on PPG x FDR multiplier, with DGW bonus and injury penalty."""
+    ppg = float(player.get('form', 0) or 0)
+    team_short = player['team']
+    fixtures = team_fixtures_map.get(team_short, [])
+
+    if fixtures:
+        next_gw = fixtures[0].get('gameweek')
+        next_gw_fixtures = [f for f in fixtures if f.get('gameweek') == next_gw]
+    else:
+        next_gw_fixtures = []
+
+    if next_gw_fixtures:
+        player_pred = 0.0
+        for fix in next_gw_fixtures:
+            fdr = fix.get('difficulty', 3)
+            player_pred += ppg * get_fdr_multiplier(fdr)
+        # DGW bonus: if 2+ fixtures, apply 1.85x instead of raw sum (diminishing returns)
+        if len(next_gw_fixtures) >= 2:
+            single_game = ppg * get_fdr_multiplier(next_gw_fixtures[0].get('difficulty', 3))
+            player_pred = single_game * 1.85
+    else:
+        player_pred = ppg
+
+    # Penalize by chance of playing
+    chance = player.get('chance_playing')
+    if chance is not None and chance < 100:
+        player_pred *= chance / 100.0
+
+    return round(player_pred, 2)
+
+
+def _compute_optimal_lineup(all_squad, current_starting_ids):
+    """Compute optimal lineup from 15-man squad.
+
+    Returns dict with: starting, captain, vice_captain, bench, formation, total_predicted, changes
+    """
+    # Sort by predicted pts descending
+    pool = sorted(all_squad, key=lambda p: p['predicted_pts'], reverse=True)
+
+    # Position constraints
+    MIN = {'GKP': 1, 'DEF': 3, 'MID': 2, 'FWD': 1}
+    MAX = {'GKP': 1, 'DEF': 5, 'MID': 5, 'FWD': 3}
+
+    # Fill mandatory slots first
+    starting = []
+    remaining = []
+    pos_count = {'GKP': 0, 'DEF': 0, 'MID': 0, 'FWD': 0}
+
+    # First pass: pick best player per mandatory position slot
+    for pos in ['GKP', 'DEF', 'MID', 'FWD']:
+        candidates = [p for p in pool if p['position'] == pos and p not in starting]
+        candidates.sort(key=lambda p: p['predicted_pts'], reverse=True)
+        for i in range(MIN[pos]):
+            if i < len(candidates):
+                starting.append(candidates[i])
+                pos_count[pos] += 1
+
+    # Second pass: fill 4 flex spots from remaining pool
+    used_ids = {p['id'] for p in starting}
+    flex_candidates = [p for p in pool if p['id'] not in used_ids]
+    flex_candidates.sort(key=lambda p: p['predicted_pts'], reverse=True)
+
+    for player in flex_candidates:
+        if len(starting) >= 11:
+            break
+        pos = player['position']
+        if pos_count.get(pos, 0) < MAX.get(pos, 0):
+            starting.append(player)
+            pos_count[pos] = pos_count.get(pos, 0) + 1
+
+    # Captain = highest predicted, vice = second highest
+    starting.sort(key=lambda p: p['predicted_pts'], reverse=True)
+    captain = starting[0] if starting else None
+    vice_captain = starting[1] if len(starting) > 1 else None
+
+    # Bench = everyone not starting, ordered by predicted pts
+    starting_ids = {p['id'] for p in starting}
+    bench = [p for p in pool if p['id'] not in starting_ids]
+    bench.sort(key=lambda p: p['predicted_pts'], reverse=True)
+
+    # Formation string
+    formation = f"{pos_count.get('DEF', 3)}-{pos_count.get('MID', 4)}-{pos_count.get('FWD', 1)}"
+
+    # Total predicted
+    total_predicted = round(sum(p['predicted_pts'] for p in starting), 1)
+    # Apply captain bonus (double captain pts)
+    if captain:
+        total_predicted = round(total_predicted + captain['predicted_pts'], 1)
+
+    # Detect changes vs current lineup
+    changes = []
+    for p in starting:
+        if p['id'] not in current_starting_ids:
+            changes.append({'player': p['name'], 'type': 'promoted', 'position': p['position']})
+    for p in bench:
+        if p['id'] in current_starting_ids:
+            changes.append({'player': p['name'], 'type': 'benched', 'position': p['position']})
+
+    return {
+        'starting': starting,
+        'captain': captain,
+        'vice_captain': vice_captain,
+        'bench': bench,
+        'formation': formation,
+        'total_predicted': total_predicted,
+        'changes': changes,
+    }
+
+
+def _compute_chip_recommendations(chips, all_squad, fdr_matrix, team_fixtures_map):
+    """Score each available chip across next 5 GWs and recommend best timing."""
+    gameweeks = fdr_matrix.get('gameweeks', [])[:5]
+    teams_data = fdr_matrix.get('teams', [])
+    squad_teams = list(set(p['team'] for p in all_squad))
+
+    if not gameweeks:
+        return chips
+
+    # Build per-GW fixture stats for squad teams
+    gw_stats = []
+    for gw_idx, gw_num in enumerate(gameweeks):
+        dgw_count = 0
+        bgw_count = 0
+        total_fdr = 0
+        fixture_count = 0
+
+        for team_data in teams_data:
+            if team_data['short_name'] not in squad_teams:
+                continue
+            fixtures = team_data.get('fixtures', [])
+            gw_fixtures = [f for f in fixtures if f.get('gameweek') == gw_num]
+            if len(gw_fixtures) >= 2:
+                dgw_count += 1
+            elif len(gw_fixtures) == 0:
+                bgw_count += 1
+            for f in gw_fixtures:
+                total_fdr += f.get('difficulty', 3)
+                fixture_count += 1
+
+        avg_fdr = total_fdr / fixture_count if fixture_count else 3.0
+        gw_stats.append({
+            'gw': gw_num,
+            'dgw_count': dgw_count,
+            'bgw_count': bgw_count,
+            'avg_fdr': round(avg_fdr, 2),
+            'fixture_count': fixture_count,
+        })
+
+    # Score each chip
+    recommendations = []
+    for chip in chips:
+        chip_rec = chip.copy()
+
+        if not chip['available']:
+            recommendations.append(chip_rec)
+            continue
+
+        name = chip['name']
+        best_gw = None
+        best_score = -999
+        best_reason = ''
+
+        for stats in gw_stats:
+            gw = stats['gw']
+
+            if name == 'bboost':
+                score = stats['dgw_count'] * 3 + (5 - stats['avg_fdr'])
+                reason = f"{stats['dgw_count']} DGW players, avg FDR {stats['avg_fdr']}"
+            elif name == '3xc':
+                # Find best single player predicted pts for this GW
+                max_player_pts = 0
+                max_player_name = ''
+                for p in all_squad:
+                    fixtures = team_fixtures_map.get(p['team'], [])
+                    gw_fixes = [f for f in fixtures if f.get('gameweek') == gw]
+                    ppg = float(p.get('form', 0) or 0)
+                    pred = sum(ppg * get_fdr_multiplier(f.get('difficulty', 3)) for f in gw_fixes) if gw_fixes else ppg
+                    if pred > max_player_pts:
+                        max_player_pts = pred
+                        max_player_name = p['name']
+                score = max_player_pts
+                reason = f"{max_player_name} predicted {round(max_player_pts, 1)}pts"
+            elif name == 'freehit':
+                score = stats['bgw_count'] * 4 + stats['avg_fdr'] * 2
+                reason = f"{stats['bgw_count']} BGW players, avg FDR {stats['avg_fdr']}"
+            elif name == 'wildcard':
+                future_stats = [s for s in gw_stats if s['gw'] > gw]
+                future_avg = sum(s['avg_fdr'] for s in future_stats) / len(future_stats) if future_stats else stats['avg_fdr']
+                score = stats['avg_fdr'] - future_avg
+                reason = f"FDR drops from {stats['avg_fdr']} to {round(future_avg, 1)} after"
+            else:
+                score = 0
+                reason = ''
+
+            if score > best_score:
+                best_score = score
+                best_gw = gw
+                best_reason = reason
+
+        # Confidence based on score spread
+        if name == '3xc':
+            chip_rec['confidence'] = 'high' if best_score >= 8 else 'medium' if best_score >= 5 else 'low'
+        elif name == 'bboost':
+            chip_rec['confidence'] = 'high' if best_score >= 8 else 'medium' if best_score >= 4 else 'low'
+        elif name == 'freehit':
+            chip_rec['confidence'] = 'high' if best_score >= 12 else 'medium' if best_score >= 6 else 'low'
+        else:
+            chip_rec['confidence'] = 'high' if best_score >= 1.0 else 'medium' if best_score >= 0.3 else 'low'
+
+        chip_rec['best_gw'] = best_gw
+        chip_rec['reason'] = best_reason
+        recommendations.append(chip_rec)
+
+    return recommendations
+
+
 @my_team_bp.route('/login', methods=['GET'])
 def login_page():
     """Marketing-style login page for connecting FPL team"""
@@ -146,54 +365,42 @@ def my_team():
         flash('No team connected.', 'error')
         return redirect(url_for('my_team.connect'))
 
-    # Sync Manager DNA decisions if user has email connected
-    manager_dna_status = None
-    if session.get('user_id'):
-        try:
-            from services.manager_dna import get_dna_service
-            dna_service = get_dna_service()
-            user_id = session.get('user_id')
-
-            # Check sync status first
-            sync_status = dna_service.get_sync_status(user_id)
-
-            # Only sync if not complete (to avoid slowing down every page load)
-            if not sync_status.get('sync_complete'):
-                sync_result = dna_service.sync_manager_decisions(user_id, team_id)
-                logger.info(f"Manager DNA sync: {sync_result}")
-                # Refresh status after sync
-                sync_status = dna_service.get_sync_status(user_id)
-
-            manager_dna_status = sync_status
-        except Exception as e:
-            logger.error(f"Error syncing Manager DNA: {e}")
-
     # Check if force refresh was requested
     force_refresh = session.pop('force_refresh', False)
 
-    # Get team picks - use authenticated endpoint if available and GW is finished
+    # Fetch team picks
     my_team_data = None
     using_pending_picks = False
-
     if is_authenticated:
-        # Try to get pending picks for next gameweek via my-team endpoint
         pending_data = auth_client.get_my_team(team_id)
         if pending_data and 'picks' in pending_data:
             my_team_data = pending_data
             using_pending_picks = True
-
     if not my_team_data:
-        # Try current GW first, then next GW if current is finished
         my_team_data = client.get_team_picks(team_id, current_gw, force_refresh=force_refresh)
-
-        # If current GW is finished, try fetching next GW picks (shows pending team)
         if current_gw_finished and my_team_data:
             next_gw_data = client.get_team_picks(team_id, current_gw + 1, force_refresh=force_refresh)
             if next_gw_data and next_gw_data.get('picks'):
                 my_team_data = next_gw_data
                 using_pending_picks = True
 
+    # Fetch team info
     team_info = client.get_team_info(team_id)
+
+    # Sync Manager DNA
+    manager_dna_status = None
+    _user_id = session.get('user_id')
+    if _user_id:
+        try:
+            from services.manager_dna import get_dna_service
+            dna_service = get_dna_service()
+            sync_status = dna_service.get_sync_status(_user_id)
+            if not sync_status.get('sync_complete'):
+                dna_service.sync_manager_decisions(_user_id, team_id)
+                sync_status = dna_service.get_sync_status(_user_id)
+            manager_dna_status = sync_status
+        except Exception as e:
+            logger.error(f"Error syncing Manager DNA: {e}")
 
     if not my_team_data or not team_info:
         flash('Could not fetch team data. Please check your Team ID.', 'error')
@@ -261,18 +468,19 @@ def my_team():
     mids = [p for p in starting_xi if p['position'] == 'MID']
     fwds = [p for p in starting_xi if p['position'] == 'FWD']
 
+    # Fetch additional data sequentially
+    team_history = client.get_team_history(team_id)
+    ft_info = client.get_free_transfers(team_id)
+    fdr_matrix = service.get_fixture_difficulty_matrix(5)
+
     # Get team summary
     entry_history = my_team_data.get('entry_history', {})
 
     # Fallback: if entry_history is empty (e.g. authenticated my-team endpoint or next GW),
     # use the latest entry from team history
     if not entry_history.get('value'):
-        team_history_data = client.get_team_history(team_id)
-        if team_history_data and team_history_data.get('current'):
-            entry_history = team_history_data['current'][-1]
-
-    # Get free transfers info
-    ft_info = client.get_free_transfers(team_id)
+        if team_history and team_history.get('current'):
+            entry_history = team_history['current'][-1]
 
     summary = {
         'total_points': team_info.get('summary_overall_points', 0),
@@ -292,14 +500,11 @@ def my_team():
         'chip_active': ft_info.get('chip_active', False),
     }
 
-    # Get team history for chips and GW points history
-    team_history = client.get_team_history(team_id)
+    # Process team history for chips and GW points
     chips_data = []
     gw_history = []
     if team_history:
         chips_data = team_history.get('chips', [])
-        # Get all completed GWs, most recent first
-        # Enrich with average score from bootstrap events
         gw_avg_map = {e['id']: e.get('average_entry_score', 0) for e in bootstrap.get('events', [])}
         for entry in team_history.get('current', []):
             entry['average'] = gw_avg_map.get(entry.get('event'), 0)
@@ -370,11 +575,8 @@ def my_team():
     # Sort by rank
     leagues.sort(key=lambda x: x.get('rank') or 999999)
 
-    # Get fixture difficulty for teams in squad
-    squad_teams = list(set(p['team'] for p in starting_xi + subs))
-    fdr_matrix = service.get_fixture_difficulty_matrix(5)
-
     # Filter FDR to only show squad teams and detect DGW teams
+    squad_teams = list(set(p['team'] for p in starting_xi + subs))
     squad_fdr = []
     dgw_teams = set()
     for team_data in fdr_matrix.get('teams', []):
@@ -387,37 +589,18 @@ def my_team():
     # Build team fixtures map for watchlist
     team_fixtures_map = {t['short_name']: t.get('fixtures', [])[:3] for t in fdr_matrix.get('teams', [])}
 
-    # Calculate predicted team points for next GW
+    # Calculate predicted points for ALL 15 squad members
+    all_squad = starting_xi + subs
+    current_starting_ids = {p['id'] for p in starting_xi}
+    for player in all_squad:
+        player['predicted_pts'] = _predict_player_pts(player, team_fixtures_map)
+        player['is_current_starter'] = player['id'] in current_starting_ids
+
+    # Predicted team points for current lineup (using dynamic FDR multipliers)
     predicted_team_points = 0.0
     for player in starting_xi:
-        ppg = float(player.get('form', 0) or 0)
-        team_short = player['team']
-        fixtures = team_fixtures_map.get(team_short, [])
-        # Only count next GW fixtures (multiple if DGW)
-        if fixtures:
-            next_gw = fixtures[0].get('gameweek')
-            next_gw_fixtures = [f for f in fixtures if f.get('gameweek') == next_gw]
-        else:
-            next_gw_fixtures = []
-
-        if next_gw_fixtures:
-            player_pred = 0.0
-            for fix in next_gw_fixtures:
-                fdr = fix.get('difficulty', 3)
-                if fdr <= 2:
-                    multiplier = 1.3
-                elif fdr == 3:
-                    multiplier = 1.0
-                else:
-                    multiplier = 0.75
-                player_pred += ppg * multiplier
-        else:
-            player_pred = ppg
-
-        # Apply captain multiplier
-        player_pred *= player.get('multiplier', 1)
-        predicted_team_points += player_pred
-
+        pred = player['predicted_pts'] * player.get('multiplier', 1)
+        predicted_team_points += pred
     predicted_team_points = round(predicted_team_points, 1)
 
     # Get watchlist players
@@ -459,20 +642,6 @@ def my_team():
                 display_gw = event['id']
                 break
 
-    # Calculate Fanap Team Score
-    # Pass live team data so scoring uses current picks (including pending transfers)
-    team_score = None
-    try:
-        from services.team_scoring import get_team_scoring_service
-        scoring_service = get_team_scoring_service()
-        team_score = scoring_service.compute_fanap_team_score(
-            team_id=team_id,
-            team_data=my_team_data,
-            horizon_gws=5
-        )
-    except Exception as e:
-        logger.warning(f"Could not calculate team score: {e}")
-
     return render_template(
         'my_team.html',
         gameweek=display_gw,
@@ -491,13 +660,208 @@ def my_team():
         active_page='my_team',
         is_authenticated=is_authenticated,
         using_pending_picks=using_pending_picks,
-        team_score=team_score,
         manager_dna_status=manager_dna_status,
         team_fixtures_map=team_fixtures_map,
         predicted_team_points=predicted_team_points,
         gw_history=gw_history,
         data_age=data_age,
         last_updated=last_updated_display
+    )
+
+
+@my_team_bp.route('/team-analysis')
+def team_analysis():
+    """Team Analysis page - suggested lineup, chip planner, score, fixtures"""
+    if 'fpl_team_id' not in session and 'fpl_logged_in' not in session:
+        return redirect(url_for('my_team.connect'))
+
+    auth_client = get_authenticated_client()
+    client = get_fpl_client()
+    is_authenticated = auth_client is not None
+
+    # Determine team_id
+    if is_authenticated:
+        user_info = auth_client.get_user_info()
+        if user_info and 'player' in user_info:
+            team_id = user_info['player'].get('entry')
+        else:
+            flash('Could not fetch your team info.', 'error')
+            return redirect(url_for('my_team.my_team'))
+    else:
+        team_id = session.get('fpl_team_id')
+
+    if not team_id:
+        return redirect(url_for('my_team.connect'))
+
+    # Parallel fetch all data needed for analysis
+    executor = ThreadPoolExecutor(max_workers=4)
+
+    service = get_fpl_service()
+    current_gw = service.get_current_gameweek()
+
+    # Check if current GW is finished
+    bootstrap = client.get_bootstrap_static()
+    if not bootstrap:
+        flash('Could not fetch FPL data.', 'error')
+        return redirect(url_for('my_team.my_team'))
+
+    current_gw_finished = False
+    for event in bootstrap.get('events', []):
+        if event['id'] == current_gw:
+            current_gw_finished = event.get('finished', False)
+            break
+
+    def _fetch_team_picks():
+        data = None
+        pending = False
+        if is_authenticated:
+            pending_data = auth_client.get_my_team(team_id)
+            if pending_data and 'picks' in pending_data:
+                data = pending_data
+                pending = True
+        if not data:
+            data = client.get_team_picks(team_id, current_gw)
+            if current_gw_finished and data:
+                next_gw_data = client.get_team_picks(team_id, current_gw + 1)
+                if next_gw_data and next_gw_data.get('picks'):
+                    data = next_gw_data
+                    pending = True
+        return data, pending
+
+    def _fetch_team_score():
+        try:
+            from services.team_scoring import get_team_scoring_service
+            scoring_service = get_team_scoring_service()
+            return scoring_service.compute_fanap_team_score(
+                team_id=team_id,
+                horizon_gws=5
+            )
+        except Exception as e:
+            logger.warning(f"Could not calculate team score: {e}")
+            return None
+
+    fut_picks = executor.submit(_fetch_team_picks)
+    fut_team_info = executor.submit(client.get_team_info, team_id)
+    fut_history = executor.submit(client.get_team_history, team_id)
+    fut_fdr = executor.submit(service.get_fixture_difficulty_matrix, 5)
+    fut_score = executor.submit(_fetch_team_score)
+
+    my_team_data, using_pending_picks = fut_picks.result()
+    team_info_data = fut_team_info.result()
+    team_history = fut_history.result()
+    fdr_matrix = fut_fdr.result()
+    team_score = fut_score.result()
+
+    executor.shutdown(wait=False)
+
+    if not my_team_data or not team_info_data:
+        flash('Could not fetch team data.', 'error')
+        return redirect(url_for('my_team.my_team'))
+
+    # Build lookups
+    players_map = {p['id']: p for p in bootstrap.get('elements', [])}
+    teams_map = {t['id']: t for t in bootstrap.get('teams', [])}
+    positions_map = {p['id']: p for p in bootstrap.get('element_types', [])}
+
+    # Process picks
+    picks = my_team_data.get('picks', [])
+    starting_xi = []
+    subs = []
+    for pick in picks:
+        player_id = pick['element']
+        player_info = players_map.get(player_id, {})
+        team_info_player = teams_map.get(player_info.get('team'), {})
+        position_info = positions_map.get(player_info.get('element_type'), {})
+        player_data = {
+            'id': player_id,
+            'name': player_info.get('web_name', 'Unknown'),
+            'full_name': f"{player_info.get('first_name', '')} {player_info.get('second_name', '')}",
+            'team': team_info_player.get('short_name', '???'),
+            'team_name': team_info_player.get('name', 'Unknown'),
+            'position': position_info.get('singular_name_short', '?'),
+            'price': player_info.get('now_cost', 0) / 10,
+            'points': player_info.get('total_points', 0),
+            'form': player_info.get('form', '0.0'),
+            'is_captain': pick.get('is_captain', False),
+            'is_vice_captain': pick.get('is_vice_captain', False),
+            'multiplier': pick.get('multiplier', 1),
+            'news': player_info.get('news', ''),
+            'chance_playing': player_info.get('chance_of_playing_next_round'),
+        }
+        if pick['position'] <= 11:
+            starting_xi.append(player_data)
+        else:
+            subs.append(player_data)
+
+    # Build team fixtures map
+    team_fixtures_map = {t['short_name']: t.get('fixtures', [])[:3] for t in fdr_matrix.get('teams', [])}
+
+    # Predicted points for all squad members
+    all_squad = starting_xi + subs
+    current_starting_ids = {p['id'] for p in starting_xi}
+    for player in all_squad:
+        player['predicted_pts'] = _predict_player_pts(player, team_fixtures_map)
+        player['is_current_starter'] = player['id'] in current_starting_ids
+
+    # Optimal lineup
+    optimal_lineup = _compute_optimal_lineup(all_squad, current_starting_ids)
+
+    # Chips availability
+    chips_data = team_history.get('chips', []) if team_history else []
+    is_second_half = current_gw >= 20
+    all_chips = [
+        {'name': 'wildcard', 'label': 'Wildcard', 'icon': 'sync_alt', 'description': 'Unlimited free transfers'},
+        {'name': 'freehit', 'label': 'Free Hit', 'icon': 'swap_horiz', 'description': 'Temporary team for 1 GW'},
+        {'name': 'bboost', 'label': 'Bench Boost', 'icon': 'groups', 'description': 'Bench players score'},
+        {'name': '3xc', 'label': 'Triple Captain', 'icon': 'military_tech', 'description': '3x captain points'},
+    ]
+    chips = []
+    for chip in all_chips:
+        chip_copy = chip.copy()
+        first_half_use = any(c['name'] == chip['name'] and c.get('event', 0) < 20 for c in chips_data)
+        second_half_use = any(c['name'] == chip['name'] and c.get('event', 0) >= 20 for c in chips_data)
+        if is_second_half:
+            chip_copy['available'] = not second_half_use
+            chip_copy['used_this_half'] = second_half_use
+        else:
+            chip_copy['available'] = not first_half_use
+            chip_copy['used_this_half'] = first_half_use
+        total_uses = (1 if first_half_use else 0) + (1 if second_half_use else 0)
+        chip_copy['total_uses'] = total_uses
+        chip_copy['status'] = 'Used' if chip_copy['used_this_half'] else 'Available'
+        chips.append(chip_copy)
+
+    # Chip recommendations
+    chip_recommendations = _compute_chip_recommendations(chips, all_squad, fdr_matrix, team_fixtures_map)
+
+    # Squad FDR
+    squad_teams = list(set(p['team'] for p in all_squad))
+    squad_fdr = []
+    for team_data in fdr_matrix.get('teams', []):
+        if team_data['short_name'] in squad_teams:
+            squad_fdr.append(team_data)
+
+    # Display GW
+    display_gw = current_gw
+    if using_pending_picks:
+        for event in bootstrap.get('events', []):
+            if event.get('is_next'):
+                display_gw = event['id']
+                break
+
+    team_name = team_info_data.get('name', 'My Team')
+
+    return render_template(
+        'team_analysis.html',
+        gameweek=display_gw,
+        team_name=team_name,
+        optimal_lineup=optimal_lineup,
+        chip_recommendations=chip_recommendations,
+        team_score=team_score,
+        squad_fdr=squad_fdr[:5],
+        fdr_gameweeks=fdr_matrix.get('gameweeks', [])[:5],
+        active_page='my_team',
+        using_pending_picks=using_pending_picks,
     )
 
 
