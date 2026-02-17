@@ -142,9 +142,24 @@
                     </tr>
                 </thead>
                 <tbody>
+                    {% set country_names = {
+                        'GB': 'United Kingdom', 'US': 'United States', 'NG': 'Nigeria',
+                        'IN': 'India', 'IE': 'Ireland', 'CA': 'Canada', 'AU': 'Australia',
+                        'DE': 'Germany', 'FR': 'France', 'ES': 'Spain', 'IT': 'Italy',
+                        'NL': 'Netherlands', 'SE': 'Sweden', 'NO': 'Norway', 'DK': 'Denmark',
+                        'BR': 'Brazil', 'ZA': 'South Africa', 'KE': 'Kenya', 'GH': 'Ghana',
+                        'EG': 'Egypt', 'PK': 'Pakistan', 'PH': 'Philippines', 'SG': 'Singapore',
+                        'MY': 'Malaysia', 'AE': 'UAE', 'SA': 'Saudi Arabia', 'JP': 'Japan',
+                        'KR': 'South Korea', 'CN': 'China', 'NZ': 'New Zealand', 'PL': 'Poland',
+                        'PT': 'Portugal', 'TR': 'Turkey', 'RU': 'Russia', 'UA': 'Ukraine',
+                        'FI': 'Finland', 'CZ': 'Czechia', 'HU': 'Hungary', 'RO': 'Romania',
+                        'GR': 'Greece', 'IL': 'Israel', 'TH': 'Thailand', 'ID': 'Indonesia',
+                        'VN': 'Vietnam', 'BG': 'Bulgaria', 'AT': 'Austria', 'CH': 'Switzerland',
+                        'BE': 'Belgium', 'MX': 'Mexico', 'AR': 'Argentina', 'CO': 'Colombia',
+                    } %}
                     {% for c in countries %}
                     <tr class="border-b border-border-dark/50 hover:bg-white/5">
-                        <td class="py-1.5 text-gray-300">{{ c.country }}</td>
+                        <td class="py-1.5 text-gray-300">{{ country_names.get(c.country, c.country) }} <span class="text-gray-600 text-xs">({{ c.country }})</span></td>
                         <td class="py-1.5 text-right text-gray-400">{{ c.uniques }}</td>
                     </tr>
                     {% endfor %}

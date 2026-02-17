@@ -97,6 +97,37 @@ class AnalyticsTracker:
     # ------------------------------------------------------------------
     # Log page view
     # ------------------------------------------------------------------
+    @staticmethod
+    def country_from_accept_language(accept_lang: str) -> Optional[str]:
+        """Infer country code from Accept-Language header.
+
+        Maps primary language tags to likely countries. Not perfect but
+        gives useful data when geo-IP lookup fails.
+        """
+        if not accept_lang:
+            return None
+
+        # Parse first language tag: "en-GB,en;q=0.9" -> "en-GB"
+        primary = accept_lang.split(',')[0].strip().split(';')[0].strip()
+
+        # If tag has region subtag, use it: "en-GB" -> "GB"
+        if '-' in primary:
+            region = primary.split('-')[1].upper()
+            if len(region) == 2 and region.isalpha():
+                return region
+
+        # Fall back: map bare language to most common country
+        _LANG_TO_COUNTRY = {
+            'en': 'GB', 'fr': 'FR', 'de': 'DE', 'es': 'ES', 'pt': 'BR',
+            'it': 'IT', 'nl': 'NL', 'pl': 'PL', 'sv': 'SE', 'da': 'DK',
+            'no': 'NO', 'fi': 'FI', 'ru': 'RU', 'ja': 'JP', 'ko': 'KR',
+            'zh': 'CN', 'ar': 'SA', 'hi': 'IN', 'tr': 'TR', 'he': 'IL',
+            'th': 'TH', 'vi': 'VN', 'id': 'ID', 'ms': 'MY', 'cs': 'CZ',
+            'hu': 'HU', 'ro': 'RO', 'el': 'GR', 'uk': 'UA', 'bg': 'BG',
+        }
+        lang = primary.lower()
+        return _LANG_TO_COUNTRY.get(lang)
+
     def log_page_view(
         self,
         session_id: str,
@@ -107,9 +138,14 @@ class AnalyticsTracker:
         user_id: int = None,
         is_authenticated: bool = False,
         response_time_ms: int = None,
+        accept_language: str = None,
     ):
         ip_hash = self.hash_ip(ip)
         country_code = self.lookup_country(ip, ip_hash)
+
+        # Fallback: infer from Accept-Language header
+        if not country_code and accept_language:
+            country_code = self.country_from_accept_language(accept_language)
 
         self.execute_write(
             """
@@ -214,11 +250,12 @@ class AnalyticsTracker:
     def get_country_breakdown(self, days: int = 7, limit: int = 10) -> List[Dict]:
         return self.execute_query(
             """
-            SELECT COALESCE(country_code, '??') AS country,
+            SELECT country_code AS country,
                    COUNT(DISTINCT session_id) AS uniques
             FROM page_views
             WHERE created_at >= NOW() - INTERVAL '%s days'
-            GROUP BY country ORDER BY uniques DESC LIMIT %s
+              AND country_code IS NOT NULL
+            GROUP BY country_code ORDER BY uniques DESC LIMIT %s
             """,
             (days, limit),
         )

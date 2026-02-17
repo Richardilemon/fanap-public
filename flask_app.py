@@ -78,15 +78,21 @@ def _analytics_track(response):
 
         elapsed_ms = int((time.time() - getattr(g, 'start_time', time.time())) * 1000)
         tracker = get_analytics_tracker()
+        # Use X-Forwarded-For for real client IP behind Render proxy
+        real_ip = request.headers.get('X-Forwarded-For', request.remote_addr or '127.0.0.1')
+        if ',' in real_ip:
+            real_ip = real_ip.split(',')[0].strip()
+
         tracker.log_page_view(
             session_id=fp,
             path=request.path,
-            ip=request.remote_addr or '127.0.0.1',
+            ip=real_ip,
             user_agent=request.headers.get('User-Agent'),
             referrer=request.referrer,
             user_id=session.get('user_id'),
             is_authenticated='fpl_team_id' in session,
             response_time_ms=elapsed_ms,
+            accept_language=request.headers.get('Accept-Language', ''),
         )
     except Exception:
         pass  # Analytics must never break the app
