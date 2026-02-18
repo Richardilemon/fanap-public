@@ -28,17 +28,6 @@ subscription_bp = Blueprint('subscription', __name__)
 def pricing():
     """Pricing page — hidden until monetization is enabled."""
     abort(404)
-        'pricing.html',
-        slots_remaining=slots_remaining,
-        slots_taken=slots_taken,
-        early_adopter_limit=EARLY_ADOPTER_LIMIT,
-        has_paystack=paystack.is_configured,
-        has_crypto=crypto.is_configured,
-        paystack_public_key=paystack.public_key or '',
-        supported_cryptos=SUPPORTED_CURRENCIES,
-        user_subscription=user_sub,
-        user_email=session.get('user_email', ''),
-    )
 
 
 # =========================================================================
