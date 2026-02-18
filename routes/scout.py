@@ -1022,7 +1022,7 @@ def scout_chat():
 
         if not usage['is_premium'] and usage['remaining'] <= 0:
             return jsonify({
-                'response': "You've used all 3 free AI Scout messages for today. Upgrade to Premium for unlimited access.\n\n[Upgrade to Premium](/pricing)",
+                'response': "You've reached the daily limit for AI Scout. Come back tomorrow for more messages.",
                 'user_message': user_message,
                 'rate_limited': True,
                 'remaining': 0,

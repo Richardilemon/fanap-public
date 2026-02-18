@@ -26,21 +26,8 @@ subscription_bp = Blueprint('subscription', __name__)
 # =========================================================================
 @subscription_bp.route('/pricing')
 def pricing():
-    """Pricing page with early adopter counter."""
-    sub_svc = get_subscription_service()
-    paystack = get_paystack_service()
-    crypto = get_crypto_service()
-
-    slots_remaining = sub_svc.get_early_adopter_slots_remaining()
-    slots_taken = EARLY_ADOPTER_LIMIT - slots_remaining
-
-    # Check current user subscription
-    user_sub = None
-    user_id = session.get('user_id')
-    if user_id:
-        user_sub = sub_svc.get_user_subscription(user_id)
-
-    return render_template(
+    """Pricing page — hidden until monetization is enabled."""
+    abort(404)
         'pricing.html',
         slots_remaining=slots_remaining,
         slots_taken=slots_taken,
