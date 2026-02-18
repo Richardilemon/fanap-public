@@ -3,6 +3,7 @@ Analysis routes - Discovery, Comparison, Player Research
 """
 from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
+from services.prediction_feedback import get_fdr_multiplier
 from scripts.fpl_api_client import FPLAPIClient
 import time
 
@@ -214,13 +215,7 @@ def player_research():
                 total_predicted = 0
                 for fix in player_fixtures:
                     fdr = fix.get('difficulty', 3)
-                    # FDR multiplier: easy (1-2) = 1.3x, medium (3) = 1.0x, hard (4-5) = 0.75x
-                    if fdr <= 2:
-                        multiplier = 1.3
-                    elif fdr == 3:
-                        multiplier = 1.0
-                    else:
-                        multiplier = 0.75
+                    multiplier = get_fdr_multiplier(fdr)
                     gw_pred = round(ppg * multiplier, 1)
                     total_predicted += gw_pred
                     predictions.append({

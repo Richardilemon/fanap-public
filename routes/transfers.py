@@ -3,6 +3,7 @@ Transfer Market routes - player analysis and transfer suggestions
 """
 from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
+from services.prediction_feedback import get_fdr_multiplier
 from scripts.fpl_api_client import FPLAPIClient
 from concurrent.futures import ThreadPoolExecutor
 import time
@@ -253,12 +254,7 @@ def transfers():
         fixtures = player['fixtures'][:5]
         for fix in fixtures:
             fdr = fix.get('difficulty', 3)
-            if fdr <= 2:
-                multiplier = 1.3
-            elif fdr == 3:
-                multiplier = 1.0
-            else:
-                multiplier = 0.75
+            multiplier = get_fdr_multiplier(fdr)
             gw_pred = round(ppg * multiplier, 1)
             predicted_total += gw_pred
             predictions_breakdown.append({
@@ -281,12 +277,7 @@ def transfers():
         fixtures = diff['fixtures'][:5]
         for fix in fixtures:
             fdr = fix.get('difficulty', 3)
-            if fdr <= 2:
-                multiplier = 1.3
-            elif fdr == 3:
-                multiplier = 1.0
-            else:
-                multiplier = 0.75
+            multiplier = get_fdr_multiplier(fdr)
             gw_pred = round(ppg * multiplier, 1)
             predicted_total += gw_pred
             predictions_breakdown.append({
