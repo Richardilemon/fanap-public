@@ -167,6 +167,22 @@
             </div>
         </a>
 
+        <!-- Decision Matrix Link -->
+        {% if session.user_id %}
+        <a href="{{ url_for('my_team.decisions') }}" class="block bg-card-dark border border-border-dark rounded-xl p-4 hover:border-purple-500/40 transition-colors group">
+            <div class="flex items-center gap-4">
+                <div class="size-12 rounded-lg bg-purple-500/10 border border-purple-500/30 flex items-center justify-center flex-shrink-0 group-hover:bg-purple-500/20 transition-colors">
+                    <span class="material-symbols-outlined text-purple-400 text-2xl">grid_view</span>
+                </div>
+                <div class="flex-1">
+                    <h3 class="text-white font-bold text-sm group-hover:text-purple-400 transition-colors">Decision Matrix</h3>
+                    <p class="text-gray-500 text-xs">Process vs outcome scoring for every transfer</p>
+                </div>
+                <span class="material-symbols-outlined text-gray-600 group-hover:text-purple-400 transition-colors">arrow_forward</span>
+            </div>
+        </a>
+        {% endif %}
+
         <!-- Watchlist -->
         <div class="bg-card-dark border border-border-dark rounded-xl p-4">
             <div class="flex justify-between items-center mb-4">
@@ -327,6 +343,35 @@
                 <span class="material-symbols-outlined text-sm">sync</span>
                 Syncing your decision history...
             </p>
+            {% endif %}
+
+            <!-- Patience Stats -->
+            {% if manager_dna_status.patience and manager_dna_status.patience.patience_class %}
+            {% set pat = manager_dna_status.patience %}
+            <div class="mt-4 pt-4 border-t border-border-dark">
+                <p class="text-gray-400 text-xs uppercase tracking-wider mb-2">Transfer Patience</p>
+                <div class="flex flex-col gap-2">
+                    <div class="flex justify-between">
+                        <span class="text-gray-400 text-xs">Hold Duration</span>
+                        <span class="text-white text-xs font-medium">{{ pat.avg_hold_duration }} GWs avg</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-400 text-xs">Patience Class</span>
+                        <span class="text-xs font-bold px-2 py-0.5 rounded-full
+                            {% if pat.patience_class == 'Patient' %}bg-green-500/20 text-green-400
+                            {% elif pat.patience_class == 'Moderate' %}bg-yellow-500/20 text-yellow-400
+                            {% else %}bg-red-500/20 text-red-400{% endif %}">
+                            {{ pat.patience_class }}
+                        </span>
+                    </div>
+                    {% if pat.quick_sells_pct is not none %}
+                    <div class="flex justify-between">
+                        <span class="text-gray-400 text-xs">Quick Sells (≤2 GW)</span>
+                        <span class="text-white text-xs font-medium">{{ pat.quick_sells_pct }}%</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
             {% endif %}
         </div>
         {% elif session.get('user_email') is none %}

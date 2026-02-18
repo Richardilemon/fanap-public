@@ -648,6 +648,80 @@ class HerdPressureService:
             }
 
     # =========================================================================
+    # EO TIER CLASSIFICATION
+    # =========================================================================
+
+    def compute_eo(self, overall_ownership_pct: float, captain_pct: float) -> float:
+        """
+        Compute effective ownership (EO).
+        EO = overall + captain_pct × (1 - overall/100)
+        When captain_percentage is 0 and ownership > 20%, estimate captain_pct as overall * 0.5.
+        """
+        if captain_pct == 0 and overall_ownership_pct > 20:
+            captain_pct = overall_ownership_pct * 0.5
+        return overall_ownership_pct + captain_pct * (1 - overall_ownership_pct / 100)
+
+    def get_eo_tier(self, eo_pct: float) -> str:
+        """Classify EO% into Protective / Contested / Differential tier."""
+        if eo_pct > 75:
+            return 'Protective'
+        elif eo_pct >= 35:
+            return 'Contested'
+        else:
+            return 'Differential'
+
+    def classify_squad_eo_exposure(
+        self,
+        squad_player_ids: List[int],
+        gameweek: int,
+        season: str
+    ) -> Dict[int, Dict]:
+        """
+        Return EO tier for each player in the squad.
+        Single DB query using DISTINCT ON (player_id).
+        Returns {player_id: {eo: float, tier: str, ownership: float}}
+        Missing players get {eo: None, tier: None}.
+        """
+        if not squad_player_ids:
+            return {}
+
+        result = {pid: {'eo': None, 'tier': None, 'ownership': None} for pid in squad_player_ids}
+
+        try:
+            placeholders = ','.join(['%s'] * len(squad_player_ids))
+            query = f"""
+                SELECT DISTINCT ON (player_id)
+                    player_id,
+                    overall_ownership,
+                    COALESCE(captain_percentage, 0) AS captain_pct,
+                    is_rising,
+                    is_falling
+                FROM ownership_snapshots
+                WHERE season = %s
+                  AND player_id IN ({placeholders})
+                ORDER BY player_id, gameweek DESC
+            """
+            params = (season,) + tuple(squad_player_ids)
+            rows = self.execute_query(query, params)
+
+            for row in rows:
+                pid = row['player_id']
+                ownership = float(row['overall_ownership'] or 0)
+                captain_pct = float(row['captain_pct'] or 0)
+                eo = self.compute_eo(ownership, captain_pct)
+                tier = self.get_eo_tier(eo)
+                result[pid] = {
+                    'eo': round(eo, 1),
+                    'tier': tier,
+                    'ownership': ownership,
+                }
+
+        except Exception as e:
+            logger.warning(f"classify_squad_eo_exposure error: {e}")
+
+        return result
+
+    # =========================================================================
     # CONTEXT BUILDING FOR AI
     # =========================================================================
 

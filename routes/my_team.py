@@ -390,6 +390,7 @@ def my_team():
     # Sync Manager DNA
     manager_dna_status = None
     _user_id = session.get('user_id')
+    dna_service = None
     if _user_id:
         try:
             from services.manager_dna import get_dna_service
@@ -401,6 +402,38 @@ def my_team():
             manager_dna_status = sync_status
         except Exception as e:
             logger.error(f"Error syncing Manager DNA: {e}")
+
+    if _user_id and dna_service:
+        # Patience scoring
+        try:
+            patience_data = dna_service.compute_patience_score(_user_id, '2025-26')
+            if manager_dna_status is None:
+                manager_dna_status = {}
+            manager_dna_status['patience'] = patience_data
+        except Exception as e:
+            logger.warning(f"Patience scoring error: {e}")
+
+        # Auto-populate decision quality scores (last 5 GWs only, graceful)
+        try:
+            from services.decision_quality import get_decision_quality_service
+            dq_svc = get_decision_quality_service()
+            recent = dna_service.get_recent_decisions(_user_id, limit=5)
+            for decision in recent:
+                t_ins = decision.get('transfers_in') or []
+                t_outs = decision.get('transfers_out') or []
+                for i, t_in in enumerate(t_ins):
+                    if i < len(t_outs):
+                        t_out = t_outs[i]
+                        if t_in.get('player_id') and t_out.get('player_id'):
+                            dq_svc.record_decision(
+                                user_id=_user_id, season='2025-26',
+                                gameweek=decision['gameweek'],
+                                player_in_id=t_in['player_id'], player_in_name=t_in.get('name', ''),
+                                player_out_id=t_out['player_id'], player_out_name=t_out.get('name', ''),
+                                hours_before_deadline=decision.get('transfer_hours_before_deadline')
+                            )
+        except Exception as e:
+            logger.warning(f"DQ sync error: {e}")
 
     if not my_team_data or not team_info:
         flash('Could not fetch team data. Please check your Team ID.', 'error')
@@ -467,6 +500,16 @@ def my_team():
     defs = [p for p in starting_xi if p['position'] == 'DEF']
     mids = [p for p in starting_xi if p['position'] == 'MID']
     fwds = [p for p in starting_xi if p['position'] == 'FWD']
+
+    # EO tier classification for squad
+    eo_data = {}
+    try:
+        from services.herd_pressure import get_herd_service
+        herd = get_herd_service()
+        all_ids = [p.get('id') for p in (gk + defs + mids + fwds + subs) if p.get('id')]
+        eo_data = herd.classify_squad_eo_exposure(all_ids, current_gw, '2025-26')
+    except Exception as e:
+        logger.warning(f"EO classification error: {e}")
 
     # Fetch additional data sequentially
     team_history = client.get_team_history(team_id)
@@ -665,7 +708,37 @@ def my_team():
         predicted_team_points=predicted_team_points,
         gw_history=gw_history,
         data_age=data_age,
-        last_updated=last_updated_display
+        last_updated=last_updated_display,
+        eo_data=eo_data
+    )
+
+
+@my_team_bp.route('/my-team/decisions')
+def decisions():
+    """Decision Quality page — shows 2x2 matrix and scored transfers."""
+    user_id = session.get('user_id')
+    if not user_id:
+        return redirect(url_for('my_team.connect'))
+
+    try:
+        from services.decision_quality import get_decision_quality_service
+        dq_svc = get_decision_quality_service()
+        season = '2025-26'
+        decision_matrix = dq_svc.get_decision_matrix(user_id, season)
+        dqa = dq_svc.compute_decision_quality_average(user_id, season)
+        decisions_list = dq_svc.get_decisions_for_user(user_id, season, limit=30)
+    except Exception as e:
+        logger.error(f"Decisions page error: {e}")
+        decision_matrix = {'good_good': [], 'good_bad': [], 'bad_good': [], 'bad_bad': [], 'pending': []}
+        dqa = {'avg_score': 0, 'total_decisions': 0, 'outcome_rate': None}
+        decisions_list = []
+
+    return render_template(
+        'decisions.html',
+        decision_matrix=decision_matrix,
+        dqa=dqa,
+        decisions=decisions_list,
+        active_page='my_team'
     )
 
 

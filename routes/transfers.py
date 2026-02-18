@@ -228,6 +228,18 @@ def transfers():
         price_risers, price_fallers = future_movers.result()
         name_to_id = future_ids.result()
 
+    # Mispricing detection
+    mispriced_player_ids = set()
+    mispriced_players = []
+    try:
+        from services.mispricing import get_mispricing_service
+        mp_svc = get_mispricing_service()
+        mispriced_player_ids = mp_svc.get_mispriced_player_ids(current_gw, '2025-26')
+        mispriced_players = mp_svc.get_mispriced_players(current_gw, '2025-26', limit=8)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"Mispricing error: {e}")
+
     # Build team fixtures map (keyed by short_name to match player data)
     team_fixtures_map = {}
     dgw_teams = set()
@@ -237,6 +249,10 @@ def transfers():
         first_fix = team_data.get('fixtures', [None])[0]
         if first_fix and first_fix.get('is_dgw'):
             dgw_teams.add(short_name)
+
+    # Substitute mispriced players list when filter is active
+    if position_filter == 'mispriced':
+        top_players = mispriced_players
 
     # Add fixtures and predicted points to top players
     for player in top_players:
@@ -323,7 +339,9 @@ def transfers():
         player_search=player_search,
         search_query=search_query,
         dgw_teams=dgw_teams,
-        active_page='transfers'
+        active_page='transfers',
+        mispriced_player_ids=mispriced_player_ids,
+        mispriced_players=mispriced_players
     )
 
 
@@ -420,7 +438,9 @@ def transfer_recommendations():
         team_id=team_id,
         dna_profile=dna_profile,
         horizon_gws=5,
-        force_refresh=force_refresh
+        force_refresh=force_refresh,
+        user_id=session.get('user_id'),
+        current_gw=current_gw
     )
 
     # Get team info for display

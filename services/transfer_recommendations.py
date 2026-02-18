@@ -142,7 +142,9 @@ class TransferRecommendationService:
         team_id: int,
         dna_profile: Optional[Dict] = None,
         horizon_gws: int = 5,
-        force_refresh: bool = False
+        force_refresh: bool = False,
+        user_id: Optional[int] = None,
+        current_gw: Optional[int] = None
     ) -> Optional[TransferRecommendation]:
         """
         Main entry point - returns TransferRecommendation for a team.
@@ -222,6 +224,20 @@ class TransferRecommendationService:
 
             # Analyze squad for OUT candidates
             out_candidates = self._analyze_squad_for_outs(squad, dna_modifiers, positions_map)
+
+            # Check knee-jerk risk for each out candidate
+            if user_id and current_gw:
+                try:
+                    from services.manager_dna import get_dna_service
+                    dna_svc = get_dna_service()
+                    for candidate in out_candidates:
+                        risk = dna_svc.check_knee_jerk_risk(
+                            user_id, candidate.player_id, current_gw, '2025-26'
+                        )
+                        if risk.get('warning'):
+                            candidate.news = (risk['warning'] + ' ' + candidate.news).strip()
+                except Exception:
+                    pass
 
             # Find IN candidates by position
             in_candidates_by_position = {}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: Decision Quality{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="flex flex-wrap justify-between items-end gap-4 border-b border-border-dark pb-6">
+    <div>
+        <div class="flex items-center gap-2 mb-1">
+            <a href="{{ url_for('my_team.my_team') }}" class="text-gray-500 hover:text-primary text-xs transition-colors">← My Team</a>
+        </div>
+        <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">Decision Quality</h1>
+        <p class="text-gray-400 text-sm font-sans mt-1">How good is your decision-making process? Separate from outcomes.</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+    <!-- Left: DQA + Matrix -->
+    <div class="lg:col-span-2 flex flex-col gap-6">
+
+        <!-- DQA Score Bar -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-white font-bold text-lg flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary">insights</span>
+                    Decision Quality Average
+                </h2>
+                <span class="text-gray-500 text-xs">{{ dqa.total_decisions }} transfer{{ 's' if dqa.total_decisions != 1 }} scored</span>
+            </div>
+
+            {% if dqa.total_decisions > 0 %}
+            <div class="flex items-end gap-4 mb-4">
+                <div class="text-5xl font-condensed font-bold
+                    {% if dqa.avg_score >= 80 %}text-green-400
+                    {% elif dqa.avg_score >= 60 %}text-primary
+                    {% elif dqa.avg_score >= 40 %}text-yellow-400
+                    {% else %}text-red-400{% endif %}">
+                    {{ dqa.avg_score|round|int }}
+                </div>
+                <div class="pb-2">
+                    <p class="text-white font-semibold text-sm">
+                        {% if dqa.avg_score >= 80 %}Good Decision Maker
+                        {% elif dqa.avg_score >= 60 %}Calculated Bettor
+                        {% elif dqa.avg_score >= 40 %}Reactive Manager
+                        {% else %}Panic Mover{% endif %}
+                    </p>
+                    {% if dqa.outcome_rate is not none %}
+                    <p class="text-gray-400 text-xs">{{ dqa.outcome_rate }}% good outcomes on scored transfers</p>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="w-full bg-background-dark rounded-full h-2">
+                <div class="h-full rounded-full transition-all
+                    {% if dqa.avg_score >= 80 %}bg-green-400
+                    {% elif dqa.avg_score >= 60 %}bg-primary
+                    {% elif dqa.avg_score >= 40 %}bg-yellow-400
+                    {% else %}bg-red-400{% endif %}"
+                    style="width: {{ dqa.avg_score|round|int }}%"></div>
+            </div>
+            {% else %}
+            <p class="text-gray-400 text-sm">No decisions scored yet. Make some transfers and sync your team to see your score.</p>
+            {% endif %}
+        </div>
+
+        <!-- Decision Matrix -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+            <h2 class="text-white font-bold text-lg mb-2 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">grid_view</span>
+                Decision Matrix
+            </h2>
+            <p class="text-gray-500 text-xs mb-4">Good process = score ≥ 60. Outcomes scored after the gameweek completes.</p>
+            {% include 'partials/decision_matrix.html' %}
+        </div>
+    </div>
+
+    <!-- Right: All Decisions Table -->
+    <div class="lg:col-span-1">
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+            <h2 class="text-white font-bold text-lg mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">receipt_long</span>
+                All Decisions
+            </h2>
+
+            {% if decisions %}
+            <div class="flex flex-col gap-2 max-h-[600px] overflow-y-auto pr-1">
+                {% for d in decisions %}
+                <div class="bg-background-dark rounded-lg p-3 border border-border-dark">
+                    <div class="flex justify-between items-start mb-1">
+                        <span class="text-gray-400 text-[10px]">GW{{ d.gameweek }}</span>
+                        <span class="text-xs font-bold px-1.5 py-0.5 rounded
+                            {% if d.decision_score >= 80 %}bg-green-500/20 text-green-400
+                            {% elif d.decision_score >= 60 %}bg-primary/20 text-primary
+                            {% elif d.decision_score >= 40 %}bg-yellow-500/20 text-yellow-400
+                            {% else %}bg-red-500/20 text-red-400{% endif %}">
+                            {{ d.decision_score }}
+                        </span>
+                    </div>
+                    <p class="text-white text-xs font-medium">{{ d.player_in_name }}</p>
+                    <p class="text-gray-500 text-[10px]">← {{ d.player_out_name }}</p>
+                    <div class="flex justify-between items-center mt-1.5">
+                        <span class="text-[10px] text-gray-500">{{ d.decision_label or '—' }}</span>
+                        {% if d.outcome_label %}
+                        <span class="text-[10px] font-bold
+                            {% if d.outcome_label == 'Good Outcome' %}text-green-400
+                            {% elif d.outcome_label == 'Neutral' %}text-gray-400
+                            {% else %}text-red-400{% endif %}">
+                            {{ d.outcome_label }}
+                        </span>
+                        {% else %}
+                        <span class="text-[10px] text-gray-600">Pending</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-gray-400 text-sm">No decisions recorded yet. Connect your team with email to start tracking.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

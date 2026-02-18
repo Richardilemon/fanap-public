@@ -493,6 +493,42 @@ class ManagerDNAService:
         }
 
         logger.info(f"Updated profile for user {user_id}: {archetype}")
+
+        # Augment with patience score
+        try:
+            patience = self.compute_patience_score(user_id, self.CURRENT_SEASON)
+            if patience.get('avg_hold_duration') is not None:
+                self.execute_write("""
+                    UPDATE manager_profiles
+                    SET avg_hold_duration = %s,
+                        patience_class = %s,
+                        quick_sells_pct = %s
+                    WHERE user_id = %s AND season = %s
+                """, (
+                    patience['avg_hold_duration'],
+                    patience['patience_class'],
+                    patience['quick_sells_pct'],
+                    user_id, self.CURRENT_SEASON
+                ))
+        except Exception as e:
+            logger.warning(f"Patience update error: {e}")
+
+        # Augment with decision quality average
+        try:
+            dq_rows = self.execute_query("""
+                SELECT AVG(decision_score)::NUMERIC(5,2) AS dqa
+                FROM transfer_decision_quality
+                WHERE user_id = %s AND season = %s
+            """, (user_id, self.CURRENT_SEASON))
+            if dq_rows and dq_rows[0].get('dqa') is not None:
+                self.execute_write("""
+                    UPDATE manager_profiles
+                    SET decision_quality_avg = %s
+                    WHERE user_id = %s AND season = %s
+                """, (float(dq_rows[0]['dqa']), user_id, self.CURRENT_SEASON))
+        except Exception as e:
+            logger.warning(f"DQA update error: {e}")
+
         return profile
 
     def _classify_archetype(
@@ -1272,6 +1308,148 @@ Reaction Patterns:
                 'has_profile': False,
                 'archetype': None
             }
+
+
+    # =========================================================================
+    # PATIENCE / HOLD DURATION SCORING
+    # =========================================================================
+
+    def compute_hold_durations(self, user_id: int, season: str) -> List[Dict]:
+        """
+        Track hold durations for all completed buy→sell cycles.
+        Parses transfers_in/transfers_out JSONB per GW row.
+        """
+        decisions_query = """
+            SELECT gameweek, transfers_in, transfers_out
+            FROM manager_decisions
+            WHERE user_id = %s AND season = %s
+            ORDER BY gameweek ASC
+        """
+        decisions = self.execute_query(decisions_query, (user_id, season))
+
+        # Parse JSON fields if stored as string
+        for d in decisions:
+            for field in ['transfers_in', 'transfers_out']:
+                val = d.get(field)
+                if isinstance(val, str):
+                    try:
+                        d[field] = json.loads(val)
+                    except Exception:
+                        d[field] = []
+                elif val is None:
+                    d[field] = []
+
+        # Track when each player was bought: {player_id: (gw, name)}
+        portfolio: Dict[int, tuple] = {}
+        completed_holds = []
+
+        for d in decisions:
+            gw = d['gameweek']
+
+            # Record buys first
+            for t in (d.get('transfers_in') or []):
+                pid = t.get('player_id')
+                name = t.get('name', 'Unknown')
+                if pid:
+                    portfolio[pid] = (gw, name)
+
+            # Record sells
+            for t in (d.get('transfers_out') or []):
+                pid = t.get('player_id')
+                name = t.get('name', 'Unknown')
+                if pid and pid in portfolio:
+                    gw_bought, buy_name = portfolio.pop(pid)
+                    duration = gw - gw_bought
+                    completed_holds.append({
+                        'player_id': pid,
+                        'player_name': buy_name or name,
+                        'gw_bought': gw_bought,
+                        'gw_sold': gw,
+                        'duration': duration,
+                    })
+
+        return completed_holds
+
+    def compute_patience_score(self, user_id: int, season: str) -> Dict:
+        """
+        Returns patience metrics: avg_hold_duration, patience_class, quick_sells_pct, hold_count.
+        """
+        holds = self.compute_hold_durations(user_id, season)
+        if not holds:
+            return {
+                'avg_hold_duration': None,
+                'patience_class': None,
+                'quick_sells_pct': None,
+                'hold_count': 0,
+                'patient_hold_avg_pts': None,
+                'quick_sell_avg_pts': None,
+            }
+
+        durations = [h['duration'] for h in holds]
+        avg_duration = sum(durations) / len(durations)
+        quick_sells = sum(1 for d in durations if d <= 2)
+        quick_sells_pct = round(quick_sells / len(holds) * 100, 1)
+
+        if avg_duration > 4:
+            patience_class = 'Patient'
+        elif avg_duration >= 2:
+            patience_class = 'Moderate'
+        else:
+            patience_class = 'Reactive'
+
+        return {
+            'avg_hold_duration': round(avg_duration, 1),
+            'patience_class': patience_class,
+            'quick_sells_pct': quick_sells_pct,
+            'hold_count': len(holds),
+            'patient_hold_avg_pts': None,
+            'quick_sell_avg_pts': None,
+        }
+
+    def check_knee_jerk_risk(
+        self,
+        user_id: int,
+        player_id_to_sell: int,
+        current_gw: int,
+        season: str
+    ) -> Dict:
+        """
+        Returns {is_recent_buy: bool, gws_held: int, warning: str|None}.
+        Warns if the player was bought within the last 2 GWs.
+        """
+        query = """
+            SELECT gameweek, transfers_in
+            FROM manager_decisions
+            WHERE user_id = %s AND season = %s AND gameweek <= %s
+            ORDER BY gameweek DESC
+        """
+        decisions = self.execute_query(query, (user_id, season, current_gw))
+
+        for d in decisions:
+            t_in = d.get('transfers_in')
+            if isinstance(t_in, str):
+                try:
+                    t_in = json.loads(t_in)
+                except Exception:
+                    t_in = []
+            if not t_in:
+                continue
+
+            for t in t_in:
+                if t.get('player_id') == player_id_to_sell:
+                    gw_bought = d['gameweek']
+                    gws_held = current_gw - gw_bought
+                    player_name = t.get('name', 'this player')
+                    if gws_held <= 2:
+                        warning = (
+                            f"You bought {player_name} {gws_held} GW(s) ago. "
+                            "Their underlying numbers haven't changed significantly — consider holding."
+                        )
+                        return {'is_recent_buy': True, 'gws_held': gws_held, 'warning': warning}
+                    else:
+                        return {'is_recent_buy': False, 'gws_held': gws_held, 'warning': None}
+
+        return {'is_recent_buy': False, 'gws_held': 0, 'warning': None}
 
 
 # Convenience function for quick access

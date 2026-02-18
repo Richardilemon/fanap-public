@@ -208,12 +208,13 @@
                     </h3>
                     <span class="bg-white/5 text-gray-300 text-xs px-2 py-1 rounded border border-white/10">By Total Points</span>
                 </div>
-                <div class="bg-black/30 border border-border-dark rounded-lg p-1 flex">
+                <div class="bg-black/30 border border-border-dark rounded-lg p-1 flex flex-wrap gap-0.5">
                     <a href="{{ url_for('transfers.transfers') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'all' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">All</a>
                     <a href="{{ url_for('transfers.transfers', pos='gk') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'gk' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">GK</a>
                     <a href="{{ url_for('transfers.transfers', pos='def') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'def' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">DEF</a>
                     <a href="{{ url_for('transfers.transfers', pos='mid') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'mid' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">MID</a>
                     <a href="{{ url_for('transfers.transfers', pos='fwd') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'fwd' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">FWD</a>
+                    <a href="{{ url_for('transfers.transfers', pos='mispriced') }}" class="px-3 py-1 rounded {{ 'bg-amber-500 text-black font-bold' if position_filter == 'mispriced' else 'text-amber-400 hover:text-amber-300' }} text-xs transition-colors">⚡ Mispriced</a>
                 </div>
             </div>
             <div class="overflow-x-auto">
@@ -236,7 +237,12 @@
                                         <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
                                     </div>
                                     <div>
-                                        <div class="font-bold text-white group-hover:text-primary transition-colors">{{ player.player_name }}</div>
+                                        <div class="font-bold text-white group-hover:text-primary transition-colors flex items-center gap-1.5 flex-wrap">
+                                            {{ player.player_name }}
+                                            {% if mispriced_player_ids is defined and player.player_id in mispriced_player_ids %}
+                                            <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/30 font-bold">MISPRICED</span>
+                                            {% endif %}
+                                        </div>
                                         <div class="text-[11px] text-gray-500">{{ player.team }}{% if player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %}</div>
                                     </div>
                                 </a>
