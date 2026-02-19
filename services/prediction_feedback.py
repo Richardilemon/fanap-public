@@ -262,7 +262,7 @@ class PredictionFeedbackService:
                 END
             FROM prediction_snapshots ps
             JOIN player_gameweek_stats pgs
-                ON pgs.player_id = ps.player_id
+                ON LOWER(TRIM(pgs.player_name)) = LOWER(TRIM(ps.player_name))
                 AND pgs.gameweek = ps.gameweek
                 AND pgs.season = ps.season
             WHERE ps.season = %s
