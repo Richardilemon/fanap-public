@@ -330,6 +330,7 @@ def transfers():
     return render_template(
         'transfer_market.html',
         gameweek=current_gw,
+        next_gw=current_gw + 1,
         top_players=top_players[:15],
         differentials=differentials[:5],
         price_risers=price_risers,
