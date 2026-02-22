@@ -29,3 +29,29 @@ services:
         value: "3.11"
       - key: DATABASE_URL
         sync: false
+
+  # Cron Job - Snapshot Predictions (Friday 09:00 UTC, before 11:00 BST deadline)
+  - type: cron
+    name: fanap-prediction-snapshot
+    runtime: python
+    schedule: "0 9 * * 5"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python snapshot_predictions.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: DATABASE_URL
+        sync: false
+
+  # Cron Job - Score Predictions (Tuesday 06:00 UTC, after GW results finalise)
+  - type: cron
+    name: fanap-prediction-scoring
+    runtime: python
+    schedule: "0 6 * * 2"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python score_predictions.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: DATABASE_URL
+        sync: false
