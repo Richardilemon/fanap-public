@@ -4,8 +4,8 @@
     <div class="flex flex-col items-center gap-1">
         <div class="relative">
             {# Team short name badge #}
-            <div class="bg-gray-700 text-white px-3 py-2 rounded-t-md shadow-lg border border-gray-600 flex items-center justify-center min-w-[48px] md:min-w-[56px]">
-                <span class="text-sm md:text-base font-bold tracking-wide">{{ player.team }}</span>
+            <div class="bg-gray-700 text-white px-2 py-1.5 md:px-3 md:py-2 rounded-t-md shadow-lg border border-gray-600 flex items-center justify-center md:min-w-[56px]">
+                <span class="text-xs md:text-base font-bold tracking-wide">{{ player.team }}</span>
             </div>
             {# Captain badge #}
             {% if player.is_captain %}
@@ -18,7 +18,7 @@
             <div class="absolute -top-2 -left-2 bg-yellow-400 text-black text-[8px] font-bold px-1 py-0.5 rounded border border-black shadow" title="{{ player.news }}">{{ player.chance_playing }}%</div>
             {% endif %}
         </div>
-        <div class="bg-card-dark/90 backdrop-blur border border-border-dark rounded px-2 md:px-3 py-1 text-center min-w-[70px] md:min-w-[90px]">
+        <div class="bg-card-dark/90 backdrop-blur border border-border-dark rounded px-1.5 md:px-3 py-1 text-center min-w-[54px] md:min-w-[90px]">
             <p class="text-white text-[10px] md:text-xs font-bold truncate group-hover:text-primary transition-colors">{{ player.name }}</p>
             <p class="text-primary text-[9px] md:text-[10px] font-bold">{{ player.points }}pts</p>
             {# Next fixture badges #}
@@ -42,7 +42,7 @@
     {# EO Tier badge — small horizontal badge on the right side #}
     {% if eo_data is defined and player.id in eo_data and eo_data[player.id].tier %}
     {% set tier = eo_data[player.id].tier %}
-    <div class="self-center rounded px-0.5 py-0.5 text-[5px] font-bold leading-none
+    <div class="hidden md:flex self-center rounded px-0.5 py-0.5 text-[5px] font-bold leading-none
         {% if tier == 'Protective' %}bg-blue-500/20 text-blue-300 border border-blue-500/40
         {% elif tier == 'Contested' %}bg-yellow-500/20 text-yellow-300 border border-yellow-500/40
         {% else %}bg-green-500/20 text-green-300 border border-green-500/40{% endif %}"
