@@ -203,7 +203,16 @@ def manager_dna():
         # Get current squad player IDs for anti-template analysis
         from scripts.fpl_api_client import FPLAPIClient
         client = FPLAPIClient()
+        bootstrap = client.get_bootstrap_static()
+        current_event = next((e for e in (bootstrap or {}).get('events', []) if e['id'] == current_gw), None)
+        gw_finished = current_event and current_event.get('finished', False)
+
         picks_data = client.get_team_picks(team_id, current_gw)
+        if gw_finished:
+            next_picks = client.get_team_picks(team_id, current_gw + 1)
+            if next_picks and next_picks.get('picks'):
+                picks_data = next_picks
+
         player_ids = [p['element'] for p in picks_data.get('picks', [])] if picks_data else []
         if player_ids:
             herd_service = HerdPressureService()

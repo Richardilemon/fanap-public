@@ -375,7 +375,16 @@ def api_anti_template():
         current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
 
         client = get_fpl_client()
+        bootstrap = client.get_bootstrap_static()
+        current_event = next((e for e in (bootstrap or {}).get('events', []) if e['id'] == current_gw), None)
+        gw_finished = current_event and current_event.get('finished', False)
+
         picks_data = client.get_team_picks(team_id, current_gw)
+        if gw_finished:
+            next_picks = client.get_team_picks(team_id, current_gw + 1)
+            if next_picks and next_picks.get('picks'):
+                picks_data = next_picks
+
         user_player_ids = [p['element'] for p in picks_data.get('picks', [])] if picks_data else []
 
         anti_template = herd_service.get_anti_template_analysis(user_player_ids, current_gw)

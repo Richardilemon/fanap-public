@@ -198,7 +198,13 @@ def dashboard():
         try:
             # Get team info and transfers data
             team_info = client.get_team_info(team_id)
+            current_event = next((e for e in (bootstrap or {}).get('events', []) if e['id'] == current_gw), None)
+            gw_finished = current_event and current_event.get('finished', False)
             my_team_data = client.get_team_picks(team_id, current_gw)
+            if gw_finished:
+                next_picks = client.get_team_picks(team_id, current_gw + 1)
+                if next_picks and next_picks.get('picks'):
+                    my_team_data = next_picks
             entry_history = my_team_data.get('entry_history', {}) if my_team_data else {}
 
             # Get free transfers info
