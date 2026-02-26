@@ -245,7 +245,7 @@ class PredictionFeedbackService:
             INSERT INTO prediction_accuracy
                 (season, gameweek, player_id, predicted_points, actual_points,
                  absolute_error, signed_error, position, fixture_fdr, price_tier)
-            SELECT
+            SELECT DISTINCT ON (ps.player_id)
                 ps.season,
                 ps.gameweek,
                 ps.player_id,
@@ -261,13 +261,20 @@ class PredictionFeedbackService:
                     ELSE 'premium'
                 END
             FROM prediction_snapshots ps
-            JOIN player_gameweek_stats pgs
-                ON LOWER(TRIM(pgs.player_name)) = LOWER(TRIM(ps.player_name))
+            JOIN players p
+                ON LOWER(TRIM(p.web_name)) = LOWER(TRIM(ps.player_name))
+            JOIN (
+                SELECT season, gameweek, player_name, SUM(total_points) AS total_points
+                FROM player_gameweek_stats
+                GROUP BY season, gameweek, player_name
+            ) pgs
+                ON LOWER(TRIM(pgs.player_name)) = LOWER(TRIM(p.first_name || ' ' || p.second_name))
                 AND pgs.gameweek = ps.gameweek
                 AND pgs.season = ps.season
             WHERE ps.season = %s
               AND ps.gameweek = %s
               AND ps.prediction_method = 'ppg_x_fdr'
+            ORDER BY ps.player_id
             ON CONFLICT (season, gameweek, player_id) DO UPDATE SET
                 predicted_points = EXCLUDED.predicted_points,
                 actual_points = EXCLUDED.actual_points,
