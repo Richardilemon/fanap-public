@@ -105,7 +105,7 @@ def compare(opponent_id):
     strategy = rival_service.calculate_strategy(comparison)
 
     # Get H2H transfer suggestions (with auth for affordability)
-    h2h_suggestions = rival_service.get_h2h_transfer_suggestions(team_id, opponent_id, current_gw, jwt_token=jwt_token)
+    h2h_suggestions = rival_service.get_h2h_transfer_suggestions(team_id, opponent_id, gw_to_use, jwt_token=jwt_token)
 
     # Store rival in session for AI Scout context
     session['rival_team_id'] = opponent_id
