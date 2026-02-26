@@ -74,9 +74,17 @@ def get_user_team_context():
         # Get current gameweek
         current_gw = service.get_current_gameweek()
 
-        # Get team picks and info
+        # Get team picks — use pending (next-GW) picks if current GW is finished
         print(f"[SCOUT DEBUG] Fetching picks for team {team_id}, GW {current_gw}")
+        current_event = next((e for e in bootstrap.get('events', []) if e['id'] == current_gw), None)
+        gw_finished = current_event and current_event.get('finished', False)
+
         my_team_data = client.get_team_picks(team_id, current_gw)
+        if gw_finished:
+            next_picks = client.get_team_picks(team_id, current_gw + 1)
+            if next_picks and next_picks.get('picks'):
+                my_team_data = next_picks
+
         team_info = client.get_team_info(team_id)
         print(f"[SCOUT DEBUG] my_team_data: {bool(my_team_data)}, team_info: {bool(team_info)}")
 
