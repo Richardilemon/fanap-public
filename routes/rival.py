@@ -81,13 +81,16 @@ def compare(opponent_id):
     rival_service = get_rival_service()
     fpl_service = get_fpl_service()
 
-    # Get current gameweek
+    # Get current gameweek — use next GW if current is finished (pending picks)
     current_gw = fpl_service.get_current_gameweek()
+    bootstrap = FPLAPIClient().get_bootstrap_static()
+    current_event = next((e for e in (bootstrap or {}).get('events', []) if e['id'] == current_gw), None)
+    gw_to_use = current_gw + 1 if (current_event and current_event.get('finished', False)) else current_gw
 
     # Get both squads (user's squad uses JWT for selling prices & bank)
     jwt_token = session.get('fpl_jwt_token')
-    my_squad = rival_service.get_squad_with_details(team_id, current_gw, jwt_token=jwt_token, validated_team_id=team_id)
-    opponent_squad = rival_service.get_squad_with_details(opponent_id, current_gw)
+    my_squad = rival_service.get_squad_with_details(team_id, gw_to_use, jwt_token=jwt_token, validated_team_id=team_id)
+    opponent_squad = rival_service.get_squad_with_details(opponent_id, gw_to_use)
 
     if not my_squad:
         flash('Could not fetch your team data. Please try again.', 'error')
@@ -204,9 +207,12 @@ def api_compare(opponent_id):
     fpl_service = get_fpl_service()
 
     current_gw = fpl_service.get_current_gameweek()
+    bootstrap = FPLAPIClient().get_bootstrap_static()
+    current_event = next((e for e in (bootstrap or {}).get('events', []) if e['id'] == current_gw), None)
+    gw_to_use = current_gw + 1 if (current_event and current_event.get('finished', False)) else current_gw
 
-    my_squad = rival_service.get_squad_with_details(team_id, current_gw)
-    opponent_squad = rival_service.get_squad_with_details(opponent_id, current_gw)
+    my_squad = rival_service.get_squad_with_details(team_id, gw_to_use)
+    opponent_squad = rival_service.get_squad_with_details(opponent_id, gw_to_use)
 
     if not my_squad or not opponent_squad:
         return jsonify({'error': 'Could not fetch squad data'}), 404
