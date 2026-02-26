@@ -167,8 +167,22 @@ class TransferRecommendationService:
             # Get current gameweek
             current_gw = self.fpl_service.get_current_gameweek()
 
-            # Get team picks and entry history
+            # Get bootstrap first so we can detect if current GW is finished
+            bootstrap = self.fpl_client.get_bootstrap_static()
+            if not bootstrap:
+                return None
+
+            # Use pending (next-GW) picks if current GW is already finished,
+            # so recommendations reflect transfers the manager has already made
+            current_event = next((e for e in bootstrap.get('events', []) if e['id'] == current_gw), None)
+            gw_finished = current_event and current_event.get('finished', False)
+
             picks_data = self.fpl_client.get_team_picks(team_id, current_gw)
+            if gw_finished:
+                next_picks = self.fpl_client.get_team_picks(team_id, current_gw + 1)
+                if next_picks and next_picks.get('picks'):
+                    picks_data = next_picks
+
             if not picks_data:
                 return None
 
@@ -179,11 +193,6 @@ class TransferRecommendationService:
             # Get free transfers
             ft_info = self.fpl_client.get_free_transfers(team_id)
             free_transfers = ft_info.get('remaining_transfers', 1)
-
-            # Get bootstrap data for player info
-            bootstrap = self.fpl_client.get_bootstrap_static()
-            if not bootstrap:
-                return None
 
             players_map = {p['id']: p for p in bootstrap.get('elements', [])}
             teams_map = {t['id']: t for t in bootstrap.get('teams', [])}
