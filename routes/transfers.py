@@ -450,7 +450,8 @@ def transfer_recommendations():
         horizon_gws=5,
         force_refresh=force_refresh,
         user_id=session.get('user_id'),
-        current_gw=current_gw
+        current_gw=current_gw,
+        jwt_token=session.get('fpl_jwt_token')
     )
 
     # Get team info for display
