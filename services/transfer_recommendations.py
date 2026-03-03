@@ -198,8 +198,12 @@ class TransferRecommendationService:
                 return None
 
             picks = picks_data.get('picks', [])
+            # my-team/ auth endpoint stores bank under transfers.bank;
+            # public event picks endpoint stores it under entry_history.bank
             entry_history = picks_data.get('entry_history', {})
-            bank = entry_history.get('bank', 0) / 10  # Convert to millions
+            transfers_info = picks_data.get('transfers', {})
+            raw_bank = entry_history.get('bank') or transfers_info.get('bank', 0)
+            bank = raw_bank / 10  # Convert to millions
 
             # Get free transfers
             ft_info = self.fpl_client.get_free_transfers(team_id)
