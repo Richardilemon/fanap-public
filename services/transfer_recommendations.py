@@ -284,6 +284,34 @@ class TransferRecommendationService:
                 )
                 in_candidates_by_position[position] = in_candidates
 
+            # Apply availability signals (fail-safe — no effect if service is unavailable)
+            try:
+                from services.press_conferences import get_press_conference_service
+                from scripts.utils.infer_season import infer_season
+                pc_service = get_press_conference_service()
+                signals = pc_service.get_signals(current_gw, infer_season())
+                if signals:
+                    for pos, candidates in in_candidates_by_position.items():
+                        filtered = []
+                        for candidate in candidates:
+                            sig = signals.get(candidate.player_name)
+                            if not sig:
+                                filtered.append(candidate)
+                                continue
+                            if sig['signal'] in ('injured', 'suspended') and sig['confidence'] >= 0.7:
+                                continue  # exclude
+                            elif sig['signal'] == 'doubt':
+                                candidate.score *= (1.0 - sig['confidence'] * 0.4)
+                                filtered.append(candidate)
+                            elif sig['signal'] == 'rotation_risk':
+                                candidate.score *= 0.75
+                                filtered.append(candidate)
+                            else:
+                                filtered.append(candidate)
+                        in_candidates_by_position[pos] = sorted(filtered, key=lambda x: x.score, reverse=True)
+            except Exception:
+                pass  # signals unavailable — carry on unchanged
+
             # Create transfer pairs
             recommended_pairs = self._create_transfer_pairs(
                 out_candidates,

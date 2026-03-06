@@ -295,7 +295,23 @@ def _get_cached_gw_context():
         if bootstrap:
             for event in bootstrap.get('events', []):
                 if event['id'] == current_gw:
+                    # FPL sets finished=True only after bonus points are allocated
+                    # (can lag 1-2 days). Also treat as finished if deadline has
+                    # passed and FPL has marked a next GW as is_next.
                     gw_finished = event.get('finished', False)
+                    if not gw_finished:
+                        deadline_str = event.get('deadline_time', '')
+                        if deadline_str:
+                            try:
+                                dl = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
+                                if datetime.now(dl.tzinfo) > dl:
+                                    # Deadline passed — mark as finished if any
+                                    # subsequent event is marked is_next
+                                    gw_finished = any(
+                                        e.get('is_next') for e in bootstrap.get('events', [])
+                                    )
+                            except Exception:
+                                pass
                 if event.get('is_next'):
                     next_gw = event['id']
                     deadline_str = event.get('deadline_time')

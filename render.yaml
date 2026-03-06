@@ -30,6 +30,21 @@ services:
       - key: DATABASE_URL
         sync: false
 
+  # Cron Job - Press Conference Signals (Friday 07:00 UTC, 2h before prediction snapshot)
+  - type: cron
+    name: fanap-press-conference-signals
+    runtime: python
+    schedule: "0 7 * * 5"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scrape_press_conferences.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
   # Cron Job - Snapshot Predictions (Friday 09:00 UTC, before 11:00 BST deadline)
   - type: cron
     name: fanap-prediction-snapshot
