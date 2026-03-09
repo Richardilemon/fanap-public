@@ -110,11 +110,10 @@
     </div>
 
     {% else %}
-    {# Empty state #}
     <div class="flex flex-col items-center justify-center py-20 text-center">
         <span class="material-symbols-outlined text-gray-600 text-5xl mb-4">newspaper</span>
-        <p class="text-gray-400 font-medium">No signals found for GW{{ gameweek }}</p>
-        <p class="text-gray-600 text-sm mt-1">Run <code class="text-primary">python scrape_press_conferences.py</code> to populate data</p>
+        <p class="text-gray-400 font-medium">No team news available for GW{{ gameweek }}</p>
+        <p class="text-gray-600 text-sm mt-1">Check back closer to the gameweek deadline</p>
     </div>
     {% endif %}
 </div>
