@@ -1,6 +1,6 @@
 import os
 import psycopg2
-from flask import Blueprint, render_template, request
+from flask import Blueprint, render_template, request, session, redirect, url_for
 from services.press_conferences import get_press_conference_service
 from scripts.utils.infer_season import infer_season
 
@@ -23,6 +23,8 @@ def _get_current_gw(season):
 
 @press_conferences_bp.route('/press-conferences')
 def press_conferences():
+    if not session.get('is_admin'):
+        return redirect(url_for('index'))
     season = infer_season()
     current_gw = _get_current_gw(season)
 
