@@ -7,6 +7,7 @@ Additive only — no effect on prediction pipeline.
 If DB is unavailable or signals table is missing, all methods degrade gracefully.
 """
 import os
+import re
 import json
 import logging
 import xml.etree.ElementTree as ET
@@ -22,6 +23,15 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 VALID_SIGNALS = {'available', 'doubt', 'injured', 'suspended', 'rotation_risk', 'returning'}
+
+BBC_TEAM_RSS_SLUGS = [
+    'arsenal', 'aston-villa', 'brentford', 'brighton-and-hove-albion',
+    'chelsea', 'crystal-palace', 'everton', 'fulham', 'ipswich-town',
+    'leicester-city', 'liverpool', 'manchester-city', 'manchester-united',
+    'newcastle-united', 'nottingham-forest', 'southampton', 'sunderland',
+    'tottenham-hotspur', 'west-ham-united', 'wolverhampton-wanderers',
+]
+# Bournemouth returns 404 for team RSS — covered by general BBC PL feed
 
 CLAUDE_PROMPT = """You are analyzing Premier League manager press conference news for FPL.
 Extract player availability signals from the text below.
@@ -64,7 +74,9 @@ class PressConferenceService:
                 news = player.get('news', '').strip()
                 if news:
                     web_name = player.get('web_name', 'Unknown')
-                    texts.append(f"{web_name}: {news}")
+                    cop = player.get('chance_of_playing_this_round')
+                    cop_str = f" [{cop}% chance this GW]" if cop is not None else ""
+                    texts.append(f"{web_name}: {news}{cop_str}")
             return texts
         except Exception as e:
             logger.warning(f"FPL news fetch failed: {e}")
@@ -94,6 +106,67 @@ class PressConferenceService:
         except Exception as e:
             logger.warning(f"BBC RSS fetch failed: {e}")
             return []
+
+    def _fetch_guardian_rss(self) -> List[str]:
+        """Fetch Premier League articles from Guardian RSS, filtering for injury/fitness items."""
+        try:
+            resp = requests.get('https://www.theguardian.com/football/premierleague/rss',
+                                timeout=10, headers={'User-Agent': 'fanap-fpl/1.0'})
+            resp.raise_for_status()
+            root = ET.fromstring(resp.content)
+            keywords = ('press conference', 'injury', 'fitness', 'doubt', 'miss',
+                        'return', 'suspend', 'out for', 'ruled out', 'team news',
+                        'available', 'knock', 'hamstring', 'ankle', 'knee', 'calf',
+                        'muscle', 'concern', 'squad')
+            texts = []
+            for item in root.iter('item'):
+                title = item.findtext('title', '') or ''
+                desc = item.findtext('description', '') or ''
+                clean_desc = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', desc)).strip()
+                if any(kw in (title + ' ' + clean_desc).lower() for kw in keywords):
+                    texts.append(f"{title} — {clean_desc[:600]}")
+            return texts
+        except Exception as e:
+            logger.warning(f"Guardian RSS fetch failed: {e}")
+            return []
+
+    def _fetch_bbc_team_rss(self) -> List[str]:
+        """Fetch team-scoped BBC Sport RSS feeds for all PL teams, deduplicating by title."""
+        keywords = ('press conference', 'injury', 'fitness', 'doubt', 'miss',
+                    'return', 'suspend', 'out for', 'ruled out', 'team news',
+                    'available', 'concern', 'knock', 'hamstring', 'squad')
+        texts = []
+        seen_titles = set()
+        for slug in BBC_TEAM_RSS_SLUGS:
+            try:
+                resp = requests.get(
+                    f'https://www.bbc.co.uk/sport/football/teams/{slug}/rss.xml',
+                    timeout=8, headers={'User-Agent': 'fanap-fpl/1.0'})
+                if resp.status_code == 404:
+                    continue
+                resp.raise_for_status()
+                root = ET.fromstring(resp.content)
+                for item in root.iter('item'):
+                    title = item.findtext('title', '') or ''
+                    desc = item.findtext('description', '') or ''
+                    if any(kw in (title + ' ' + desc).lower() for kw in keywords):
+                        key = title.strip().lower()
+                        if key not in seen_titles:
+                            seen_titles.add(key)
+                            texts.append(f"{title} — {desc}")
+            except Exception as e:
+                logger.debug(f"BBC team RSS failed for {slug}: {e}")
+                continue
+        return texts
+
+    def _batch_extract(self, texts: List[str], batch_size: int = 50) -> List[Dict]:
+        """Split large text lists into batches before sending to Claude."""
+        if not texts:
+            return []
+        all_signals = []
+        for i in range(0, len(texts), batch_size):
+            all_signals.extend(self._extract_with_claude(texts[i:i + batch_size]))
+        return all_signals
 
     def _extract_with_claude(self, texts: List[str]) -> List[Dict]:
         """Send texts to Claude Haiku and parse structured availability signals."""
@@ -170,23 +243,29 @@ class PressConferenceService:
         """
         total = 0
 
-        # --- FPL news (primary source) ---
         fpl_texts = self._fetch_fpl_news()
         if fpl_texts:
             print(f"  FPL news: {len(fpl_texts)} player blurbs")
-            fpl_signals = self._extract_with_claude(fpl_texts)
-            stored = self.store_signals(gameweek, season, fpl_signals, 'fpl_news')
-            print(f"  FPL signals stored: {stored}")
-            total += stored
+            stored = self.store_signals(gameweek, season, self._batch_extract(fpl_texts), 'fpl_news')
+            print(f"  FPL signals stored: {stored}"); total += stored
 
-        # --- BBC RSS (supplementary source) ---
         bbc_texts = self._fetch_bbc_rss()
         if bbc_texts:
-            print(f"  BBC RSS: {len(bbc_texts)} relevant items")
-            bbc_signals = self._extract_with_claude(bbc_texts)
-            stored = self.store_signals(gameweek, season, bbc_signals, 'bbc_rss')
-            print(f"  BBC signals stored: {stored}")
-            total += stored
+            print(f"  BBC PL RSS: {len(bbc_texts)} items")
+            stored = self.store_signals(gameweek, season, self._extract_with_claude(bbc_texts), 'bbc_rss')
+            print(f"  BBC RSS signals stored: {stored}"); total += stored
+
+        guardian_texts = self._fetch_guardian_rss()
+        if guardian_texts:
+            print(f"  Guardian PL RSS: {len(guardian_texts)} items")
+            stored = self.store_signals(gameweek, season, self._extract_with_claude(guardian_texts), 'guardian_rss')
+            print(f"  Guardian signals stored: {stored}"); total += stored
+
+        bbc_team_texts = self._fetch_bbc_team_rss()
+        if bbc_team_texts:
+            print(f"  BBC team RSS: {len(bbc_team_texts)} items")
+            stored = self.store_signals(gameweek, season, self._extract_with_claude(bbc_team_texts), 'bbc_team_rss')
+            print(f"  BBC team signals stored: {stored}"); total += stored
 
         return total
 
