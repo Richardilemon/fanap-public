@@ -32,6 +32,7 @@ from routes.settings import settings_bp
 from routes.rival import rival_bp
 from routes.subscription import subscription_bp
 from routes.admin import admin_bp
+from routes.press_conferences import press_conferences_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -43,6 +44,7 @@ app.register_blueprint(settings_bp)
 app.register_blueprint(rival_bp)
 app.register_blueprint(subscription_bp)
 app.register_blueprint(admin_bp)
+app.register_blueprint(press_conferences_bp)
 
 # ---- Analytics tracking paths to skip ----
 _ANALYTICS_SKIP_PREFIXES = ('/static/', '/api/', '/admin/')

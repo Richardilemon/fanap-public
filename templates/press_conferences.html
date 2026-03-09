@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: Press Conference Signals{% endblock %}
+
+{% block content %}
+
+{# ── Signal type config ── #}
+{% set signal_meta = {
+    'injured':       {'label': 'Injured',       'icon': 'personal_injury', 'bg': 'bg-red-500/15',    'border': 'border-red-500/30',    'text': 'text-red-400',    'badge': 'bg-red-500/20 text-red-300 border border-red-500/30'},
+    'doubt':         {'label': 'Doubt',          'icon': 'help',            'bg': 'bg-amber-500/15',  'border': 'border-amber-500/30',  'text': 'text-amber-400',  'badge': 'bg-amber-500/20 text-amber-300 border border-amber-500/30'},
+    'suspended':     {'label': 'Suspended',      'icon': 'block',           'bg': 'bg-orange-500/15', 'border': 'border-orange-500/30', 'text': 'text-orange-400', 'badge': 'bg-orange-500/20 text-orange-300 border border-orange-500/30'},
+    'rotation_risk': {'label': 'Rotation Risk',  'icon': 'autorenew',       'bg': 'bg-blue-500/15',   'border': 'border-blue-500/30',   'text': 'text-blue-400',   'badge': 'bg-blue-500/20 text-blue-300 border border-blue-500/30'},
+    'returning':     {'label': 'Returning',      'icon': 'check_circle',    'bg': 'bg-emerald-500/15','border': 'border-emerald-500/30','text': 'text-emerald-400','badge': 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'},
+    'available':     {'label': 'Available',      'icon': 'verified',        'bg': 'bg-primary/10',    'border': 'border-primary/25',    'text': 'text-primary',    'badge': 'bg-primary/20 text-emerald-300 border border-primary/30'},
+} %}
+
+{# ── Page header ── #}
+<div class="flex flex-wrap justify-between items-end gap-4 border-b border-border-dark pb-6">
+    <div>
+        <div class="flex items-center gap-2 mb-1">
+            <span class="text-primary text-xs font-bold uppercase tracking-widest">Team News</span>
+        </div>
+        <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase">Press Conference Signals</h1>
+        <p class="text-text-secondary text-sm mt-1">GW{{ gameweek }} — AI-extracted availability signals from FPL, BBC & Guardian</p>
+    </div>
+    {# GW picker #}
+    <div class="flex items-center gap-2">
+        {% if gameweek > 1 %}
+        <a href="?gw={{ gameweek - 1 }}&signal={{ signal_filter }}"
+           class="flex items-center justify-center size-8 rounded-lg bg-card-dark border border-border-dark text-gray-400 hover:text-white hover:border-primary/50 transition-colors">
+            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+        </a>
+        {% endif %}
+        <span class="text-white text-sm font-bold px-3 py-1.5 bg-card-dark border border-border-dark rounded-lg">GW{{ gameweek }}</span>
+        {% if gameweek < current_gameweek %}
+        <a href="?gw={{ gameweek + 1 }}&signal={{ signal_filter }}"
+           class="flex items-center justify-center size-8 rounded-lg bg-card-dark border border-border-dark text-gray-400 hover:text-white hover:border-primary/50 transition-colors">
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{# ── Source badges ── #}
+{% if source_counts %}
+<div class="flex flex-wrap gap-2 mt-4">
+    {% for src, count in source_counts.items() %}
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-border-dark text-xs text-text-secondary">
+        <span class="size-1.5 rounded-full bg-primary inline-block"></span>
+        {{ src.replace('_', ' ').title() }}: {{ count }}
+    </span>
+    {% endfor %}
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs text-primary font-medium">
+        {{ signals | length }} shown
+    </span>
+</div>
+{% endif %}
+
+{# ── Filter tabs ── #}
+<div class="flex flex-wrap gap-2 mt-6">
+    <a href="?gw={{ gameweek }}&signal=all"
+       class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border
+              {{ 'bg-primary/10 text-primary border-primary/30' if signal_filter == 'all' else 'bg-card-dark text-gray-400 border-border-dark hover:text-white hover:border-primary/30' }}">
+        All
+    </a>
+    {% for sig, meta in signal_meta.items() %}
+    <a href="?gw={{ gameweek }}&signal={{ sig }}"
+       class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border
+              {{ meta.badge if signal_filter == sig else 'bg-card-dark text-gray-400 border-border-dark hover:text-white hover:border-primary/30' }}">
+        {{ meta.label }}
+    </a>
+    {% endfor %}
+</div>
+
+{# ── Signals grid ── #}
+<div class="mt-6">
+    {% if signals %}
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        {% for s in signals %}
+        {% set meta = signal_meta.get(s.signal, {'label': s.signal, 'icon': 'info', 'bg': 'bg-white/5', 'border': 'border-border-dark', 'text': 'text-gray-400', 'badge': 'bg-white/10 text-gray-300 border border-white/10'}) %}
+        <div class="rounded-xl border {{ meta.border }} {{ meta.bg }} p-4 flex flex-col gap-3">
+            {# Player name + signal badge #}
+            <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined {{ meta.text }} text-[20px]">{{ meta.icon }}</span>
+                    <span class="text-white font-semibold text-sm">{{ s.player_name }}</span>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium shrink-0 {{ meta.badge }}">
+                    {{ meta.label }}
+                </span>
+            </div>
+
+            {# Confidence bar #}
+            <div class="flex items-center gap-2">
+                <div class="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full {{ meta.text.replace('text-', 'bg-') }}"
+                         style="width: {{ (s.confidence * 100) | int }}%"></div>
+                </div>
+                <span class="text-xs {{ meta.text }} font-medium w-8 text-right">{{ (s.confidence * 100) | int }}%</span>
+            </div>
+
+            {# Quote #}
+            {% if s.quote %}
+            <p class="text-text-secondary text-xs leading-relaxed line-clamp-3 italic">"{{ s.quote }}"</p>
+            {% else %}
+            <p class="text-gray-600 text-xs italic">No quote available</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    {% else %}
+    {# Empty state #}
+    <div class="flex flex-col items-center justify-center py-20 text-center">
+        <span class="material-symbols-outlined text-gray-600 text-5xl mb-4">newspaper</span>
+        <p class="text-gray-400 font-medium">No signals found for GW{{ gameweek }}</p>
+        <p class="text-gray-600 text-sm mt-1">Run <code class="text-primary">python scrape_press_conferences.py</code> to populate data</p>
+    </div>
+    {% endif %}
+</div>
+
+{% endblock %}
