@@ -33,6 +33,8 @@ from routes.rival import rival_bp
 from routes.subscription import subscription_bp
 from routes.admin import admin_bp
 from routes.press_conferences import press_conferences_bp
+from routes.legal import legal_bp
+from routes.onboarding import onboarding_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -45,6 +47,8 @@ app.register_blueprint(rival_bp)
 app.register_blueprint(subscription_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(press_conferences_bp)
+app.register_blueprint(legal_bp)
+app.register_blueprint(onboarding_bp)
 
 # ---- Analytics tracking paths to skip ----
 _ANALYTICS_SKIP_PREFIXES = ('/static/', '/api/', '/admin/')
@@ -383,12 +387,25 @@ def inject_globals():
         except Exception:
             pass
 
+    # Experience level (for progressive stats + adaptive Scout)
+    experience_level = session.get('experience_level', 'intermediate')
+
+    # Tooltip definitions (serialised for window.FANAP_TIPS)
+    import json as _json
+    try:
+        from services.learning_content import TOOLTIP_DEFINITIONS
+        tooltip_json = _json.dumps(TOOLTIP_DEFINITIONS)
+    except Exception:
+        tooltip_json = '{}'
+
     context.update({
         'manager_name': manager_name,
         'team_name': team_name,
         'team_connected': 'fpl_team_id' in session,
         'subscription': user_subscription,
         'is_premium': is_premium,
+        'experience_level': experience_level,
+        'tooltip_json': tooltip_json,
     })
 
     return context

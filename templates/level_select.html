@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Your Experience Level | Fanap</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Roboto+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#22756c",
+                        "primary-hover": "#2a8f84",
+                        "background-dark": "#0a0f0e",
+                        "card-dark": "#121918",
+                        "border-dark": "#1e2a28",
+                    },
+                    fontFamily: {
+                        sans: ["Inter", "sans-serif"],
+                        condensed: ["Roboto Condensed", "sans-serif"],
+                    },
+                },
+            },
+        };
+    </script>
+    <style>
+        .level-card { cursor: pointer; transition: all 0.2s; }
+        .level-card:hover { transform: translateY(-2px); }
+        .level-card input:checked ~ .card-inner {
+            border-color: #22756c;
+            background-color: rgba(34,117,108,0.08);
+            box-shadow: 0 0 0 1px #22756c, 0 0 20px rgba(34,117,108,0.15);
+        }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+    </style>
+</head>
+<body class="bg-background-dark text-gray-200 min-h-screen flex flex-col">
+
+<!-- Nav -->
+<nav class="border-b border-border-dark bg-background-dark/95 backdrop-blur-sm sticky top-0 z-50">
+    <div class="max-w-3xl mx-auto px-6 h-16 flex items-center justify-between">
+        <span class="font-condensed font-bold text-xl tracking-wider text-primary">FANAP</span>
+        <a href="{{ url_for('dashboard') }}" class="text-sm text-gray-500 hover:text-primary transition-colors">Skip for now</a>
+    </div>
+</nav>
+
+<!-- Content -->
+<main class="flex-1 flex flex-col items-center justify-center px-6 py-16">
+    <div class="max-w-2xl w-full">
+        <div class="text-center mb-10">
+            <span class="material-symbols-outlined text-primary text-5xl mb-4 block">school</span>
+            <h1 class="font-condensed font-bold text-4xl text-white mb-3">How familiar are you with FPL?</h1>
+            <p class="text-gray-400 text-base">We'll tailor Fanap to your experience level — you can change this anytime in Settings.</p>
+        </div>
+
+        <form action="{{ url_for('onboarding.set_level') }}" method="POST" id="level-form">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+
+                <!-- Beginner -->
+                <label class="level-card">
+                    <input type="radio" name="level" value="beginner" class="sr-only" required>
+                    <div class="card-inner border border-border-dark rounded-xl p-6 flex flex-col items-center text-center gap-3 bg-card-dark h-full">
+                        <span class="material-symbols-outlined text-4xl text-primary">emoji_events</span>
+                        <div>
+                            <p class="font-condensed font-bold text-white text-lg">New to FPL</p>
+                            <p class="text-gray-500 text-sm mt-1">First season or still learning the basics. We'll explain the jargon and walk you through everything.</p>
+                        </div>
+                        <span class="mt-auto px-3 py-1 rounded-full text-xs bg-primary/10 text-primary border border-primary/20 font-medium">Guided onboarding</span>
+                    </div>
+                </label>
+
+                <!-- Intermediate -->
+                <label class="level-card">
+                    <input type="radio" name="level" value="intermediate" class="sr-only">
+                    <div class="card-inner border border-border-dark rounded-xl p-6 flex flex-col items-center text-center gap-3 bg-card-dark h-full">
+                        <span class="material-symbols-outlined text-4xl text-primary">trending_up</span>
+                        <div>
+                            <p class="font-condensed font-bold text-white text-lg">1–2 Seasons</p>
+                            <p class="text-gray-500 text-sm mt-1">You know the basics — transfers, captains, chips. Ready for smarter data-driven decisions.</p>
+                        </div>
+                        <span class="mt-auto px-3 py-1 rounded-full text-xs bg-white/5 text-gray-400 border border-border-dark font-medium">Standard view</span>
+                    </div>
+                </label>
+
+                <!-- Advanced -->
+                <label class="level-card">
+                    <input type="radio" name="level" value="advanced" class="sr-only">
+                    <div class="card-inner border border-border-dark rounded-xl p-6 flex flex-col items-center text-center gap-3 bg-card-dark h-full">
+                        <span class="material-symbols-outlined text-4xl text-primary">analytics</span>
+                        <div>
+                            <p class="font-condensed font-bold text-white text-lg">Data Nerd (3+ seasons)</p>
+                            <p class="text-gray-500 text-sm mt-1">You live for xG, ICT index, and FDR matrices. Show all stats, no hand-holding.</p>
+                        </div>
+                        <span class="mt-auto px-3 py-1 rounded-full text-xs bg-white/5 text-gray-400 border border-border-dark font-medium">Full data view</span>
+                    </div>
+                </label>
+            </div>
+
+            <button type="submit" id="submit-btn"
+                    class="w-full py-4 bg-primary text-black font-condensed font-bold text-lg rounded-xl hover:bg-primary-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    disabled>
+                Confirm My Level →
+            </button>
+        </form>
+    </div>
+</main>
+
+<script>
+    const radios = document.querySelectorAll('input[name="level"]');
+    const submitBtn = document.getElementById('submit-btn');
+
+    radios.forEach(function(r) {
+        r.addEventListener('change', function() {
+            submitBtn.disabled = false;
+        });
+    });
+</script>
+</body>
+</html>

@@ -825,8 +825,23 @@ def generate_ai_response(user_message: str, conversation_history: list) -> str:
 
     has_team = session.get('fpl_team_id') is not None
 
+    # Adaptive language instruction based on experience level
+    experience_level = session.get('experience_level', 'intermediate')
+    if experience_level == 'beginner':
+        level_instruction = (
+            "TONE: The user is new to FPL. Use simple language, avoid jargon or explain it when you use it. "
+            "State your reasoning in plain English. Suggest simple strategies. "
+            "End each suggestion with a 'why this matters' sentence."
+        )
+    elif experience_level == 'advanced':
+        level_instruction = "TONE: Be concise and data-dense. No hand-holding. The user is an experienced FPL manager."
+    else:
+        level_instruction = "TONE: Use standard FPL terms; briefly explain advanced metrics when relevant."
+
     # Simplified, focused system prompt
     system_prompt = f"""You are Fanap, an FPL Scout for the 2025-26 season. Be concise and data-driven.
+
+{level_instruction}
 
 ROLE: Challenge the user's thinking. Don't just agree - push them to think critically.
 

@@ -82,6 +82,10 @@
                 </div>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#features">Features</a>
                 <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors" href="#how-it-works">How It Works</a>
+                <a class="text-sm font-medium text-gray-400 hover:text-primary transition-colors flex items-center gap-1" href="{{ url_for('onboarding.level_select') }}">
+                    <span class="material-symbols-outlined text-base" style="font-size:16px">school</span>
+                    Learn FPL
+                </a>
 <a class="text-sm font-semibold text-primary hover:text-white transition-colors" href="/login">Log In</a>
                 <a class="bg-primary text-black px-5 py-2 rounded-lg font-bold text-sm hover:bg-white transition-all" href="/login">
                     Analyze My Team
@@ -517,9 +521,9 @@
             <div>
                 <h5 class="font-condensed font-bold mb-4 uppercase text-xs tracking-widest text-primary">Legal</h5>
                 <ul class="space-y-3 text-sm text-gray-500">
-                    <li><a class="hover:text-primary transition-colors" href="#">Privacy Policy</a></li>
-                    <li><a class="hover:text-primary transition-colors" href="#">Terms of Service</a></li>
-                    <li><a class="hover:text-primary transition-colors" href="#">Cookie Settings</a></li>
+                    <li><a class="hover:text-primary transition-colors" href="/privacy">Privacy Policy</a></li>
+                    <li><a class="hover:text-primary transition-colors" href="/terms">Terms of Service</a></li>
+                    <li><a class="hover:text-primary transition-colors" href="/cookies">Cookie Settings</a></li>
                 </ul>
             </div>
         </div>

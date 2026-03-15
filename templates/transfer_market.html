@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from 'macros/tooltip.html' import term %}
 
 {% block title %}Fanap: Transfer Market{% endblock %}
 
@@ -76,15 +77,21 @@
                     <p class="text-white font-bold">£{{ p.price }}m</p>
                 </div>
                 <div class="bg-white/5 rounded-lg px-4 py-2 text-center min-w-[80px]">
-                    <p class="text-[10px] text-gray-500 uppercase">Form</p>
+                    <p class="text-[10px] text-gray-500 uppercase">{{ term('form', 'Form') }}</p>
+                    {% if experience_level == 'beginner' %}
+                    <p class="font-bold {% if p.form >= 7 %}text-green-400{% elif p.form >= 4 %}text-yellow-400{% else %}text-red-400{% endif %}">
+                        {% if p.form >= 7 %}🔥 Hot{% elif p.form >= 4 %}Avg{% else %}Cold{% endif %}
+                    </p>
+                    {% else %}
                     <p class="font-bold {% if p.form >= 6 %}text-green-400{% elif p.form >= 4 %}text-yellow-400{% else %}text-red-400{% endif %}">{{ p.form }}</p>
+                    {% endif %}
                 </div>
                 <div class="bg-white/5 rounded-lg px-4 py-2 text-center min-w-[80px]">
                     <p class="text-[10px] text-gray-500 uppercase">Points</p>
                     <p class="text-white font-bold">{{ p.total_points }}</p>
                 </div>
                 <div class="bg-white/5 rounded-lg px-4 py-2 text-center min-w-[80px]">
-                    <p class="text-[10px] text-gray-500 uppercase">Ownership</p>
+                    <p class="text-[10px] text-gray-500 uppercase">{{ term('ownership', 'Ownership') }}</p>
                     <p class="text-white font-bold">{{ p.ownership }}%</p>
                 </div>
             </div>
@@ -222,7 +229,7 @@
                     <thead class="text-xs text-gray-500 uppercase bg-black/20">
                         <tr>
                             <th class="px-6 py-3 font-medium">Player</th>
-                            <th class="px-4 py-3 font-medium text-center">Form</th>
+                            <th class="px-4 py-3 font-medium text-center">{{ term('form', 'Form') }}</th>
                             <th class="px-4 py-3 font-medium text-right">Points</th>
                             <th class="px-4 py-3 font-medium text-center text-primary">Predicted (5GW)</th>
                             <th class="px-4 py-3 font-medium text-right"></th>
@@ -248,9 +255,15 @@
                                 </a>
                             </td>
                             <td class="px-4 py-4 text-center">
+                                {% if experience_level == 'beginner' %}
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {% if player.form >= 7 %}bg-fdr-1/20 text-fdr-1{% elif player.form >= 4 %}bg-yellow-500/20 text-yellow-500{% else %}bg-red-500/20 text-red-400{% endif %}">
+                                    {% if player.form >= 7 %}🔥 Hot{% elif player.form >= 4 %}Average{% else %}Cold{% endif %}
+                                </span>
+                                {% else %}
                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {% if player.form >= 6 %}bg-fdr-1/20 text-fdr-1{% elif player.form >= 4 %}bg-yellow-500/20 text-yellow-500{% else %}bg-red-500/20 text-red-400{% endif %}">
                                     {{ player.form }}
                                 </span>
+                                {% endif %}
                             </td>
                             <td class="px-4 py-4 text-right font-bold text-white">{{ player.total_points }}</td>
                             <td class="px-4 py-4 text-center">

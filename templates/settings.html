@@ -69,7 +69,7 @@
                     </div>
 
                     <!-- FDR Lookahead -->
-                    <div class="flex items-center justify-between py-3">
+                    <div class="flex items-center justify-between py-3 border-b border-border-dark">
                         <div>
                             <p class="text-white font-medium">Fixture Lookahead</p>
                             <p class="text-gray-500 text-sm">Number of gameweeks to show in FDR</p>
@@ -80,6 +80,38 @@
                             <option value="8" {{ 'selected' if settings.fdr_lookahead == 8 }}>8 Gameweeks</option>
                             <option value="10" {{ 'selected' if settings.fdr_lookahead == 10 }}>10 Gameweeks</option>
                         </select>
+                    </div>
+
+                    <!-- FPL Experience Level -->
+                    <div class="pt-1">
+                        <p class="text-white font-medium mb-1">FPL Experience Level</p>
+                        <p class="text-gray-500 text-sm mb-4">Controls stat depth, AI Scout language, and onboarding hints.</p>
+                        <div class="grid grid-cols-3 gap-3">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="experience_level" value="beginner" class="sr-only peer" {{ 'checked' if settings.experience_level == 'beginner' }}>
+                                <div class="peer-checked:border-primary peer-checked:bg-primary/10 border border-border-dark rounded-xl p-4 text-center transition-all hover:border-primary/40">
+                                    <span class="material-symbols-outlined text-primary text-2xl block mb-1">emoji_events</span>
+                                    <p class="text-white text-sm font-medium">New to FPL</p>
+                                    <p class="text-gray-500 text-xs mt-0.5">Guided</p>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="experience_level" value="intermediate" class="sr-only peer" {{ 'checked' if settings.experience_level == 'intermediate' or not settings.experience_level }}>
+                                <div class="peer-checked:border-primary peer-checked:bg-primary/10 border border-border-dark rounded-xl p-4 text-center transition-all hover:border-primary/40">
+                                    <span class="material-symbols-outlined text-primary text-2xl block mb-1">trending_up</span>
+                                    <p class="text-white text-sm font-medium">1–2 Seasons</p>
+                                    <p class="text-gray-500 text-xs mt-0.5">Standard</p>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="experience_level" value="advanced" class="sr-only peer" {{ 'checked' if settings.experience_level == 'advanced' }}>
+                                <div class="peer-checked:border-primary peer-checked:bg-primary/10 border border-border-dark rounded-xl p-4 text-center transition-all hover:border-primary/40">
+                                    <span class="material-symbols-outlined text-primary text-2xl block mb-1">analytics</span>
+                                    <p class="text-white text-sm font-medium">Data Nerd</p>
+                                    <p class="text-gray-500 text-xs mt-0.5">Full stats</p>
+                                </div>
+                            </label>
+                        </div>
                     </div>
                 </div>
 

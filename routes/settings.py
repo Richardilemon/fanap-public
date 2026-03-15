@@ -18,6 +18,7 @@ def settings():
         'show_xg_stats': session.get('show_xg_stats', True),
         'compact_tables': session.get('compact_tables', False),
         'fdr_lookahead': session.get('fdr_lookahead', 5),
+        'experience_level': session.get('experience_level', 'intermediate'),
     }
 
     # Check if team is connected
@@ -41,6 +42,16 @@ def save_settings():
     session['show_xg_stats'] = request.form.get('show_xg_stats') == 'on'
     session['compact_tables'] = request.form.get('compact_tables') == 'on'
     session['fdr_lookahead'] = int(request.form.get('fdr_lookahead', 5))
+
+    # Experience level
+    level = request.form.get('experience_level')
+    if level in ('beginner', 'intermediate', 'advanced'):
+        try:
+            from services.onboarding import get_onboarding_service
+            svc = get_onboarding_service()
+            svc.set_experience_level(session.get('user_id'), session, level)
+        except Exception:
+            session['experience_level'] = level
 
     flash('Settings saved successfully', 'success')
     return redirect(url_for('settings.settings'))

@@ -472,6 +472,89 @@
     })();
     </script>
 
+    <!-- Tooltip Definitions -->
+    <script>window.FANAP_TIPS = {{ tooltip_json | safe }};</script>
+
+    <!-- Tooltip JS -->
+    <script>
+    (function() {
+        var tips = window.FANAP_TIPS || {};
+        var isBeginnerLevel = {{ 'true' if experience_level == 'beginner' else 'false' }};
+
+        // Create popup element
+        var popup = document.createElement('div');
+        popup.id = 'fanap-tip-popup';
+        popup.style.cssText = 'position:fixed;z-index:9000;display:none;max-width:280px;background:#121918;border:1px solid #22756c;border-radius:10px;padding:10px 14px;box-shadow:0 4px 20px rgba(0,0,0,0.5);pointer-events:none;';
+        document.body.appendChild(popup);
+
+        function showTip(el, slug) {
+            var tip = tips[slug];
+            if (!tip) return;
+            popup.innerHTML = '<p style="color:#22756c;font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:4px;">' + tip.term + '</p><p style="color:#d1d5db;font-size:13px;line-height:1.5;">' + tip.definition + '</p>';
+            popup.style.display = 'block';
+            positionPopup(el);
+
+            // Mark as seen (remove pulsing dot)
+            if (isBeginnerLevel) {
+                localStorage.setItem('tip_seen_' + slug, '1');
+                var dot = el.querySelector('.tip-dot');
+                if (dot) dot.remove();
+            }
+        }
+
+        function hideTip() {
+            popup.style.display = 'none';
+        }
+
+        function positionPopup(el) {
+            var rect = el.getBoundingClientRect();
+            var top = rect.bottom + 6;
+            var left = rect.left;
+            if (left + 290 > window.innerWidth) left = window.innerWidth - 295;
+            if (top + 100 > window.innerHeight) top = rect.top - 110;
+            popup.style.top = top + 'px';
+            popup.style.left = left + 'px';
+        }
+
+        function attachTips() {
+            document.querySelectorAll('.fanap-tip[data-tip]').forEach(function(el) {
+                var slug = el.dataset.tip;
+                if (!tips[slug]) return;
+
+                // Add pulsing dot for beginner first visit
+                if (isBeginnerLevel && !localStorage.getItem('tip_seen_' + slug)) {
+                    if (!el.querySelector('.tip-dot')) {
+                        var dot = document.createElement('span');
+                        dot.className = 'tip-dot';
+                        dot.style.cssText = 'display:inline-block;width:6px;height:6px;background:#22756c;border-radius:50%;margin-left:3px;vertical-align:middle;animation:tipPulse 1.5s ease-in-out infinite;';
+                        el.appendChild(dot);
+                    }
+                }
+
+                el.style.borderBottom = '1px dashed #22756c';
+                el.style.cursor = 'help';
+
+                el.addEventListener('mouseenter', function() { showTip(el, slug); });
+                el.addEventListener('mouseleave', hideTip);
+                el.addEventListener('focus', function() { showTip(el, slug); });
+                el.addEventListener('blur', hideTip);
+            });
+        }
+
+        // Pulse animation
+        var style = document.createElement('style');
+        style.textContent = '@keyframes tipPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(1.4)}}';
+        document.head.appendChild(style);
+
+        // Run on load and after any dynamic content
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', attachTips);
+        } else {
+            attachTips();
+        }
+    })();
+    </script>
+
     <!-- Pull to Refresh Script -->
     <script>
         (function() {
