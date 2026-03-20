@@ -3,30 +3,14 @@ League Leaders routes
 """
 from flask import Blueprint, render_template
 from services.fpl_data import get_fpl_service
-import time
+from services.cache import cached
 
 league_bp = Blueprint('league', __name__)
 
-# Simple in-memory cache
-_cache = {}
-_cache_time = {}
-CACHE_TTL = 300  # 5 minutes
-
 
 def cached_data(key, fetch_func):
-    """Simple cache wrapper with TTL"""
-    now = time.time()
-    if key in _cache and now - _cache_time.get(key, 0) < CACHE_TTL:
-        return _cache[key]
-
-    start = time.time()
-    data = fetch_func()
-    elapsed = time.time() - start
-    print(f"[PERF] {key}: {elapsed:.2f}s")
-
-    _cache[key] = data
-    _cache_time[key] = now
-    return data
+    """Delegate to shared cache module (300s TTL)."""
+    return cached(key, fetch_func, ttl=300)
 
 
 @league_bp.route('/league-leaders')

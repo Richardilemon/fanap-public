@@ -41,7 +41,7 @@ def save_settings():
     session['default_position'] = request.form.get('default_position', 'all')
     session['show_xg_stats'] = request.form.get('show_xg_stats') == 'on'
     session['compact_tables'] = request.form.get('compact_tables') == 'on'
-    session['fdr_lookahead'] = int(request.form.get('fdr_lookahead', 5))
+    session['fdr_lookahead'] = request.form.get('fdr_lookahead', 5, type=int) or 5
 
     # Experience level
     level = request.form.get('experience_level')
@@ -59,22 +59,8 @@ def save_settings():
 
 @settings_bp.route('/settings/clear-cache', methods=['POST'])
 def clear_cache():
-    """Clear application cache"""
-    # Clear all module caches
-    from routes.league import _cache as league_cache, _cache_time as league_cache_time
-    from routes.fixtures import _cache as fixtures_cache, _cache_time as fixtures_cache_time
-    from routes.analysis import _cache as analysis_cache, _cache_time as analysis_cache_time
-    from routes.transfers import _cache as transfers_cache, _cache_time as transfers_cache_time
-
-    league_cache.clear()
-    league_cache_time.clear()
-    fixtures_cache.clear()
-    fixtures_cache_time.clear()
-    analysis_cache.clear()
-    analysis_cache_time.clear()
-    transfers_cache.clear()
-    transfers_cache_time.clear()
-
+    from services.cache import invalidate_prefix
+    invalidate_prefix('')
     flash('Cache cleared successfully', 'success')
     return redirect(url_for('settings.settings'))
 

@@ -5,9 +5,10 @@ from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
 from services.prediction_feedback import get_fdr_multiplier
 from scripts.fpl_api_client import FPLAPIClient
-import time
 
 analysis_bp = Blueprint('analysis', __name__, url_prefix='/analysis')
+
+from services.cache import cached as _shared_cached
 
 # Shared FPL client
 _fpl_client = None
@@ -44,26 +45,9 @@ def get_player_id_map():
     except Exception:
         return {}
 
-# Simple in-memory cache
-_cache = {}
-_cache_time = {}
-CACHE_TTL = 300  # 5 minutes
-
-
 def cached_data(key, fetch_func):
-    """Simple cache wrapper with TTL"""
-    now = time.time()
-    if key in _cache and now - _cache_time.get(key, 0) < CACHE_TTL:
-        return _cache[key]
-
-    start = time.time()
-    data = fetch_func()
-    elapsed = time.time() - start
-    print(f"[PERF] {key}: {elapsed:.2f}s")
-
-    _cache[key] = data
-    _cache_time[key] = now
-    return data
+    """Delegate to shared cache module (300s TTL)."""
+    return _shared_cached(key, fetch_func, ttl=300)
 
 
 @analysis_bp.route('/')

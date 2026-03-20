@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: GW{{ gw }} Recap{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="flex flex-wrap justify-between items-end gap-4 border-b border-border-dark pb-6 mb-6">
+    <div>
+        <span class="text-primary text-xs font-bold uppercase tracking-widest">Post-Gameweek</span>
+        <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase mt-1">
+            GW{{ gw }} Recap
+        </h1>
+        {% if data and data.generated_at %}
+        <p class="text-gray-500 text-xs mt-1">Generated {{ data.generated_at[:10] }}</p>
+        {% endif %}
+    </div>
+    <!-- GW Selector -->
+    <div class="flex items-center gap-2">
+        {% if prev_gw %}
+        <a href="{{ url_for('recap.gw_recap', gw=prev_gw) }}" class="flex items-center gap-1 px-3 py-2 bg-card-dark border border-border-dark rounded-lg text-gray-300 hover:text-white hover:border-primary/50 transition-colors text-sm">
+            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+            GW{{ prev_gw }}
+        </a>
+        {% endif %}
+        <select onchange="window.location='/gw-recap?gw='+this.value" class="bg-card-dark border border-border-dark rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-primary">
+            {% for g in available_gws %}
+            <option value="{{ g }}" {% if g == gw %}selected{% endif %}>GW{{ g }}</option>
+            {% endfor %}
+        </select>
+        {% if next_gw %}
+        <a href="{{ url_for('recap.gw_recap', gw=next_gw) }}" class="flex items-center gap-1 px-3 py-2 bg-card-dark border border-border-dark rounded-lg text-gray-300 hover:text-white hover:border-primary/50 transition-colors text-sm">
+            GW{{ next_gw }}
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if not data %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center">
+    <span class="material-symbols-outlined text-gray-600 text-4xl mb-3">history</span>
+    <p class="text-gray-400">No recap data available yet. Check back after the gameweek finishes.</p>
+</div>
+{% else %}
+
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+
+    <!-- Captain Verdicts -->
+    <div class="bg-card-dark border border-border-dark rounded-xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-border-dark flex items-center gap-3">
+            <span class="material-symbols-outlined text-yellow-400">workspace_premium</span>
+            <h2 class="text-white font-bold text-lg">Captain Verdicts</h2>
+            <span class="text-gray-500 text-sm ml-auto">{{ data.captain_results | length }} players</span>
+        </div>
+        {% if data.captain_results %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="border-b border-border-dark">
+                        <th class="text-left text-gray-500 font-medium px-4 py-3">Player</th>
+                        <th class="text-center text-gray-500 font-medium px-3 py-3">Score</th>
+                        <th class="text-center text-gray-500 font-medium px-3 py-3">Pts</th>
+                        <th class="text-left text-gray-500 font-medium px-3 py-3">Verdict</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-dark">
+                    {% for p in data.captain_results %}
+                    {% set verdict_lower = p.verdict | lower %}
+                    <tr class="hover:bg-white/5 transition-colors">
+                        <td class="px-4 py-3">
+                            <p class="text-white font-medium">{{ p.name }}</p>
+                            <p class="text-gray-500 text-xs">{{ p.team }} · {{ p.fixtures_str }}</p>
+                        </td>
+                        <td class="text-center px-3 py-3">
+                            <span class="text-primary font-bold">{{ p.captain_score | round(1) }}</span>
+                        </td>
+                        <td class="text-center px-3 py-3">
+                            <span class="font-bold {% if p.actual_points >= 10 %}text-green-400{% elif p.actual_points >= 6 %}text-yellow-400{% else %}text-gray-400{% endif %}">
+                                {{ p.actual_points }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-3">
+                            {% if 'good decision' in verdict_lower %}
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-green-500/20 text-green-400">Good Pick</span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-red-500/20 text-red-400">Bad Pick</span>
+                            {% endif %}
+                            {% if 'bad outcome' in verdict_lower %}
+                            <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-gray-700 text-gray-400 ml-1">Unlucky</span>
+                            {% elif 'good outcome' in verdict_lower %}
+                            <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-gray-700 text-gray-300 ml-1">Paid off</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-gray-500 text-sm px-6 py-8 text-center">No captain data for this gameweek.</p>
+        {% endif %}
+    </div>
+
+    <!-- Kneejerk Sells -->
+    <div class="bg-card-dark border border-border-dark rounded-xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-border-dark flex items-center gap-3">
+            <span class="material-symbols-outlined text-red-400">trending_down</span>
+            <h2 class="text-white font-bold text-lg">Kneejerk Sells</h2>
+            <span class="text-gray-500 text-sm ml-auto">{{ data.kneejerk_sells | length }} players</span>
+        </div>
+        {% if data.kneejerk_sells %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="border-b border-border-dark">
+                        <th class="text-left text-gray-500 font-medium px-4 py-3">Player</th>
+                        <th class="text-center text-gray-500 font-medium px-3 py-3">Net Out</th>
+                        <th class="text-center text-gray-500 font-medium px-3 py-3">Pts</th>
+                        <th class="text-center text-gray-500 font-medium px-3 py-3">Kneejerk?</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-dark">
+                    {% for p in data.kneejerk_sells %}
+                    <tr class="hover:bg-white/5 transition-colors">
+                        <td class="px-4 py-3">
+                            <p class="text-white font-medium">{{ p.name }}</p>
+                            <p class="text-gray-500 text-xs">£{{ p.cost }}m · {{ p.fixtures_str }}</p>
+                        </td>
+                        <td class="text-center px-3 py-3 text-red-400 font-medium text-xs">
+                            -{{ "{:,}".format(p.transfers_out) }}
+                        </td>
+                        <td class="text-center px-3 py-3">
+                            <span class="font-bold {% if p.actual_points >= 10 %}text-green-400{% elif p.actual_points >= 6 %}text-yellow-400{% else %}text-gray-400{% endif %}">
+                                {{ p.actual_points }}
+                            </span>
+                        </td>
+                        <td class="text-center px-3 py-3">
+                            {% if p.is_kneejerk %}
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-red-500/20 text-red-400">Yes</span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-gray-700 text-gray-400">No</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-gray-500 text-sm px-6 py-8 text-center">No kneejerk data for this gameweek.</p>
+        {% endif %}
+    </div>
+
+</div>
+{% endif %}
+{% endblock %}

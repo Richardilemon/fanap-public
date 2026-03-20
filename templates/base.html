@@ -18,6 +18,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <!-- HTMX -->
+    <script src="https://unpkg.com/htmx.org@1.9.12" defer></script>
     <!-- Theme Configuration -->
     <script>
         tailwind.config = {
@@ -145,6 +147,12 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-background-dark text-gray-100 font-sans overflow-hidden">
+    {% if team_connected and session.get('fpl_auth_failed') %}
+    <div class="bg-yellow-900/50 border-b border-yellow-700 text-yellow-300 text-center py-2 text-sm w-full fixed top-0 left-0 z-50">
+      FPL connection lost —
+      <a href="{{ url_for('my_team.connect') }}" class="underline font-medium">reconnect your account</a>
+    </div>
+    {% endif %}
     <!-- Pull to Refresh Indicator -->
     <div id="ptr-indicator" class="ptr-indicator">
         <div class="bg-card-dark border border-border-dark rounded-full p-3 shadow-lg flex items-center gap-2">
@@ -187,6 +195,10 @@
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'transfers' else '' }} group-hover:text-primary transition-colors">compare_arrows</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'transfers' else 'font-medium' }}">Transfer Market</p>
                     </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'captain' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('captain.captain_compare') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'captain' else '' }} group-hover:text-primary transition-colors">casino</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'captain' else 'font-medium' }}">Captain</p>
+                    </a>
                     <div class="flex flex-col gap-1">
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
                             <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
@@ -222,6 +234,10 @@
                     <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'scout' else 'font-medium' }}">AI Scout</p>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'gw_recap' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('recap.gw_recap') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'gw_recap' else '' }} group-hover:text-primary transition-colors">history</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'gw_recap' else 'font-medium' }}">GW Recap</p>
                     </a>
                     {% if session.get('is_admin') %}
                     <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'press_conferences' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('press_conferences.press_conferences') }}">
@@ -303,6 +319,10 @@
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'transfers' else '' }} group-hover:text-primary transition-colors">compare_arrows</span>
                             <p class="text-sm {{ 'font-bold' if active_page == 'transfers' else 'font-medium' }}">Transfer Market</p>
                         </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'captain' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('captain.captain_compare') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'captain' else '' }} group-hover:text-primary transition-colors">casino</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'captain' else 'font-medium' }}">Captain</p>
+                        </a>
                         <div class="flex flex-col gap-1">
                             <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
                                 <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
@@ -338,6 +358,10 @@
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'scout' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('scout.scout') }}">
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'scout' else '' }} group-hover:text-primary transition-colors">smart_toy</span>
                             <p class="text-sm {{ 'font-bold' if active_page == 'scout' else 'font-medium' }}">AI Scout</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'gw_recap' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('recap.gw_recap') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'gw_recap' else '' }} group-hover:text-primary transition-colors">history</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'gw_recap' else 'font-medium' }}">GW Recap</p>
                         </a>
                         {% if session.get('is_admin') %}
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'press_conferences' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('press_conferences.press_conferences') }}">

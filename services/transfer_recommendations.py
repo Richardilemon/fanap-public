@@ -220,6 +220,29 @@ class TransferRecommendationService:
                 short_name = team_data.get('short_name', '')
                 team_fixtures_map[short_name] = team_data.get('fixtures', [])[:horizon_gws]
 
+            # Load penalty takers (web_name fragments → priority)
+            penalty_takers = {}
+            try:
+                import psycopg2
+                conn_pk = psycopg2.connect(os.environ.get("DATABASE_URL"), sslmode="require")
+                with conn_pk.cursor() as cur:
+                    cur.execute(
+                        "SELECT player_name, priority FROM penalty_takers WHERE season = '2025-26'"
+                    )
+                    for name, priority in cur.fetchall():
+                        penalty_takers[name.lower()] = priority
+                conn_pk.close()
+            except Exception:
+                pass
+
+            # Load player probability distributions (player_id → dist dict)
+            prob_distributions = {}
+            try:
+                from services.player_probability import get_all_distributions
+                prob_distributions = get_all_distributions()
+            except Exception:
+                pass
+
             # Get DNA archetype for personalization
             archetype = None
             if dna_profile:
@@ -280,7 +303,9 @@ class TransferRecommendationService:
                     team_fixtures_map=team_fixtures_map,
                     dna_modifiers=dna_modifiers,
                     bootstrap=bootstrap,
-                    current_squad_ids=[s['player_id'] for s in squad]
+                    current_squad_ids=[s['player_id'] for s in squad],
+                    penalty_takers=penalty_takers,
+                    prob_distributions=prob_distributions,
                 )
                 in_candidates_by_position[position] = in_candidates
 
@@ -430,7 +455,6 @@ class TransferRecommendationService:
 
             # Rotation penalty (0-15 points) - based on average minutes
             minutes = player.get('minutes', 0)
-            games = max(1, sum(1 for _ in range(1)))  # Approximate games from bootstrap
             # Use minutes / expected minutes (90 * events played)
             events_played = len([e for e in player.get('history', [])]) if player.get('history') else 1
             # Fallback: estimate from total points
@@ -486,7 +510,9 @@ class TransferRecommendationService:
         team_fixtures_map: Dict,
         dna_modifiers: Dict,
         bootstrap: Dict,
-        current_squad_ids: List[int]
+        current_squad_ids: List[int],
+        penalty_takers: Dict = None,
+        prob_distributions: Dict = None,
     ) -> List[TransferInCandidate]:
         """Find and score buy targets by position"""
         players = bootstrap.get('elements', [])
@@ -588,13 +614,48 @@ class TransferRecommendationService:
                     )
                 ))
 
+            # Penalty taker bonus
+            pk_bonus = 0.0
+            if penalty_takers:
+                web_name_lower = player.get('web_name', '').lower()
+                for pk_name, pk_priority in penalty_takers.items():
+                    if set(web_name_lower.split()) & set(pk_name.split()):
+                        pk_bonus = 8.0 if pk_priority == 1 else 3.0
+                        factors.append(RecommendationFactor(
+                            name='penalty_taker',
+                            value=pk_priority,
+                            weight=1.0,
+                            description=f"Penalty taker (priority {pk_priority})"
+                        ))
+                        break
+
+            # Ceiling bonus + blank risk penalty (MID/FWD only, from probability distributions)
+            ceiling_bonus = 0.0
+            blank_penalty = 0.0
+            if position in ('MID', 'FWD') and prob_distributions:
+                dist = prob_distributions.get(player['id'])
+                if dist:
+                    ceiling = dist.get('ceiling', 0)
+                    p_blank = dist.get('p_blank', 0)
+                    ceiling_bonus = min(8.0, ceiling / 18 * 8)
+                    blank_penalty = p_blank * 10
+                    factors.append(RecommendationFactor(
+                        name='probability',
+                        value=ceiling_bonus - blank_penalty,
+                        weight=1.0,
+                        description=f"Ceiling: {ceiling:.0f} pts | Blank risk: {p_blank:.0%}"
+                    ))
+
             # Calculate total IN score (higher = better to buy)
             in_score = (
                 weighted_form_score +
                 predicted_score +
                 weighted_fixture_score +
                 value_score +
-                ownership_score
+                ownership_score +
+                pk_bonus +
+                ceiling_bonus -
+                blank_penalty
             )
             in_score = max(0, min(100, in_score))
 

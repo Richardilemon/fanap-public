@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Terms of Service | FANAP</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Roboto+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#22756c",
+                        "primary-hover": "#2a8f84",
+                        "background-dark": "#0a0f0e",
+                        "card-dark": "#121918",
+                        "border-dark": "#1e2a28",
+                    },
+                    fontFamily: {
+                        sans: ["Inter", "sans-serif"],
+                        condensed: ["Roboto Condensed", "sans-serif"],
+                    },
+                },
+            },
+        };
+    </script>
+</head>
+<body class="bg-background-dark text-gray-200 min-h-screen">
+
+<!-- Nav -->
+<nav class="border-b border-border-dark bg-background-dark/95 backdrop-blur-sm sticky top-0 z-50">
+    <div class="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
+        <a href="/" class="font-condensed font-bold text-xl tracking-wider text-primary">FANAP</a>
+        <a href="/" class="text-sm text-gray-400 hover:text-primary transition-colors">&larr; Back to Home</a>
+    </div>
+</nav>
+
+<!-- Content -->
+<main class="max-w-4xl mx-auto px-6 py-16">
+    <h1 class="font-condensed font-bold text-4xl text-white mb-2">Terms of Service</h1>
+    <p class="text-gray-500 text-sm mb-10">Last updated: March 2026</p>
+
+    <div class="prose prose-invert prose-sm max-w-none space-y-10 text-gray-300 leading-relaxed">
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">1. Agreement</h2>
+            <p>By accessing or using FANAP ("Service", "Platform") you agree to be bound by these Terms of Service ("Terms"). If you do not agree, do not use the Service. These Terms form a legally binding agreement between you and FANAP, operated from the United Kingdom.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">2. Service Description</h2>
+            <p>FANAP is an FPL analytics platform providing data-driven transfer recommendations, player performance predictions, fixture difficulty ratings, squad analysis tools, and rival team comparisons. The Service is intended for personal, non-commercial use by Fantasy Premier League participants.</p>
+            <p class="mt-2">FANAP is not affiliated with, endorsed by, or connected to the Premier League, Fantasy Premier League, or PL Technologies Ltd.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">3. Subscriptions and Payment</h2>
+            <p>FANAP offers both a free tier and paid subscription plans. Paid plans are billed on a recurring basis (monthly or annually) as described at the point of purchase.</p>
+            <ul class="list-disc list-inside mt-3 space-y-2 text-gray-400">
+                <li>All payments are processed by <strong class="text-gray-200">Paystack</strong>. By subscribing, you agree to Paystack's terms of service.</li>
+                <li>Prices are displayed inclusive of any applicable taxes.</li>
+                <li>Subscriptions renew automatically at the end of each billing period unless cancelled.</li>
+                <li><strong class="text-gray-200">Cancellation:</strong> You may cancel at any time via your Account Settings. Cancellation takes effect at the end of the current billing period; no partial refunds are issued for unused time.</li>
+                <li><strong class="text-gray-200">Refunds:</strong> We offer a 7-day money-back guarantee on new subscriptions. Contact <a href="mailto:fanap.sbs@gmail.com" class="text-primary hover:text-primary-hover">fanap.sbs@gmail.com</a> within 7 days of your first charge.</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">4. Acceptable Use</h2>
+            <p>You agree not to:</p>
+            <ul class="list-disc list-inside mt-3 space-y-2 text-gray-400">
+                <li>Use the Service for any unlawful purpose or in violation of any applicable regulations.</li>
+                <li>Attempt to scrape, reverse-engineer, or replicate FANAP's prediction models or proprietary data.</li>
+                <li>Share your account credentials or allow others to access the Service using your account.</li>
+                <li>Use automated tools (bots, scripts) to access the Service in a way that places unreasonable load on our infrastructure.</li>
+                <li>Attempt to gain unauthorised access to any part of the Service or its underlying systems.</li>
+            </ul>
+            <p class="mt-3">We reserve the right to suspend or terminate accounts that violate these terms without notice or refund.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">5. No Warranty on Predictions</h2>
+            <p>FANAP's transfer recommendations, player scores, and fixture analysis are generated algorithmically and are provided for <strong class="text-gray-200">informational and entertainment purposes only</strong>. They do not constitute financial, sporting, or betting advice.</p>
+            <p class="mt-2">We make no guarantees as to the accuracy, completeness, or fitness for purpose of any predictions. FPL outcomes are inherently uncertain. FANAP accepts no liability for points lost, rank drops, or any other in-game consequence arising from use of our recommendations.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">6. Intellectual Property</h2>
+            <p>All content, software, algorithms, branding, and design elements of FANAP are the intellectual property of FANAP and are protected by applicable copyright and trademark laws. You are granted a limited, non-exclusive, non-transferable licence to access and use the Service for personal purposes only.</p>
+            <p class="mt-2">Player statistics and FPL game data are the property of PL Technologies Ltd and are used under their public API terms.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">7. Limitation of Liability</h2>
+            <p>To the fullest extent permitted by law, FANAP's total liability to you for any claim arising out of or relating to these Terms or the Service shall not exceed the amount you paid to FANAP in the 12 months preceding the claim. We are not liable for indirect, incidental, or consequential damages of any kind.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">8. Changes to the Service</h2>
+            <p>We reserve the right to modify, suspend, or discontinue any part of the Service at any time. We will provide reasonable notice of material changes where possible. Continued use of the Service following notice of changes constitutes acceptance of those changes.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">9. Governing Law</h2>
+            <p>These Terms are governed by the laws of <strong class="text-gray-200">England and Wales</strong>. Any disputes shall be subject to the exclusive jurisdiction of the courts of England and Wales.</p>
+        </section>
+
+        <section>
+            <h2 class="font-condensed font-bold text-xl text-white mb-3">10. Contact</h2>
+            <p>Questions about these Terms? Email <a href="mailto:fanap.sbs@gmail.com" class="text-primary hover:text-primary-hover">fanap.sbs@gmail.com</a>.</p>
+        </section>
+
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="border-t border-border-dark mt-16">
+    <div class="max-w-4xl mx-auto px-6 py-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        <p class="text-gray-600 text-xs">&copy; 2026 FANAP. Not affiliated with the Premier League or FPL.</p>
+        <div class="flex gap-6 text-xs text-gray-600">
+            <a href="/privacy" class="hover:text-primary transition-colors">Privacy Policy</a>
+            <a href="/terms" class="hover:text-primary transition-colors">Terms of Service</a>
+            <a href="/cookies" class="hover:text-primary transition-colors">Cookie Settings</a>
+        </div>
+    </div>
+</footer>
+
+</body>
+</html>

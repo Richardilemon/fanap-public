@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+
+{% block title %}Fanap: Captain Compare{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap justify-between items-end gap-4 mb-6">
+    <div>
+        <h1 class="text-white text-3xl md:text-4xl font-bold font-condensed tracking-tight uppercase mb-1">Captain Compare</h1>
+        <p class="text-gray-400 text-sm">Monte Carlo simulation across 10,000 scenarios to find your optimal captain.</p>
+    </div>
+</div>
+
+<!-- Quick-select top candidates -->
+{% if top_candidates %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6">
+    <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-3">Top Candidates by Form</p>
+    <div class="flex flex-wrap gap-2" id="quick-chips">
+        {% for p in top_candidates %}
+        <button onclick="selectPlayer({{ p.id }}, '{{ p.name }} ({{ p.team }})')"
+                class="px-3 py-1.5 bg-white/5 hover:bg-primary/20 hover:text-primary border border-border-dark hover:border-primary/30 rounded-full text-sm text-gray-300 transition-colors">
+            {{ p.name }} <span class="text-gray-500 text-xs">{{ p.team }}</span>
+        </button>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Compare Form -->
+<div class="bg-card-dark border border-border-dark rounded-xl p-6 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div>
+            <label class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-2 block">Player 1</label>
+            <div class="relative">
+                <input type="text" id="p1-search" placeholder="Search player name..." autocomplete="off"
+                       class="w-full bg-white/5 border border-border-dark rounded-lg px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-primary/50"
+                       oninput="handleSearch(1, this.value)" onfocus="handleSearch(1, this.value)">
+                <input type="hidden" id="p1-id">
+                <div id="p1-dropdown" class="hidden absolute z-20 w-full mt-1 bg-gray-900 border border-border-dark rounded-lg shadow-xl overflow-hidden"></div>
+            </div>
+            <p id="p1-label" class="text-sm text-primary min-h-[1.25rem] mt-1"></p>
+        </div>
+        <div>
+            <label class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-2 block">Player 2</label>
+            <div class="relative">
+                <input type="text" id="p2-search" placeholder="Search player name..." autocomplete="off"
+                       class="w-full bg-white/5 border border-border-dark rounded-lg px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-primary/50"
+                       oninput="handleSearch(2, this.value)" onfocus="handleSearch(2, this.value)">
+                <input type="hidden" id="p2-id">
+                <div id="p2-dropdown" class="hidden absolute z-20 w-full mt-1 bg-gray-900 border border-border-dark rounded-lg shadow-xl overflow-hidden"></div>
+            </div>
+            <p id="p2-label" class="text-sm text-primary min-h-[1.25rem] mt-1"></p>
+        </div>
+    </div>
+    <button onclick="runSimulation()"
+            class="w-full py-3 bg-primary text-black font-bold font-condensed uppercase tracking-wide rounded-lg hover:bg-primary/90 transition-colors flex items-center justify-center gap-2">
+        <span class="material-symbols-outlined">casino</span>
+        Run Simulation (10,000 scenarios)
+    </button>
+</div>
+
+<!-- Results -->
+<div id="results" class="hidden bg-card-dark border border-border-dark rounded-xl p-6">
+    <h3 class="text-white font-bold font-condensed text-lg uppercase mb-6 flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary">assessment</span>
+        Simulation Results
+    </h3>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <!-- Player 1 -->
+        <div class="bg-white/5 rounded-xl p-5 border border-border-dark">
+            <p id="p1-result-name" class="text-white font-bold font-condensed text-xl uppercase mb-3"></p>
+            <div class="mb-3">
+                <div class="flex justify-between text-sm mb-1">
+                    <span class="text-gray-400">Win probability</span>
+                    <span id="p1-win-pct" class="text-white font-mono font-bold"></span>
+                </div>
+                <div class="w-full bg-gray-800 rounded-full h-2">
+                    <div id="p1-bar" class="bg-primary h-2 rounded-full transition-all duration-500" style="width:0%"></div>
+                </div>
+            </div>
+            <div class="flex justify-between text-sm">
+                <span class="text-gray-400">Expected as captain</span>
+                <span id="p1-expected" class="text-white font-mono font-bold"></span>
+            </div>
+        </div>
+
+        <!-- Player 2 -->
+        <div class="bg-white/5 rounded-xl p-5 border border-border-dark">
+            <p id="p2-result-name" class="text-white font-bold font-condensed text-xl uppercase mb-3"></p>
+            <div class="mb-3">
+                <div class="flex justify-between text-sm mb-1">
+                    <span class="text-gray-400">Win probability</span>
+                    <span id="p2-win-pct" class="text-white font-mono font-bold"></span>
+                </div>
+                <div class="w-full bg-gray-800 rounded-full h-2">
+                    <div id="p2-bar" class="bg-blue-500 h-2 rounded-full transition-all duration-500" style="width:0%"></div>
+                </div>
+            </div>
+            <div class="flex justify-between text-sm">
+                <span class="text-gray-400">Expected as captain</span>
+                <span id="p2-expected" class="text-white font-mono font-bold"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Verdict -->
+    <div class="bg-primary/10 border border-primary/20 rounded-xl p-4 text-center">
+        <p class="text-xs text-gray-400 font-condensed uppercase tracking-wider mb-1">Verdict</p>
+        <p id="verdict" class="text-white font-medium"></p>
+    </div>
+</div>
+
+<!-- Loading -->
+<div id="loading" class="hidden text-center py-12">
+    <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-3"></div>
+    <p class="text-gray-400">Running 10,000 simulations...</p>
+</div>
+{% endblock %}
+
+{% block extra_head %}
+<script>
+let _selectedSlot = null;
+const _debounceTimers = {};
+
+function selectPlayer(id, label) {
+    if (!_selectedSlot || _selectedSlot === 1) {
+        _setSlot(1, id, label);
+        _selectedSlot = 2;
+    } else {
+        _setSlot(2, id, label);
+        _selectedSlot = 1;
+    }
+}
+
+function _setSlot(slot, id, label) {
+    document.getElementById(`p${slot}-id`).value = id;
+    document.getElementById(`p${slot}-search`).value = label;
+    document.getElementById(`p${slot}-label`).textContent = label;
+    document.getElementById(`p${slot}-dropdown`).classList.add('hidden');
+}
+
+function handleSearch(slot, query) {
+    clearTimeout(_debounceTimers[slot]);
+    const dropdown = document.getElementById(`p${slot}-dropdown`);
+    if (query.length < 2) {
+        dropdown.classList.add('hidden');
+        return;
+    }
+    _debounceTimers[slot] = setTimeout(async () => {
+        try {
+            const res = await fetch(`/api/players/search?q=${encodeURIComponent(query)}`);
+            const players = await res.json();
+            if (!players.length) { dropdown.classList.add('hidden'); return; }
+            dropdown.innerHTML = players.map(p =>
+                `<div class="px-4 py-2.5 hover:bg-white/10 cursor-pointer flex justify-between items-center"
+                      onclick="_setSlot(${slot}, ${p.id}, '${p.name.replace(/'/g, "\\'")} (${p.team})')">
+                    <span class="text-white text-sm">${p.name}</span>
+                    <span class="text-gray-500 text-xs">${p.team} · ${p.form}</span>
+                </div>`
+            ).join('');
+            dropdown.classList.remove('hidden');
+        } catch (e) {
+            dropdown.classList.add('hidden');
+        }
+    }, 300);
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', (e) => {
+    [1, 2].forEach(slot => {
+        const search = document.getElementById(`p${slot}-search`);
+        const dd = document.getElementById(`p${slot}-dropdown`);
+        if (search && !search.contains(e.target) && dd && !dd.contains(e.target)) {
+            dd.classList.add('hidden');
+        }
+    });
+});
+
+async function runSimulation() {
+    const p1 = document.getElementById('p1-id').value;
+    const p2 = document.getElementById('p2-id').value;
+    if (!p1 || !p2) { alert('Select both players first'); return; }
+
+    document.getElementById('results').classList.add('hidden');
+    document.getElementById('loading').classList.remove('hidden');
+
+    try {
+        const res = await fetch(`/api/captain-compare?p1=${p1}&p2=${p2}`);
+        const data = await res.json();
+        document.getElementById('loading').classList.add('hidden');
+
+        if (data.error) { alert(data.error); return; }
+
+        const p1WinPct = Math.round(data.p_a_wins * 100);
+        const p2WinPct = Math.round(data.p_b_wins * 100);
+
+        document.getElementById('p1-result-name').textContent = data.p1_name || 'Player 1';
+        document.getElementById('p2-result-name').textContent = data.p2_name || 'Player 2';
+        document.getElementById('p1-win-pct').textContent = p1WinPct + '%';
+        document.getElementById('p2-win-pct').textContent = p2WinPct + '%';
+        document.getElementById('p1-expected').textContent = data.mean_a_as_captain + ' pts';
+        document.getElementById('p2-expected').textContent = data.mean_b_as_captain + ' pts';
+        document.getElementById('verdict').textContent = data.verdict;
+
+        setTimeout(() => {
+            document.getElementById('p1-bar').style.width = p1WinPct + '%';
+            document.getElementById('p2-bar').style.width = p2WinPct + '%';
+        }, 50);
+
+        document.getElementById('results').classList.remove('hidden');
+    } catch (e) {
+        document.getElementById('loading').classList.add('hidden');
+        alert('Simulation failed: ' + e.message);
+    }
+}
+</script>
+{% endblock %}

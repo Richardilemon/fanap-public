@@ -81,6 +81,47 @@
 </div>
 {% endif %}
 
+<!-- DNA Archetype Card -->
+{% if dna_archetype %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6 flex items-center justify-between group hover:border-primary/50 transition-colors">
+    <div class="flex items-center gap-4">
+        <div class="bg-primary/20 rounded-xl p-3">
+            <span class="material-symbols-outlined text-primary text-2xl fill-1">{{ dna_archetype.icon }}</span>
+        </div>
+        <div>
+            <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-0.5">Manager DNA</p>
+            <p class="text-white font-bold font-condensed text-lg uppercase">{{ dna_archetype.name }}</p>
+            <p class="text-gray-400 text-sm">{{ dna_archetype.tagline }}</p>
+        </div>
+    </div>
+    <div class="flex items-center gap-3">
+        <div class="text-right hidden sm:block">
+            <p class="text-xs text-gray-500">Confidence</p>
+            <p class="text-white font-mono font-bold">{{ (dna_archetype.confidence * 100) | int }}%</p>
+        </div>
+        <a href="{{ url_for('settings.manager_dna') }}" class="text-primary hover:text-white transition-colors">
+            <span class="material-symbols-outlined">arrow_forward</span>
+        </a>
+    </div>
+</div>
+{% elif team_connected %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+        <div class="bg-gray-700/50 rounded-xl p-3">
+            <span class="material-symbols-outlined text-gray-500 text-2xl">fingerprint</span>
+        </div>
+        <div>
+            <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-0.5">Manager DNA</p>
+            <p class="text-white font-bold font-condensed text-lg uppercase">Profile Pending</p>
+            <p class="text-gray-400 text-sm">Transfer more to unlock your archetype</p>
+        </div>
+    </div>
+    <a href="{{ url_for('settings.manager_dna') }}" class="text-gray-500 hover:text-primary transition-colors">
+        <span class="material-symbols-outlined">arrow_forward</span>
+    </a>
+</div>
+{% endif %}
+
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
     <!-- Main Content -->
     <div class="lg:col-span-8 flex flex-col gap-6">
@@ -173,9 +214,10 @@
                 <span class="material-symbols-outlined text-3xl text-gray-400 group-hover:text-primary transition-colors mb-2">diamond</span>
                 <p class="text-white font-condensed font-bold text-sm uppercase">Hidden Gems</p>
             </a>
-            <a href="{{ url_for('analysis.compare') }}" class="bg-card-dark border border-border-dark rounded-xl p-4 text-center hover:border-primary/50 transition-colors group">
-                <span class="material-symbols-outlined text-3xl text-gray-400 group-hover:text-primary transition-colors mb-2">compare</span>
-                <p class="text-white font-condensed font-bold text-sm uppercase">Compare</p>
+            <a href="{{ url_for('captain.captain_compare') }}" class="bg-card-dark border border-border-dark rounded-xl p-4 text-center hover:border-primary/50 transition-colors group relative overflow-hidden">
+                <div class="absolute top-1.5 right-1.5 bg-primary/20 text-primary text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wide">New</div>
+                <span class="material-symbols-outlined text-3xl text-gray-400 group-hover:text-primary transition-colors mb-2">casino</span>
+                <p class="text-white font-condensed font-bold text-sm uppercase">Captain</p>
             </a>
             <a href="{{ url_for('fixtures.fixtures') }}" class="bg-card-dark border border-border-dark rounded-xl p-4 text-center hover:border-primary/50 transition-colors group">
                 <span class="material-symbols-outlined text-3xl text-gray-400 group-hover:text-primary transition-colors mb-2">calendar_month</span>
@@ -186,6 +228,22 @@
 
     <!-- Sidebar -->
     <div class="lg:col-span-4 flex flex-col gap-6">
+        <!-- Captain Compare Promo -->
+        <a href="{{ url_for('captain.captain_compare') }}" class="bg-gradient-to-br from-card-dark to-black border border-border-dark hover:border-primary/40 rounded-xl p-5 shadow-lg flex items-center gap-4 group transition-colors relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl translate-x-1/2 -translate-y-1/2 pointer-events-none group-hover:bg-primary/10 transition-colors"></div>
+            <div class="bg-primary/20 rounded-xl p-3 z-10 group-hover:bg-primary/30 transition-colors">
+                <span class="material-symbols-outlined text-primary text-2xl">casino</span>
+            </div>
+            <div class="z-10 flex-1">
+                <div class="flex items-center gap-2 mb-0.5">
+                    <p class="text-white font-bold font-condensed uppercase">Captain Compare</p>
+                    <span class="text-[9px] bg-primary/20 text-primary px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">Monte Carlo</span>
+                </div>
+                <p class="text-gray-400 text-xs">10,000 simulations to find your optimal pick</p>
+            </div>
+            <span class="material-symbols-outlined text-gray-600 group-hover:text-primary transition-colors z-10">arrow_forward</span>
+        </a>
+
         <!-- Upcoming Fixtures -->
         <div class="bg-card-dark border border-border-dark rounded-xl p-6 shadow-lg">
             <h3 class="text-white font-bold font-condensed text-lg mb-5 flex items-center justify-between uppercase tracking-wide">

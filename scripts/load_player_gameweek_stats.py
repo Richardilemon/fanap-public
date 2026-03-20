@@ -124,7 +124,7 @@ def parse_gw_stats_table(gw_data):
             try:
                 kickoff_dt = datetime.strptime(kickoff_time, "%Y-%m-%dT%H:%M:%SZ")
                 season = infer_season(kickoff_dt)
-            except:
+            except Exception:
                 season = None
 
             player_name = row.get("player_name", "Unknown Player")

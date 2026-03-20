@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Cookie Settings | FANAP</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Roboto+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#22756c",
+                        "primary-hover": "#2a8f84",
+                        "background-dark": "#0a0f0e",
+                        "card-dark": "#121918",
+                        "border-dark": "#1e2a28",
+                    },
+                    fontFamily: {
+                        sans: ["Inter", "sans-serif"],
+                        condensed: ["Roboto Condensed", "sans-serif"],
+                    },
+                },
+            },
+        };
+    </script>
+    <style>
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #22756c;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #22756c;
+        }
+        .toggle-checkbox {
+            right: 1.25rem;
+            border-color: #4b5563;
+            transition: all 0.3s;
+        }
+        .toggle-label {
+            transition: background-color 0.3s;
+        }
+    </style>
+</head>
+<body class="bg-background-dark text-gray-200 min-h-screen">
+
+<!-- Nav -->
+<nav class="border-b border-border-dark bg-background-dark/95 backdrop-blur-sm sticky top-0 z-50">
+    <div class="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
+        <a href="/" class="font-condensed font-bold text-xl tracking-wider text-primary">FANAP</a>
+        <a href="/" class="text-sm text-gray-400 hover:text-primary transition-colors">&larr; Back to Home</a>
+    </div>
+</nav>
+
+<!-- Content -->
+<main class="max-w-4xl mx-auto px-6 py-16">
+    <h1 class="font-condensed font-bold text-4xl text-white mb-2">Cookie Settings</h1>
+    <p class="text-gray-500 text-sm mb-2">Last updated: March 2026</p>
+    <p class="text-gray-400 text-sm mb-10 max-w-2xl">We use cookies to keep you logged in, remember your preferences, and understand how you use FANAP. Use the toggles below to control which optional cookies you allow. Strictly necessary cookies cannot be disabled as they are required for the platform to function.</p>
+
+    <!-- Save banner (hidden by default) -->
+    <div id="save-banner" class="hidden mb-6 px-4 py-3 bg-primary/10 border border-primary/30 rounded-lg text-sm text-primary">
+        Preferences saved successfully.
+    </div>
+
+    <!-- Cookie categories -->
+    <div class="space-y-4 mb-10">
+
+        <!-- Strictly Necessary -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+            <div class="flex items-start justify-between gap-4">
+                <div class="flex-1">
+                    <div class="flex items-center gap-2 mb-1">
+                        <h2 class="font-condensed font-bold text-lg text-white">Strictly Necessary</h2>
+                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">Always On</span>
+                    </div>
+                    <p class="text-gray-400 text-sm">Required for the platform to function. These cookies manage your login session, protect against CSRF attacks, and store your cookie consent choice itself. They cannot be disabled.</p>
+                    <p class="text-gray-500 text-xs mt-2">Cookies: <code class="text-gray-400">session</code>, <code class="text-gray-400">csrf_token</code>, <code class="text-gray-400">fanap_cookie_consent</code></p>
+                </div>
+                <div class="flex-shrink-0 mt-1">
+                    <!-- Static locked toggle -->
+                    <div class="relative w-12 h-6">
+                        <div class="w-12 h-6 rounded-full bg-primary opacity-50 cursor-not-allowed"></div>
+                        <div class="absolute top-1 right-1 w-4 h-4 rounded-full bg-white"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+            <div class="flex items-start justify-between gap-4">
+                <div class="flex-1">
+                    <h2 class="font-condensed font-bold text-lg text-white mb-1">Analytics</h2>
+                    <p class="text-gray-400 text-sm">Help us understand how managers use FANAP so we can improve the platform. Data is aggregated and anonymised — we track page views, feature usage, and session duration. No personal data is shared with third parties for advertising.</p>
+                    <p class="text-gray-500 text-xs mt-2">Cookies: <code class="text-gray-400">_fanap_sid</code>, <code class="text-gray-400">_fanap_ref</code></p>
+                </div>
+                <div class="flex-shrink-0 mt-1">
+                    <div class="relative inline-block w-12 h-6 align-middle select-none">
+                        <input type="checkbox" id="toggle-analytics" name="toggle-analytics" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-2 appearance-none cursor-pointer" />
+                        <label for="toggle-analytics" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-700 cursor-pointer"></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Functional -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-6">
+            <div class="flex items-start justify-between gap-4">
+                <div class="flex-1">
+                    <h2 class="font-condensed font-bold text-lg text-white mb-1">Functional</h2>
+                    <p class="text-gray-400 text-sm">Enable enhanced features and personalisation. These cookies remember your UI preferences (theme, table sort order), cache your team data to reduce load times, and restore your last-viewed squad between sessions.</p>
+                    <p class="text-gray-500 text-xs mt-2">Cookies: <code class="text-gray-400">fanap_prefs</code>, <code class="text-gray-400">fanap_team_cache</code></p>
+                </div>
+                <div class="flex-shrink-0 mt-1">
+                    <div class="relative inline-block w-12 h-6 align-middle select-none">
+                        <input type="checkbox" id="toggle-functional" name="toggle-functional" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-2 appearance-none cursor-pointer" />
+                        <label for="toggle-functional" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-700 cursor-pointer"></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Actions -->
+    <div class="flex flex-col sm:flex-row gap-3">
+        <button id="btn-save" class="px-6 py-3 bg-primary hover:bg-primary-hover text-white font-medium rounded-lg transition-colors text-sm">
+            Save Preferences
+        </button>
+        <button id="btn-accept-all" class="px-6 py-3 bg-card-dark hover:bg-border-dark border border-border-dark text-gray-300 font-medium rounded-lg transition-colors text-sm">
+            Accept All
+        </button>
+        <button id="btn-reject-all" class="px-6 py-3 bg-card-dark hover:bg-border-dark border border-border-dark text-gray-300 font-medium rounded-lg transition-colors text-sm">
+            Reject Optional
+        </button>
+    </div>
+
+    <!-- Info -->
+    <div class="mt-10 pt-8 border-t border-border-dark">
+        <h2 class="font-condensed font-bold text-lg text-white mb-3">What is a cookie?</h2>
+        <p class="text-gray-400 text-sm max-w-2xl">A cookie is a small text file stored in your browser. Cookies allow websites to remember information about your visit — such as whether you're logged in — so you don't have to re-enter it every time. They don't give us access to your device and we can only read information we've stored ourselves.</p>
+        <p class="text-gray-400 text-sm mt-3">For more information, see our <a href="/privacy" class="text-primary hover:text-primary-hover">Privacy Policy</a>.</p>
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="border-t border-border-dark mt-16">
+    <div class="max-w-4xl mx-auto px-6 py-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        <p class="text-gray-600 text-xs">&copy; 2026 FANAP. Not affiliated with the Premier League or FPL.</p>
+        <div class="flex gap-6 text-xs text-gray-600">
+            <a href="/privacy" class="hover:text-primary transition-colors">Privacy Policy</a>
+            <a href="/terms" class="hover:text-primary transition-colors">Terms of Service</a>
+            <a href="/cookies" class="hover:text-primary transition-colors">Cookie Settings</a>
+        </div>
+    </div>
+</footer>
+
+<script>
+    const STORAGE_KEY = 'fanap_cookie_consent';
+
+    function loadPrefs() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function savePrefs(prefs) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    }
+
+    function applyToToggles(prefs) {
+        document.getElementById('toggle-analytics').checked = !!prefs.analytics;
+        document.getElementById('toggle-functional').checked = !!prefs.functional;
+    }
+
+    function readToggles() {
+        return {
+            necessary: true,
+            analytics: document.getElementById('toggle-analytics').checked,
+            functional: document.getElementById('toggle-functional').checked,
+        };
+    }
+
+    function showBanner() {
+        const banner = document.getElementById('save-banner');
+        banner.classList.remove('hidden');
+        setTimeout(() => banner.classList.add('hidden'), 3000);
+    }
+
+    // Initialise toggles from stored prefs
+    const stored = loadPrefs();
+    if (stored) {
+        applyToToggles(stored);
+    } else {
+        // Default: analytics on, functional on
+        applyToToggles({ analytics: true, functional: true });
+    }
+
+    document.getElementById('btn-save').addEventListener('click', () => {
+        savePrefs(readToggles());
+        showBanner();
+    });
+
+    document.getElementById('btn-accept-all').addEventListener('click', () => {
+        applyToToggles({ analytics: true, functional: true });
+        savePrefs({ necessary: true, analytics: true, functional: true });
+        showBanner();
+    });
+
+    document.getElementById('btn-reject-all').addEventListener('click', () => {
+        applyToToggles({ analytics: false, functional: false });
+        savePrefs({ necessary: true, analytics: false, functional: false });
+        showBanner();
+    });
+</script>
+
+</body>
+</html>

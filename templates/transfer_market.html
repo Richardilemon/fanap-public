@@ -215,16 +215,57 @@
                     </h3>
                     <span class="bg-white/5 text-gray-300 text-xs px-2 py-1 rounded border border-white/10">By Total Points</span>
                 </div>
-                <div class="bg-black/30 border border-border-dark rounded-lg p-1 flex flex-wrap gap-0.5">
-                    <a href="{{ url_for('transfers.transfers') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'all' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">All</a>
-                    <a href="{{ url_for('transfers.transfers', pos='gk') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'gk' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">GK</a>
-                    <a href="{{ url_for('transfers.transfers', pos='def') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'def' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">DEF</a>
-                    <a href="{{ url_for('transfers.transfers', pos='mid') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'mid' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">MID</a>
-                    <a href="{{ url_for('transfers.transfers', pos='fwd') }}" class="px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'fwd' else 'text-gray-400 hover:text-white' }} text-xs transition-colors">FWD</a>
-                    <a href="{{ url_for('transfers.transfers', pos='mispriced') }}" class="px-3 py-1 rounded {{ 'bg-amber-500 text-black font-bold' if position_filter == 'mispriced' else 'text-amber-400 hover:text-amber-300' }} text-xs transition-colors">⚡ Mispriced</a>
+                <div class="bg-black/30 border border-border-dark rounded-lg p-1 flex flex-wrap gap-0.5" id="pos-filter-tabs">
+                    <a href="{{ url_for('transfers.transfers') }}"
+                       class="pos-tab px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'all' else 'text-gray-400 hover:text-white' }} text-xs transition-colors"
+                       data-pos="all"
+                       hx-get="{{ url_for('transfers.transfer_results_partial') }}?position=all"
+                       hx-target="#top-performers-table"
+                       hx-swap="innerHTML"
+                       hx-indicator="#table-loading">All</a>
+                    <a href="{{ url_for('transfers.transfers', pos='gk') }}"
+                       class="pos-tab px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'gk' else 'text-gray-400 hover:text-white' }} text-xs transition-colors"
+                       data-pos="gk"
+                       hx-get="{{ url_for('transfers.transfer_results_partial') }}?position=gk"
+                       hx-target="#top-performers-table"
+                       hx-swap="innerHTML"
+                       hx-indicator="#table-loading">GK</a>
+                    <a href="{{ url_for('transfers.transfers', pos='def') }}"
+                       class="pos-tab px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'def' else 'text-gray-400 hover:text-white' }} text-xs transition-colors"
+                       data-pos="def"
+                       hx-get="{{ url_for('transfers.transfer_results_partial') }}?position=def"
+                       hx-target="#top-performers-table"
+                       hx-swap="innerHTML"
+                       hx-indicator="#table-loading">DEF</a>
+                    <a href="{{ url_for('transfers.transfers', pos='mid') }}"
+                       class="pos-tab px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'mid' else 'text-gray-400 hover:text-white' }} text-xs transition-colors"
+                       data-pos="mid"
+                       hx-get="{{ url_for('transfers.transfer_results_partial') }}?position=mid"
+                       hx-target="#top-performers-table"
+                       hx-swap="innerHTML"
+                       hx-indicator="#table-loading">MID</a>
+                    <a href="{{ url_for('transfers.transfers', pos='fwd') }}"
+                       class="pos-tab px-3 py-1 rounded {{ 'bg-primary text-black font-bold' if position_filter == 'fwd' else 'text-gray-400 hover:text-white' }} text-xs transition-colors"
+                       data-pos="fwd"
+                       hx-get="{{ url_for('transfers.transfer_results_partial') }}?position=fwd"
+                       hx-target="#top-performers-table"
+                       hx-swap="innerHTML"
+                       hx-indicator="#table-loading">FWD</a>
+                    <a href="{{ url_for('transfers.transfers', pos='mispriced') }}"
+                       class="pos-tab px-3 py-1 rounded {{ 'bg-amber-500 text-black font-bold' if position_filter == 'mispriced' else 'text-amber-400 hover:text-amber-300' }} text-xs transition-colors"
+                       data-pos="mispriced"
+                       hx-get="{{ url_for('transfers.transfer_results_partial') }}?position=mispriced"
+                       hx-target="#top-performers-table"
+                       hx-swap="innerHTML"
+                       hx-indicator="#table-loading">⚡ Mispriced</a>
                 </div>
             </div>
-            <div class="overflow-x-auto">
+            <!-- HTMX loading indicator -->
+            <div id="table-loading" class="htmx-indicator px-6 py-4 flex items-center gap-2 text-gray-500 text-sm border-b border-border-dark">
+                <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
+                Loading players…
+            </div>
+            <div id="top-performers-table" class="overflow-x-auto">
                 <table class="w-full text-sm text-left">
                     <thead class="text-xs text-gray-500 uppercase bg-black/20">
                         <tr>
@@ -326,6 +367,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+            </div>
             </div>
         </div>
 
@@ -488,7 +530,34 @@
     </div>
 </div>
 
+<style>
+    /* HTMX indicator: hidden by default, visible during request */
+    #table-loading { display: none; }
+    #table-loading.htmx-request { display: flex; }
+</style>
 <script>
+// Update active tab when HTMX fires a position filter swap
+document.getElementById('pos-filter-tabs').addEventListener('htmx:beforeRequest', function(e) {
+    const clickedTab = e.target.closest('.pos-tab');
+    if (!clickedTab) return;
+    const pos = clickedTab.dataset.pos;
+    document.querySelectorAll('.pos-tab').forEach(function(tab) {
+        const isMispriced = tab.dataset.pos === 'mispriced';
+        if (tab.dataset.pos === pos) {
+            tab.classList.remove('text-gray-400', 'hover:text-white', 'text-amber-400', 'hover:text-amber-300');
+            tab.classList.add(isMispriced ? 'bg-amber-500' : 'bg-primary', 'text-black', 'font-bold');
+        } else {
+            tab.classList.remove('bg-primary', 'bg-amber-500', 'text-black', 'font-bold');
+            tab.classList.add(isMispriced ? 'text-amber-400' : 'text-gray-400');
+        }
+    });
+});
+
+// Re-bind dropdown close handler after HTMX swaps in new table rows
+document.addEventListener('htmx:afterSwap', function() {
+    // dropdown close handler below handles dynamically-added rows too
+});
+
 // Close prediction dropdowns when clicking outside
 document.addEventListener('click', function(e) {
     document.querySelectorAll('.relative > div.absolute:not(.hidden)').forEach(function(dropdown) {

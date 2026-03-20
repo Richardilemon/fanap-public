@@ -116,7 +116,7 @@
                 </div>
                 <div class="flex-1 {% if msg.role == 'user' %}text-right{% endif %}">
                     <div class="{% if msg.role == 'user' %}bg-primary/10 border-primary/20 inline-block{% else %}bg-background-dark/50 border-border-dark{% endif %} rounded-lg p-4 border max-w-[90%] {% if msg.role == 'user' %}ml-auto{% endif %}">
-                        <p class="text-white text-sm whitespace-pre-wrap">{{ msg.content | safe }}</p>
+                        <p class="text-white text-sm whitespace-pre-wrap">{{ msg.content }}</p>
                     </div>
                 </div>
             </div>
@@ -164,6 +164,33 @@
                 </button>
             </div>
         </div>
+
+        <!-- Penalty Takers -->
+        {% if penalty_takers_list %}
+        <details class="bg-card-dark border border-border-dark rounded-xl shadow-lg group" open>
+            <summary class="flex items-center gap-2 px-5 py-4 cursor-pointer list-none select-none">
+                <span class="material-symbols-outlined text-primary">sports_soccer</span>
+                <h3 class="text-white font-bold text-base flex-1">Penalty Takers</h3>
+                <span class="material-symbols-outlined text-gray-500 text-[18px] group-open:rotate-180 transition-transform">expand_more</span>
+            </summary>
+            <div class="px-5 pb-4 flex flex-col gap-2">
+                {% for pt in penalty_takers_list %}
+                <div class="flex items-center justify-between py-1.5 border-b border-border-dark last:border-0">
+                    <div>
+                        <p class="text-white text-sm font-medium">{{ pt.player }}</p>
+                        <p class="text-gray-500 text-xs">{{ pt.team }}</p>
+                    </div>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold
+                        {% if pt.confidence == 'confirmed' %}bg-green-500/20 text-green-400
+                        {% elif pt.confidence == 'likely' %}bg-yellow-500/20 text-yellow-400
+                        {% else %}bg-gray-700 text-gray-400{% endif %}">
+                        {{ pt.confidence | capitalize }}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+        </details>
+        {% endif %}
 
         <!-- Tips -->
         <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">

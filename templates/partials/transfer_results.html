@@ -1,0 +1,107 @@
+<table class="w-full text-sm text-left">
+    <thead class="text-xs text-gray-500 uppercase bg-black/20">
+        <tr>
+            <th class="px-6 py-3 font-medium">Player</th>
+            <th class="px-4 py-3 font-medium text-center">Form</th>
+            <th class="px-4 py-3 font-medium text-right">Points</th>
+            <th class="px-4 py-3 font-medium text-center text-primary">Predicted (5GW)</th>
+            <th class="px-4 py-3 font-medium text-right"></th>
+        </tr>
+    </thead>
+    <tbody class="divide-y divide-border-dark">
+        {% for player in players %}
+        <tr class="group hover:bg-white/5 transition-colors">
+            <td class="px-6 py-4">
+                <a href="{{ url_for('analysis.player_research', name=player.player_name) }}" class="flex items-center gap-3">
+                    <div class="size-8 rounded bg-gray-700 flex items-center justify-center">
+                        <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
+                    </div>
+                    <div>
+                        <div class="font-bold text-white group-hover:text-primary transition-colors flex items-center gap-1.5 flex-wrap">
+                            {{ player.player_name }}
+                            {% if mispriced_player_ids is defined and player.player_id in mispriced_player_ids %}
+                            <span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/30 font-bold">MISPRICED</span>
+                            {% endif %}
+                        </div>
+                        <div class="text-[11px] text-gray-500">
+                            {{ player.team }}{% if dgw_teams is defined and player.team in dgw_teams %} <span class="text-[8px] bg-amber-500/20 text-amber-400 px-1 rounded font-bold">DGW</span>{% endif %}
+                        </div>
+                    </div>
+                </a>
+            </td>
+            <td class="px-4 py-4 text-center">
+                {% if experience_level == 'beginner' %}
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {% if player.form >= 7 %}bg-fdr-1/20 text-fdr-1{% elif player.form >= 4 %}bg-yellow-500/20 text-yellow-500{% else %}bg-red-500/20 text-red-400{% endif %}">
+                    {% if player.form >= 7 %}🔥 Hot{% elif player.form >= 4 %}Average{% else %}Cold{% endif %}
+                </span>
+                {% else %}
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {% if player.form >= 6 %}bg-fdr-1/20 text-fdr-1{% elif player.form >= 4 %}bg-yellow-500/20 text-yellow-500{% else %}bg-red-500/20 text-red-400{% endif %}">
+                    {{ player.form }}
+                </span>
+                {% endif %}
+            </td>
+            <td class="px-4 py-4 text-right font-bold text-white">{{ player.total_points }}</td>
+            <td class="px-4 py-4 text-center">
+                {% if player.predicted_pts %}
+                <div class="relative inline-block">
+                    <button onclick="this.nextElementSibling.classList.toggle('hidden')" class="font-bold text-primary hover:text-white transition-colors cursor-pointer flex items-center gap-1 mx-auto">
+                        {{ player.predicted_pts }}
+                        <span class="material-symbols-outlined text-[14px]">expand_more</span>
+                    </button>
+                    <div class="hidden absolute z-20 top-full left-1/2 -translate-x-1/2 mt-2 bg-card-dark border border-border-dark rounded-lg shadow-xl p-3 min-w-[200px]">
+                        <div class="text-xs text-gray-400 mb-2 font-medium">Predicted Points Breakdown</div>
+                        {% for pred in player.predictions %}
+                        <div class="flex items-center justify-between py-1.5 border-b border-border-dark last:border-0">
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] text-gray-500">GW{{ pred.gameweek }}</span>
+                                <div class="size-5 rounded flex items-center justify-center text-[8px] font-bold
+                                    {% if pred.difficulty <= 2 %}bg-fdr-1 text-black
+                                    {% elif pred.difficulty == 3 %}bg-fdr-3 text-black
+                                    {% elif pred.difficulty == 4 %}bg-fdr-4 text-white
+                                    {% else %}bg-fdr-5 text-white{% endif %}">
+                                    {{ pred.venue }}
+                                </div>
+                                <span class="text-white text-xs">{{ pred.opponent }}</span>
+                            </div>
+                            <span class="text-primary font-bold text-sm">{{ pred.predicted }}</span>
+                        </div>
+                        {% endfor %}
+                        <div class="flex items-center justify-between pt-2 mt-1 border-t border-primary/30">
+                            <span class="text-gray-400 text-xs font-medium">Total</span>
+                            <span class="text-primary font-bold">{{ player.predicted_pts }}</span>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <span class="text-gray-500">-</span>
+                {% endif %}
+            </td>
+            <td class="px-4 py-4 text-right">
+                <div class="flex items-center justify-end gap-1">
+                    {% if player.in_watchlist and player.player_id %}
+                    <form action="{{ url_for('my_team.watchlist_remove', player_id=player.player_id) }}" method="POST" class="inline">
+                        <button type="submit" class="text-green-500 hover:text-red-400 transition-colors p-1" title="In watchlist — click to remove">
+                            <span class="material-symbols-outlined text-[18px]">bookmark_added</span>
+                        </button>
+                    </form>
+                    {% else %}
+                    <form action="{{ url_for('my_team.watchlist_add_by_name') }}" method="POST" class="inline">
+                        <input type="hidden" name="player_name" value="{{ player.player_name }}">
+                        <button type="submit" class="text-gray-600 hover:text-primary transition-colors p-1" title="Add to watchlist">
+                            <span class="material-symbols-outlined text-[18px]">bookmark_add</span>
+                        </button>
+                    </form>
+                    {% endif %}
+                    <a href="{{ url_for('analysis.player_research', name=player.player_name) }}" class="text-gray-500 hover:text-primary transition-colors p-1">
+                        <span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+                    </a>
+                </div>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="5" class="px-6 py-8 text-center text-gray-500">No players found for the selected filter.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

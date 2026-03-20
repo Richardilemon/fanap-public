@@ -9,13 +9,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Context processor cache (shared across requests)
-_context_cache = {}
-_context_cache_time = 0
-CONTEXT_CACHE_TTL = 60  # 1 minute
-
 # Create Flask app
 app = Flask(__name__)
+
+if os.getenv('SENTRY_DSN'):
+    import sentry_sdk
+    from sentry_sdk.integrations.flask import FlaskIntegration
+    sentry_sdk.init(
+        dsn=os.getenv('SENTRY_DSN'),
+        integrations=[FlaskIntegration()],
+        traces_sample_rate=0.1,
+    )
+
 _secret_key = os.getenv('FLASK_SECRET_KEY')
 if not _secret_key and os.environ.get('FLASK_ENV') == 'production':
     raise RuntimeError("FLASK_SECRET_KEY must be set in production")
@@ -35,6 +40,8 @@ from routes.admin import admin_bp
 from routes.press_conferences import press_conferences_bp
 from routes.legal import legal_bp
 from routes.onboarding import onboarding_bp
+from routes.captain import captain_bp
+from routes.recap import recap_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -49,6 +56,8 @@ app.register_blueprint(admin_bp)
 app.register_blueprint(press_conferences_bp)
 app.register_blueprint(legal_bp)
 app.register_blueprint(onboarding_bp)
+app.register_blueprint(captain_bp)
+app.register_blueprint(recap_bp)
 
 # ---- Analytics tracking paths to skip ----
 _ANALYTICS_SKIP_PREFIXES = ('/static/', '/api/', '/admin/')
@@ -196,6 +205,34 @@ def dashboard():
     watchlist = []
     leagues = []
 
+    dna_archetype = None
+    user_id = session.get('user_id')
+    if user_id:
+        try:
+            # Try pre-computed insight first (fast path), fall back to live computation
+            profile = None
+            try:
+                from services.computed_insights import get_insight
+                profile = get_insight(user_id, current_gw, 'dna')
+            except Exception:
+                pass
+            if not profile:
+                from services.manager_dna import get_dna_service
+                profile = get_dna_service().get_profile(user_id)
+            if profile and profile.get('manager_archetype'):
+                arch = profile['manager_archetype']
+                _ARCH_DISPLAY = {
+                    'data_driven': {'icon': 'analytics', 'name': 'Data Driven', 'tagline': 'Stats over sentiment', 'color': 'blue'},
+                    'instinct_player': {'icon': 'bolt', 'name': 'Instinct Player', 'tagline': 'Trust your gut', 'color': 'yellow'},
+                    'herd_follower': {'icon': 'groups', 'name': 'Herd Follower', 'tagline': 'Safety in numbers', 'color': 'purple'},
+                    'contrarian': {'icon': 'trending_up', 'name': 'Contrarian', 'tagline': 'Zig when others zag', 'color': 'red'},
+                    'template_builder': {'icon': 'grid_view', 'name': 'Template Builder', 'tagline': 'Own the must-haves', 'color': 'green'},
+                }
+                display = _ARCH_DISPLAY.get(arch, {'icon': 'fingerprint', 'name': arch.replace('_', ' ').title(), 'tagline': '', 'color': 'gray'})
+                dna_archetype = {**display, 'confidence': profile.get('confidence_score', 0)}
+        except Exception:
+            pass
+
     # If team is connected, get user data
     if 'fpl_team_id' in session:
         team_id = session['fpl_team_id']
@@ -271,84 +308,82 @@ def dashboard():
         watchlist=watchlist,
         leagues=leagues,
         deadline_countdown=deadline_countdown,
+        dna_archetype=dna_archetype,
         active_page='dashboard'
     )
 
 
 def _get_cached_gw_context():
     """Get cached gameweek context (shared across all requests)"""
-    global _context_cache, _context_cache_time
+    from services.cache import cached
 
-    now = time.time()
-    if _context_cache and (now - _context_cache_time) < CONTEXT_CACHE_TTL:
-        return _context_cache
+    def _fetch():
+        from datetime import datetime
+        from services.fpl_data import get_fpl_service
+        from scripts.fpl_api_client import FPLAPIClient
 
-    from datetime import datetime
-    from services.fpl_data import get_fpl_service
-    from scripts.fpl_api_client import FPLAPIClient
+        service = get_fpl_service()
+        current_gw = service.get_current_gameweek()
 
-    service = get_fpl_service()
-    current_gw = service.get_current_gameweek()
+        gw_finished = False
+        next_gw = None
+        deadline_countdown = None
+        deadline_iso = None
 
-    gw_finished = False
-    next_gw = None
-    deadline_countdown = None
-    deadline_iso = None
-
-    try:
-        client = FPLAPIClient()
-        bootstrap = client.get_bootstrap_static()
-        if bootstrap:
-            for event in bootstrap.get('events', []):
-                if event['id'] == current_gw:
-                    # FPL sets finished=True only after bonus points are allocated
-                    # (can lag 1-2 days). Also treat as finished if deadline has
-                    # passed and FPL has marked a next GW as is_next.
-                    gw_finished = event.get('finished', False)
-                    if not gw_finished:
-                        deadline_str = event.get('deadline_time', '')
+        try:
+            client = FPLAPIClient()
+            bootstrap = client.get_bootstrap_static()
+            if bootstrap:
+                for event in bootstrap.get('events', []):
+                    if event['id'] == current_gw:
+                        # FPL sets finished=True only after bonus points are allocated
+                        # (can lag 1-2 days). Also treat as finished if deadline has
+                        # passed and FPL has marked a next GW as is_next.
+                        gw_finished = event.get('finished', False)
+                        if not gw_finished:
+                            deadline_str = event.get('deadline_time', '')
+                            if deadline_str:
+                                try:
+                                    dl = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
+                                    if datetime.now(dl.tzinfo) > dl:
+                                        # Deadline passed — mark as finished if any
+                                        # subsequent event is marked is_next
+                                        gw_finished = any(
+                                            e.get('is_next') for e in bootstrap.get('events', [])
+                                        )
+                                except Exception:
+                                    pass
+                    if event.get('is_next'):
+                        next_gw = event['id']
+                        deadline_str = event.get('deadline_time')
                         if deadline_str:
-                            try:
-                                dl = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
-                                if datetime.now(dl.tzinfo) > dl:
-                                    # Deadline passed — mark as finished if any
-                                    # subsequent event is marked is_next
-                                    gw_finished = any(
-                                        e.get('is_next') for e in bootstrap.get('events', [])
-                                    )
-                            except Exception:
-                                pass
-                if event.get('is_next'):
-                    next_gw = event['id']
-                    deadline_str = event.get('deadline_time')
-                    if deadline_str:
-                        deadline_iso = deadline_str  # Store raw ISO string for JS
-                        next_deadline = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
-                        now_dt = datetime.now(next_deadline.tzinfo)
-                        delta = next_deadline - now_dt
-                        if delta.total_seconds() > 0:
-                            days = delta.days
-                            hours = delta.seconds // 3600
-                            minutes = (delta.seconds % 3600) // 60
-                            if days > 0:
-                                deadline_countdown = f"{days}d {hours}h {minutes}m"
-                            elif hours > 0:
-                                deadline_countdown = f"{hours}h {minutes}m"
-                            else:
-                                deadline_countdown = f"{minutes}m"
-    except Exception as e:
-        print(f"Error getting gameweek status: {e}")
+                            deadline_iso = deadline_str  # Store raw ISO string for JS
+                            next_deadline = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
+                            now_dt = datetime.now(next_deadline.tzinfo)
+                            delta = next_deadline - now_dt
+                            if delta.total_seconds() > 0:
+                                days = delta.days
+                                hours = delta.seconds // 3600
+                                minutes = (delta.seconds % 3600) // 60
+                                if days > 0:
+                                    deadline_countdown = f"{days}d {hours}h {minutes}m"
+                                elif hours > 0:
+                                    deadline_countdown = f"{hours}h {minutes}m"
+                                else:
+                                    deadline_countdown = f"{minutes}m"
+        except Exception as e:
+            print(f"Error getting gameweek status: {e}")
 
-    _context_cache = {
-        'current_gameweek': current_gw,
-        'gw_finished': gw_finished,
-        'next_gameweek': next_gw,
-        'deadline_countdown': deadline_countdown,
-        'deadline_iso': deadline_iso,
-        'season': service.CURRENT_SEASON,
-    }
-    _context_cache_time = now
-    return _context_cache
+        return {
+            'current_gameweek': current_gw,
+            'gw_finished': gw_finished,
+            'next_gameweek': next_gw,
+            'deadline_countdown': deadline_countdown,
+            'deadline_iso': deadline_iso,
+            'season': service.CURRENT_SEASON,
+        }
+
+    return cached('gw_context', _fetch, ttl=60)
 
 
 @app.context_processor
@@ -436,6 +471,13 @@ def fdr_border_filter(difficulty):
         5: 'border-l-[#ef4444]',  # Red
     }
     return colors.get(difficulty, 'border-l-gray-500')
+
+
+@app.route('/api/task/<task_id>')
+def task_status(task_id):
+    from flask import jsonify
+    from services.task_queue import get_status
+    return jsonify(get_status(task_id))
 
 
 if __name__ == '__main__':

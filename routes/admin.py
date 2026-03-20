@@ -12,10 +12,11 @@ ADMIN_SECRET = os.getenv('ADMIN_SECRET_KEY', '')
 
 
 def _is_admin() -> bool:
-    # Once authenticated via ?key=, store in session so you don't need it on every click
+    # Once authenticated, store in session so you don't need the key on every click
     if session.get('is_admin'):
         return True
-    key = request.args.get('key', '')
+    # Accept key via POST body or X-Admin-Key header only (not URL params — avoids logs/history)
+    key = request.form.get('key', '') or request.headers.get('X-Admin-Key', '')
     if ADMIN_SECRET and key and hmac.compare_digest(key, ADMIN_SECRET):
         session['is_admin'] = True
         return True

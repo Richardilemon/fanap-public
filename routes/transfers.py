@@ -6,7 +6,7 @@ from services.fpl_data import get_fpl_service
 from services.prediction_feedback import get_fdr_multiplier
 from scripts.fpl_api_client import FPLAPIClient
 from concurrent.futures import ThreadPoolExecutor
-import time
+from services.cache import cached as _shared_cached
 
 transfers_bp = Blueprint('transfers', __name__)
 
@@ -45,26 +45,9 @@ def get_player_id_map():
     except Exception:
         return {}
 
-# Simple in-memory cache
-_cache = {}
-_cache_time = {}
-CACHE_TTL = 300  # 5 minutes
-
-
 def cached_data(key, fetch_func):
-    """Simple cache wrapper with TTL"""
-    now = time.time()
-    if key in _cache and now - _cache_time.get(key, 0) < CACHE_TTL:
-        return _cache[key]
-
-    start = time.time()
-    data = fetch_func()
-    elapsed = time.time() - start
-    print(f"[PERF] {key}: {elapsed:.2f}s")
-
-    _cache[key] = data
-    _cache_time[key] = now
-    return data
+    """Delegate to shared cache module (300s TTL)."""
+    return _shared_cached(key, fetch_func, ttl=300)
 
 
 def search_player_transfers(query: str) -> dict:
@@ -489,4 +472,90 @@ def transfer_recommendations():
         archetype_description=archetype_desc,
         dgw_teams=rec_dgw_teams,
         active_page='transfers'
+    )
+
+
+@transfers_bp.route('/transfers/results')
+def transfer_results_partial():
+    """HTMX partial for the Top Performers table on the transfer market page."""
+    service = get_fpl_service()
+    position = request.args.get('position', 'all')
+    pos_arg = position if position not in ('all', 'mispriced') else None
+    sort_by = request.args.get('sort', 'form')
+
+    fdr_matrix = cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
+    team_fixtures_map = {}
+    dgw_teams = set()
+    for team_data in fdr_matrix.get('teams', []):
+        short_name = team_data.get('short_name', '')
+        team_fixtures_map[short_name] = team_data.get('fixtures', [])[:5]
+        first_fix = team_data.get('fixtures', [None])[0]
+        if first_fix and first_fix.get('is_dgw'):
+            dgw_teams.add(short_name)
+
+    # Mispriced filter
+    mispriced_player_ids = set()
+    if position == 'mispriced':
+        try:
+            from services.mispricing import get_mispricing_service
+            current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
+            mp_svc = get_mispricing_service()
+            mispriced_player_ids = mp_svc.get_mispriced_player_ids(current_gw, '2025-26')
+            players = mp_svc.get_mispriced_players(current_gw, '2025-26', limit=15)
+        except Exception:
+            players = []
+    else:
+        cache_key = f'top_players_30_{position}'
+        players = cached_data(cache_key, lambda: service.get_top_points(30, position=pos_arg))
+        try:
+            from services.mispricing import get_mispricing_service
+            current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
+            mispriced_player_ids = get_mispricing_service().get_mispriced_player_ids(current_gw, '2025-26')
+        except Exception:
+            pass
+
+    # Build player data with fixtures + predictions
+    name_to_id = get_player_id_map()
+    watchlist = session.get('watchlist', [])
+
+    for player in players:
+        team_name = player.get('team', '')
+        player['fixtures'] = team_fixtures_map.get(team_name, [])
+        games = player.get('games', 1)
+        player['form'] = round(player['total_points'] / games, 1) if games > 0 else 0
+        ppg = player['form']
+        predicted_total = 0
+        predictions_breakdown = []
+        for fix in player['fixtures'][:5]:
+            fdr = fix.get('difficulty', 3)
+            gw_pred = round(ppg * get_fdr_multiplier(fdr), 1)
+            predicted_total += gw_pred
+            predictions_breakdown.append({
+                'gameweek': fix.get('gameweek'),
+                'opponent': fix.get('opponent'),
+                'venue': fix.get('venue'),
+                'difficulty': fdr,
+                'predicted': gw_pred,
+            })
+        player['predicted_pts'] = round(predicted_total, 1) if player['fixtures'] else None
+        player['predictions'] = predictions_breakdown
+        player_name = player.get('player_name', '').lower()
+        player['player_id'] = name_to_id.get(player_name)
+        player['in_watchlist'] = player.get('player_id') in watchlist
+
+    # Sort
+    if sort_by == 'predicted':
+        players = sorted(players, key=lambda p: p.get('predicted_pts') or 0, reverse=True)
+    elif sort_by == 'ownership':
+        players = sorted(players, key=lambda p: float(p.get('ownership') or 0), reverse=True)
+    else:
+        players = sorted(players, key=lambda p: float(p.get('form') or 0), reverse=True)
+
+    return render_template(
+        'partials/transfer_results.html',
+        players=players[:15],
+        sort_by=sort_by,
+        position_filter=position,
+        dgw_teams=dgw_teams,
+        mispriced_player_ids=mispriced_player_ids,
     )

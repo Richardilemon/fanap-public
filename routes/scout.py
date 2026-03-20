@@ -8,6 +8,7 @@ import os
 import sys
 import json
 import logging
+import time
 
 # Add scripts to path for FPL API client
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -16,6 +17,22 @@ from scripts.fpl_api_client import FPLAPIClient
 logger = logging.getLogger(__name__)
 
 scout_bp = Blueprint('scout', __name__)
+
+# Simple in-memory cache
+_cache = {}
+_cache_time = {}
+CACHE_TTL = 300  # 5 minutes
+
+
+def cached_data(key, fetch_func):
+    """Simple cache wrapper with TTL"""
+    now = time.time()
+    if key in _cache and now - _cache_time.get(key, 0) < CACHE_TTL:
+        return _cache[key]
+    data = fetch_func()
+    _cache[key] = data
+    _cache_time[key] = now
+    return data
 
 # Shared FPL client
 _fpl_client = None
@@ -31,6 +48,7 @@ def get_fpl_client() -> FPLAPIClient:
 # Check for API key
 ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
 OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
+SCOUT_MODEL = os.getenv('SCOUT_MODEL', 'claude-haiku-4-5-20251001')
 
 
 def _format_fixtures_context(fixtures):
@@ -51,15 +69,15 @@ def _format_fixtures_context(fixtures):
 def get_user_team_context():
     """Get the user's FPL team data if connected"""
     team_id = session.get('fpl_team_id')
-    print(f"[SCOUT DEBUG] team_id from session: {team_id}")
+    logger.debug(f"[SCOUT] team_id from session: {team_id}")
     if not team_id:
-        print("[SCOUT DEBUG] No team_id in session, returning None")
+        logger.debug("[SCOUT] No team_id in session, returning None")
         return None
 
     try:
         client = get_fpl_client()
         service = get_fpl_service()
-        print(f"[SCOUT DEBUG] Got client and service")
+        logger.debug("[SCOUT] Got client and service")
 
         # Get bootstrap data for player info
         bootstrap = client.get_bootstrap_static()
@@ -75,7 +93,7 @@ def get_user_team_context():
         current_gw = service.get_current_gameweek()
 
         # Get team picks — use pending (next-GW) picks if current GW is finished
-        print(f"[SCOUT DEBUG] Fetching picks for team {team_id}, GW {current_gw}")
+        logger.debug(f"[SCOUT] Fetching picks for team {team_id}, GW {current_gw}")
         current_event = next((e for e in bootstrap.get('events', []) if e['id'] == current_gw), None)
         gw_finished = current_event and current_event.get('finished', False)
 
@@ -86,10 +104,10 @@ def get_user_team_context():
                 my_team_data = next_picks
 
         team_info = client.get_team_info(team_id)
-        print(f"[SCOUT DEBUG] my_team_data: {bool(my_team_data)}, team_info: {bool(team_info)}")
+        logger.debug(f"[SCOUT] my_team_data: {bool(my_team_data)}, team_info: {bool(team_info)}")
 
         if not my_team_data or not team_info:
-            print("[SCOUT DEBUG] Missing team data, returning None")
+            logger.debug("[SCOUT] Missing team data, returning None")
             return None
 
         # Process picks
@@ -217,23 +235,158 @@ def get_user_team_context():
             'leagues': leagues,
         }
     except Exception as e:
-        print(f"[SCOUT DEBUG] Error fetching user team context: {e}")
-        import traceback
-        traceback.print_exc()
+        logger.error(f"[SCOUT] Error fetching user team context: {e}", exc_info=True)
         return None
 
 
-def get_fpl_context():
-    """Build context about current FPL state for the AI"""
+def _build_global_fpl_context() -> str:
+    """Build the non-user-specific FPL context (cacheable by GW)."""
     service = get_fpl_service()
-
     context_parts = []
 
-    # Current gameweek
     gw = service.get_current_gameweek()
     context_parts.append(f"Current Gameweek: {gw}")
 
-    # User's team data (if connected)
+    # Top scorers
+    top_scorers = service.get_top_scorers(5)
+    if top_scorers:
+        scorers_str = ", ".join([f"{p['player_name']} ({p['total_goals']} goals)" for p in top_scorers])
+        context_parts.append(f"Top Scorers: {scorers_str}")
+
+    # Top points
+    top_points = service.get_top_points(5)
+    if top_points:
+        points_str = ", ".join([f"{p['player_name']} ({p['total_points']} pts)" for p in top_points])
+        context_parts.append(f"Top Points: {points_str}")
+
+    # Hidden gems
+    gems = service.get_hidden_gems(max_ownership=5.0, limit=5)
+    if gems:
+        gems_str = ", ".join([f"{g['player_name']} (£{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5, Gem Score: {g.get('gem_score', 'N/A')})" for g in gems])
+        context_parts.append(f"Hidden Gems (under 5% ownership): {gems_str}")
+
+    # DGW teams (if any upcoming)
+    try:
+        fdr_matrix = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(3))
+        dgw_teams = [t['short_name'] for t in fdr_matrix.get('teams', [])
+                      if any(f.get('is_dgw') for f in t.get('fixtures', []))]
+        if dgw_teams:
+            context_parts.append(f"Teams with Double Gameweek upcoming: {', '.join(dgw_teams)} (players from these teams play 2 matches in one GW)")
+    except Exception:
+        pass
+
+    # Penalty takers
+    try:
+        import psycopg2
+        from scripts.utils.infer_season import infer_season as _infer_season
+        conn = psycopg2.connect(os.getenv("DATABASE_URL"), sslmode="require")
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT team_name, player_name, priority, confidence
+                FROM penalty_takers
+                WHERE season = %s
+                ORDER BY team_name, priority
+            """, (_infer_season(),))
+            rows = cur.fetchall()
+        conn.close()
+        if rows:
+            pk_lines = []
+            for team_name, player_name, priority, confidence in rows:
+                if priority == 1:
+                    pk_lines.append(f"{team_name}: {player_name} ({confidence})")
+            context_parts.append(f"\n--- PENALTY TAKERS (2025-26) ---")
+            context_parts.append("\n".join(pk_lines))
+            context_parts.append(f"--- END PENALTY TAKERS ---")
+    except Exception as e:
+        logger.warning(f"[SCOUT] Could not load penalty takers: {e}")
+
+    # Player probability distributions (last 10 GWs)
+    try:
+        import psycopg2 as _psycopg2
+        from services.player_probability import get_all_distributions as _get_dists
+        _dists = _get_dists()
+        if _dists:
+            _bootstrap_prob = None
+            try:
+                _bootstrap_prob = cached_data('bootstrap', lambda: get_fpl_client().get_bootstrap_static())
+            except Exception:
+                pass
+            if _bootstrap_prob:
+                _elements = _bootstrap_prob.get('elements', [])
+                _teams_map = {t['id']: t.get('short_name', '???') for t in _bootstrap_prob.get('teams', [])}
+                _pos_map = {1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD'}
+                _att = [
+                    p for p in _elements
+                    if p.get('element_type') in (3, 4) and p['id'] in _dists
+                ]
+                _att.sort(key=lambda p: p.get('total_points', 0), reverse=True)
+                _prob_lines = []
+                for _p in _att[:15]:
+                    _d = _dists[_p['id']]
+                    _pos = _pos_map.get(_p.get('element_type'), '?')
+                    _team = _teams_map.get(_p.get('team'), '???')
+                    _prob_lines.append(
+                        f"{_p.get('web_name')} ({_pos}, {_team}): "
+                        f"E[pts]={_d['mean']:.1f}, floor={_d['floor']:.0f}, "
+                        f"ceiling={_d['ceiling']:.0f}, P(10+)={_d['p_10plus']:.0%}, "
+                        f"consistency={_d['consistency']:.0f}"
+                    )
+                if _prob_lines:
+                    context_parts.append(f"\n--- PLAYER PROBABILITY (last 10 GWs) ---")
+                    context_parts.extend(_prob_lines)
+                    context_parts.append(f"--- END PLAYER PROBABILITY ---")
+    except Exception as _e:
+        logger.warning(f"[SCOUT] Could not load player probability distributions: {_e}")
+
+    # Transfer targets by position
+    try:
+        context_parts.append(f"\n--- TRANSFER TARGETS BY POSITION (from database) ---")
+        positions = ['GKP', 'DEF', 'MID', 'FWD']
+        budget_thresholds = {'GKP': 5.5, 'DEF': 5.5, 'MID': 7.0, 'FWD': 7.5}
+
+        for pos in positions:
+            top_players = service.get_top_by_position(pos, limit=5)
+            if top_players:
+                players_str = ", ".join([
+                    f"{p['player_name']} ({p['team']}, £{p['price']}m, {p['total_points']}pts, {p['ppg']} ppg)"
+                    for p in top_players
+                ])
+                context_parts.append(f"Top {pos}: {players_str}")
+
+            budget_players = service.get_budget_picks(pos, max_price=budget_thresholds[pos], limit=3)
+            if budget_players:
+                budget_str = ", ".join([
+                    f"{p['player_name']} ({p['team']}, £{p['price']}m, {p['total_points']}pts, value: {p['value_score']})"
+                    for p in budget_players
+                ])
+                context_parts.append(f"Budget {pos}: {budget_str}")
+
+        in_form = service.get_in_form_players(min_points_last_5=20, limit=8)
+        if in_form:
+            form_str = ", ".join([
+                f"{p['player_name']} ({p['team']}, {p['position']}, {p['points_last_5']}pts last 5, avg {p['avg_points']})"
+                for p in in_form
+            ])
+            context_parts.append(f"In-Form Players: {form_str}")
+
+        context_parts.append(f"--- END TRANSFER TARGETS ---")
+    except Exception as e:
+        logger.error(f"Error fetching transfer targets from database: {e}")
+
+    return "\n".join(context_parts)
+
+
+def get_fpl_context():
+    """Build context about current FPL state for the AI.
+    Global FPL context is cached per GW; user team data is appended fresh each call."""
+    from services.cache import cached as _cache_fn
+    service = get_fpl_service()
+    gw = service.get_current_gameweek()
+    global_ctx = _cache_fn(f'scout:global_ctx:gw{gw}', _build_global_fpl_context, ttl=600)
+
+    context_parts = [global_ctx]
+
+    # User's team data (if connected) — NOT cached (per-user)
     user_team = get_user_team_context()
     if user_team:
         context_parts.append(f"\n--- USER'S FPL TEAM ---")
@@ -285,74 +438,6 @@ def get_fpl_context():
                 context_parts.append(f"  - {league['name']} {league_type}: Rank {league['rank']:,} of {league['total_entries']:,}")
 
         context_parts.append(f"--- END USER'S TEAM ---\n")
-
-    # Top scorers
-    top_scorers = service.get_top_scorers(5)
-    if top_scorers:
-        scorers_str = ", ".join([f"{p['player_name']} ({p['total_goals']} goals)" for p in top_scorers])
-        context_parts.append(f"Top Scorers: {scorers_str}")
-
-    # Top points
-    top_points = service.get_top_points(5)
-    if top_points:
-        points_str = ", ".join([f"{p['player_name']} ({p['total_points']} pts)" for p in top_points])
-        context_parts.append(f"Top Points: {points_str}")
-
-    # Hidden gems
-    gems = service.get_hidden_gems(max_ownership=5.0, limit=5)
-    if gems:
-        gems_str = ", ".join([f"{g['player_name']} (£{g['current_price']}m, {g['ownership']}% owned, {g['points_last_5']} pts last 5, Gem Score: {g.get('gem_score', 'N/A')})" for g in gems])
-        context_parts.append(f"Hidden Gems (under 5% ownership): {gems_str}")
-
-    # DGW teams (if any upcoming)
-    try:
-        fdr_matrix = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(3))
-        dgw_teams = [t['short_name'] for t in fdr_matrix.get('teams', [])
-                      if any(f.get('is_dgw') for f in t.get('fixtures', []))]
-        if dgw_teams:
-            context_parts.append(f"Teams with Double Gameweek upcoming: {', '.join(dgw_teams)} (players from these teams play 2 matches in one GW)")
-    except Exception:
-        pass
-
-    # Add top players by position for transfer recommendations (FROM DATABASE)
-    try:
-        context_parts.append(f"\n--- TRANSFER TARGETS BY POSITION (from database) ---")
-
-        positions = ['GKP', 'DEF', 'MID', 'FWD']
-        budget_thresholds = {'GKP': 5.5, 'DEF': 5.5, 'MID': 7.0, 'FWD': 7.5}
-
-        for pos in positions:
-            # Top players by total points
-            top_players = service.get_top_by_position(pos, limit=5)
-            if top_players:
-                players_str = ", ".join([
-                    f"{p['player_name']} ({p['team']}, £{p['price']}m, {p['total_points']}pts, {p['ppg']} ppg)"
-                    for p in top_players
-                ])
-                context_parts.append(f"Top {pos}: {players_str}")
-
-            # Budget value picks
-            budget_players = service.get_budget_picks(pos, max_price=budget_thresholds[pos], limit=3)
-            if budget_players:
-                budget_str = ", ".join([
-                    f"{p['player_name']} ({p['team']}, £{p['price']}m, {p['total_points']}pts, value: {p['value_score']})"
-                    for p in budget_players
-                ])
-                context_parts.append(f"Budget {pos}: {budget_str}")
-
-        # In-form players (last 5 GWs)
-        in_form = service.get_in_form_players(min_points_last_5=20, limit=8)
-        if in_form:
-            form_str = ", ".join([
-                f"{p['player_name']} ({p['team']}, {p['position']}, {p['points_last_5']}pts last 5, avg {p['avg_points']})"
-                for p in in_form
-            ])
-            context_parts.append(f"In-Form Players: {form_str}")
-
-        context_parts.append(f"--- END TRANSFER TARGETS ---")
-
-    except Exception as e:
-        print(f"Error fetching transfer targets from database: {e}")
 
     return "\n".join(context_parts)
 
@@ -583,7 +668,7 @@ def find_player_by_name(player_name: str) -> dict:
 
         return None
     except Exception as e:
-        print(f"Error finding player: {e}")
+        logger.error(f"Error finding player: {e}")
         return None
 
 
@@ -747,7 +832,7 @@ def generate_algorithmic_response(query_type: str, user_message: str) -> str:
                 response += f"*Confidence: {strategy.confidence:.0f}%*"
                 return response
         except Exception as e:
-            print(f"Analytics error: {e}")
+            logger.error(f"Analytics error: {e}")
 
     # Captain analysis - use database
     if query_type == 'captain':
@@ -874,14 +959,14 @@ RULES:
             messages.append({"role": "user", "content": user_message})
 
             response = client.messages.create(
-                model="claude-haiku-4-5-20251001",
+                model=SCOUT_MODEL,
                 max_tokens=600,  # Shorter responses
                 system=system_prompt,
                 messages=messages
             )
             return response.content[0].text
         except Exception as e:
-            print(f"Anthropic API error: {e}")
+            logger.error(f"Anthropic API error: {e}")
 
     # Try OpenAI
     if OPENAI_API_KEY:
@@ -901,7 +986,7 @@ RULES:
             )
             return response.choices[0].message.content
         except Exception as e:
-            print(f"OpenAI API error: {e}")
+            logger.error(f"OpenAI API error: {e}")
 
     # Fallback - rule-based response
     return generate_fallback_response(user_message)
@@ -1012,6 +1097,31 @@ def scout():
             {'role': 'assistant', 'content': initial_response}
         ]
 
+    # Penalty takers for UI panel (cached — GW-stable data)
+    penalty_takers_list = []
+    try:
+        from services.cache import cached as _cache
+        import psycopg2
+        from scripts.utils.infer_season import infer_season
+
+        def _fetch_penalty_takers():
+            season = infer_season()
+            conn = psycopg2.connect(os.getenv("DATABASE_URL"), sslmode="require")
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT team_name, player_name, confidence
+                    FROM penalty_takers
+                    WHERE season = %s AND priority = 1
+                    ORDER BY team_name
+                """, (season,))
+                rows = cur.fetchall()
+            conn.close()
+            return [{'team': t, 'player': p, 'confidence': c} for t, p, c in rows]
+
+        penalty_takers_list = _cache('penalty_takers_ui', _fetch_penalty_takers, ttl=3600)
+    except Exception as e:
+        logger.warning(f"[SCOUT] Could not load penalty takers for UI: {e}")
+
     return render_template(
         'scout.html',
         conversation=session.get('scout_history', []),
@@ -1021,7 +1131,8 @@ def scout():
         context=context,
         rival_name=rival_name,
         player1=player1,
-        player2=player2
+        player2=player2,
+        penalty_takers_list=penalty_takers_list
     )
 
 
@@ -1034,26 +1145,34 @@ def scout_chat():
     if not user_message:
         return jsonify({'error': 'No message provided'}), 400
 
-    # Rate limiting for free users
-    scout_remaining = None
+    # Rate limiting for free users — default to rate-limited; only allow through on explicit success
+    scout_remaining = 0
+    is_premium = False
     try:
         from services.subscription_service import get_subscription_service
         sub_svc = get_subscription_service()
         session_fp = sub_svc.get_session_fingerprint(session)
         user_id = session.get('user_id')
         usage = sub_svc.check_scout_usage(session_fp, user_id)
+        is_premium = bool(usage.get('is_premium'))
 
-        if not usage['is_premium'] and usage['remaining'] <= 0:
+        if not is_premium and usage['remaining'] <= 0:
             return jsonify({
                 'response': "You've reached the daily limit for AI Scout. Come back tomorrow for more messages.",
                 'user_message': user_message,
                 'rate_limited': True,
                 'remaining': 0,
             })
-        scout_remaining = usage['remaining'] if not usage['is_premium'] else None
+        scout_remaining = usage['remaining'] if not is_premium else None
     except Exception as e:
-        logging.getLogger(__name__).error(f"Scout rate limit check failed: {e}")
-        # Don't block on rate limit failures
+        logger.error(f"Scout rate limit check failed: {e}")
+        if not is_premium:
+            return jsonify({
+                'response': "Scout is temporarily unavailable. Please try again in a moment.",
+                'user_message': user_message,
+                'rate_limited': True,
+                'remaining': 0,
+            })
 
     # Get conversation history
     history = session.get('scout_history', [])
@@ -1090,3 +1209,34 @@ def scout_clear():
     """Clear conversation history"""
     session['scout_history'] = []
     return jsonify({'status': 'cleared'})
+
+
+@scout_bp.route('/api/probability/<int:player_id>')
+def player_probability(player_id: int):
+    """Return empirical point distribution for a player (last 10 GWs)."""
+    try:
+        from services.player_probability import get_player_distribution
+        dist = get_player_distribution(player_id)
+        if not dist:
+            return jsonify({'error': 'No data found for this player'}), 404
+
+        # Enrich with web_name if bootstrap available
+        web_name = None
+        try:
+            bootstrap = get_fpl_client().get_bootstrap_static()
+            if bootstrap:
+                player_data = next(
+                    (p for p in bootstrap.get('elements', []) if p['id'] == player_id), None
+                )
+                if player_data:
+                    web_name = player_data.get('web_name')
+        except Exception:
+            pass
+
+        response = {'player_id': player_id}
+        if web_name:
+            response['web_name'] = web_name
+        response.update({k: v for k, v in dist.items() if k != 'points_array'})
+        return jsonify(response)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500

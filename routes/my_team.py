@@ -91,7 +91,9 @@ def _predict_player_pts(player, team_fixtures_map):
 
     if fixtures:
         next_gw = fixtures[0].get('gameweek')
-        next_gw_fixtures = [f for f in fixtures if f.get('gameweek') == next_gw]
+        all_next_gw = [f for f in fixtures if f.get('gameweek') == next_gw]
+        # Filter out blank gameweek entries — player has no fixture
+        next_gw_fixtures = [f for f in all_next_gw if not f.get('is_bgw')]
     else:
         next_gw_fixtures = []
 
@@ -105,7 +107,7 @@ def _predict_player_pts(player, team_fixtures_map):
             single_game = ppg * get_fdr_multiplier(next_gw_fixtures[0].get('difficulty', 3))
             player_pred = single_game * 1.85
     else:
-        player_pred = ppg
+        player_pred = 0.0  # BGW or no fixture data — don't select this player
 
     # Penalize by chance of playing
     chance = player.get('chance_playing')
@@ -1315,3 +1317,21 @@ def api_team_score_by_id(team_id):
     except Exception as e:
         logger.error(f"Error calculating team score for {team_id}: {e}")
         return jsonify({'error': 'Failed to calculate team score'}), 500
+
+
+@my_team_bp.route('/api/fpl-status')
+def fpl_status():
+    if not session.get('fpl_team_id'):
+        return jsonify({'connected': False})
+    try:
+        client = get_authenticated_client()
+        if not client:
+            return jsonify({'connected': False, 'reason': 'no_jwt'})
+        info = client.get_team_info(session['fpl_team_id'])
+        if info:
+            session.pop('fpl_auth_failed', None)
+            return jsonify({'connected': True})
+        raise ValueError('Empty response')
+    except Exception:
+        session['fpl_auth_failed'] = True
+        return jsonify({'connected': False, 'reason': 'auth_expired'})
