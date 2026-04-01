@@ -1,31 +1,25 @@
 """
 GW Recap routes — post-gameweek captain and kneejerk verdict display.
+Data is stored in the gw_recap DB table (populated by intel/pipeline.py --post).
 """
-import json
-import glob
-import os
 import logging
 from flask import Blueprint, render_template, request
+
+from services.db import execute
 
 logger = logging.getLogger(__name__)
 
 recap_bp = Blueprint('recap', __name__)
 
-_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data')
-
 
 def _available_postgw_gws():
-    """Return sorted list of GW numbers that have postgw JSON files."""
-    pattern = os.path.join(_DATA_DIR, 'gw*_postgw.json')
-    gws = []
-    for path in glob.glob(pattern):
-        basename = os.path.basename(path)
-        try:
-            gw_num = int(basename.replace('gw', '').replace('_postgw.json', ''))
-            gws.append(gw_num)
-        except ValueError:
-            pass
-    return sorted(gws)
+    """Return sorted list of GW numbers that have recap rows in the DB."""
+    try:
+        rows = execute("SELECT gameweek FROM gw_recap ORDER BY gameweek")
+        return [r['gameweek'] for r in rows]
+    except Exception as e:
+        logger.warning(f"[RECAP] Could not query available GWs: {e}")
+        return []
 
 
 @recap_bp.route('/gw-recap')
@@ -43,25 +37,32 @@ def gw_recap():
     except (ValueError, TypeError):
         gw = available_gws[-1]
 
-    # Clamp to available range
     if gw not in available_gws:
         gw = available_gws[-1]
 
-    path = os.path.join(_DATA_DIR, f'gw{gw}_postgw.json')
     data = None
     try:
-        with open(path) as f:
-            raw = json.load(f)
-        captain_results = raw.get('captain_results', [])
-        kneejerk_sells = raw.get('kneejerk_results', {}).get('kneejerk_sells', [])
-        data = {
-            'gameweek': raw.get('gameweek', gw),
-            'generated_at': raw.get('generated_at'),
-            'captain_results': captain_results,
-            'kneejerk_sells': kneejerk_sells,
-        }
+        rows = execute(
+            """
+            SELECT gameweek, generated_at, captain_results, kneejerk_sells,
+                   mispricing_results, tweet_summaries
+            FROM gw_recap
+            WHERE gameweek = %s
+            """,
+            (gw,)
+        )
+        if rows:
+            row = rows[0]
+            data = {
+                'gameweek':          row['gameweek'],
+                'generated_at':      row['generated_at'].isoformat() if row['generated_at'] else None,
+                'captain_results':   row['captain_results'] or [],
+                'kneejerk_sells':    row['kneejerk_sells'] or [],
+                'mispricing_results': row['mispricing_results'] or [],
+                'tweet_summaries':   row['tweet_summaries'] or [],
+            }
     except Exception as e:
-        logger.warning(f"[RECAP] Could not load {path}: {e}")
+        logger.warning(f"[RECAP] Could not load GW{gw} recap: {e}")
 
     idx = available_gws.index(gw)
     prev_gw = available_gws[idx - 1] if idx > 0 else None
