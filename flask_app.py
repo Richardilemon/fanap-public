@@ -425,6 +425,15 @@ def inject_globals():
     # Experience level (for progressive stats + adaptive Scout)
     experience_level = session.get('experience_level', 'intermediate')
 
+    # Resume banner for beginners who are mid-tour
+    show_resume_banner = False
+    try:
+        from services.onboarding import get_onboarding_service
+        onboarding_svc = get_onboarding_service()
+        show_resume_banner = (onboarding_svc.needs_onboarding_redirect(user_id, session) == "resume")
+    except Exception:
+        pass
+
     # Tooltip definitions (serialised for window.FANAP_TIPS)
     import json as _json
     try:
@@ -441,6 +450,7 @@ def inject_globals():
         'is_premium': is_premium,
         'experience_level': experience_level,
         'tooltip_json': tooltip_json,
+        'show_resume_banner': show_resume_banner,
     })
 
     return context

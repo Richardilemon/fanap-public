@@ -40,7 +40,8 @@
 <nav class="border-b border-border-dark bg-background-dark/95 backdrop-blur-sm sticky top-0 z-50">
     <div class="max-w-2xl mx-auto px-6 h-16 flex items-center justify-between">
         <span class="font-condensed font-bold text-xl tracking-wider text-primary">FANAP</span>
-        <form action="{{ url_for('onboarding.skip_onboarding') }}" method="POST" class="inline">
+        <form action="{{ url_for('onboarding.skip_onboarding') }}" method="POST" class="inline" id="skip-form">
+            <input type="hidden" name="current_step" id="currentStepInput" value="{{ current_step }}">
             <button type="submit" class="text-sm text-gray-500 hover:text-primary transition-colors">Skip tour</button>
         </form>
     </div>
@@ -51,7 +52,7 @@
     <div class="max-w-2xl mx-auto px-6">
         <div class="flex items-center justify-between mb-2">
             <span class="text-xs text-gray-500 font-medium uppercase tracking-wider">Getting Started</span>
-            <span class="text-xs text-primary font-bold" id="step-counter">Step {{ current_step }} of 7</span>
+            <span class="text-xs text-primary font-bold" id="step-counter">Step {{ current_step }} of {{ total_steps }}</span>
         </div>
         <!-- Progress dots -->
         <div class="flex items-center gap-2">
@@ -66,15 +67,8 @@
 <main class="flex-1 flex flex-col items-center justify-center px-6 py-12">
     <div class="max-w-2xl w-full" id="step-card">
         {% if all_done %}
-        <!-- All done state -->
-        <div class="bg-card-dark border border-primary/30 rounded-2xl p-10 text-center shadow-xl">
-            <span class="material-symbols-outlined text-primary text-6xl mb-4 block" style="font-variation-settings:'FILL' 1">check_circle</span>
-            <h2 class="font-condensed font-bold text-3xl text-white mb-3">You're all set!</h2>
-            <p class="text-gray-400 mb-8">You've completed the FPL basics tour. Time to start managing your squad.</p>
-            <a href="{{ url_for('dashboard') }}" class="inline-block px-8 py-3 bg-primary text-black font-condensed font-bold rounded-xl hover:bg-primary-hover transition-colors text-lg">
-                Go to Dashboard →
-            </a>
-        </div>
+        <!-- Redirect to complete page if somehow landing here after finishing -->
+        <script>window.location.href = '/onboard/complete';</script>
         {% else %}
         <!-- Step card -->
         <div class="bg-card-dark border border-border-dark rounded-2xl p-8 md:p-10 shadow-xl" id="step-content">
@@ -86,26 +80,32 @@
                 <p class="text-gray-300 text-base leading-relaxed max-w-lg" id="step-body">{{ step_data.body }}</p>
             </div>
 
-            <div class="flex flex-col sm:flex-row gap-3">
-                {% if step_data.cta_url %}
-                <a href="{{ step_data.cta_url }}"
-                   class="flex-1 py-3 px-6 bg-white/5 border border-border-dark text-gray-300 font-medium rounded-xl hover:bg-white/10 transition-colors text-center text-sm"
-                   id="cta-link">
-                    {{ step_data.cta_label }}
-                </a>
-                {% endif %}
-                <div class="flex gap-3 flex-1">
-                    <button id="back-btn"
-                            data-step="{{ current_step }}"
-                            class="py-3 px-4 bg-white/5 border border-border-dark text-gray-400 font-medium rounded-xl hover:bg-white/10 transition-colors {{ 'invisible' if current_step == 1 }}">
-                        ← Back
-                    </button>
-                    <button id="next-btn"
-                            data-step="{{ current_step }}"
-                            class="flex-1 py-3 px-6 bg-primary text-black font-condensed font-bold rounded-xl hover:bg-primary-hover transition-colors text-center">
-                        {% if current_step == 7 %}Finish Tour{% else %}Next →{% endif %}
-                    </button>
+            <!-- Chip grid (step 4 only) -->
+            <div id="chip-grid" class="{{ '' if step_data.chips else 'hidden' }} grid grid-cols-2 gap-3 mb-8">
+                {% if step_data.chips %}
+                {% for chip in step_data.chips %}
+                <div class="bg-background-dark border border-border-dark rounded-xl p-4 flex items-start gap-3 chip-card">
+                    <span class="material-symbols-outlined text-primary text-xl mt-0.5 flex-shrink-0" style="font-variation-settings:'FILL' 1">{{ chip.icon }}</span>
+                    <div class="text-left">
+                        <div class="font-condensed font-bold text-white text-sm">{{ chip.name }}</div>
+                        <div class="text-gray-400 text-xs mt-0.5">{{ chip.desc }}</div>
+                    </div>
                 </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+
+            <div class="flex gap-3">
+                <button id="back-btn"
+                        data-step="{{ current_step }}"
+                        class="py-3 px-4 bg-white/5 border border-border-dark text-gray-400 font-medium rounded-xl hover:bg-white/10 transition-colors {{ 'invisible' if current_step == 1 }}">
+                    ← Back
+                </button>
+                <button id="next-btn"
+                        data-step="{{ current_step }}"
+                        class="flex-1 py-3 px-6 bg-primary text-black font-condensed font-bold rounded-xl hover:bg-primary-hover transition-colors text-center">
+                    {% if current_step == total_steps %}Finish →{% else %}Next →{% endif %}
+                </button>
             </div>
         </div>
         {% endif %}
@@ -116,6 +116,7 @@
 <script>
     var STEPS = {{ steps | tojson }};
     var completed = {{ completed | tojson }};
+    var TOTAL_STEPS = {{ total_steps }};
 </script>
 
 <script>
@@ -123,6 +124,9 @@
     var nextBtn = document.getElementById('next-btn');
     var backBtn = document.getElementById('back-btn');
     if (!nextBtn) return;
+
+    // Fire step_viewed for initial step on page load
+    fireStepViewed(parseInt(nextBtn.dataset.step, 10));
 
     nextBtn.addEventListener('click', function() {
         var step = parseInt(nextBtn.dataset.step, 10);
@@ -136,8 +140,8 @@
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {
-            if (data.all_done || data.next_step > 7) {
-                window.location.reload();
+            if (data.all_done && data.redirect) {
+                window.location.href = data.redirect;
                 return;
             }
             advanceToStep(data.next_step);
@@ -154,6 +158,14 @@
         });
     }
 
+    function fireStepViewed(stepNum) {
+        fetch('/onboard/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ event_type: 'step_viewed', step: stepNum }),
+        }).catch(function() {});
+    }
+
     function advanceToStep(stepNum) {
         var stepData = STEPS.find(function(s) { return s.step === stepNum; });
         if (!stepData) { window.location.reload(); return; }
@@ -163,22 +175,27 @@
         document.getElementById('step-title').textContent = stepData.title;
         document.getElementById('step-body').textContent = stepData.body;
 
-        // Update CTA link
-        var ctaLink = document.getElementById('cta-link');
-        if (stepData.cta_url) {
-            if (ctaLink) {
-                ctaLink.href = stepData.cta_url;
-                ctaLink.textContent = stepData.cta_label;
-                ctaLink.style.display = '';
+        // Chip grid
+        var chipGrid = document.getElementById('chip-grid');
+        if (chipGrid) {
+            if (stepData.chips && stepData.chips.length) {
+                chipGrid.innerHTML = stepData.chips.map(function(c) {
+                    return '<div class="bg-background-dark border border-border-dark rounded-xl p-4 flex items-start gap-3">' +
+                        '<span class="material-symbols-outlined text-primary text-xl mt-0.5 flex-shrink-0" style="font-variation-settings:\'FILL\' 1">' + c.icon + '</span>' +
+                        '<div class="text-left"><div class="font-condensed font-bold text-white text-sm">' + c.name + '</div>' +
+                        '<div class="text-gray-400 text-xs mt-0.5">' + c.desc + '</div></div></div>';
+                }).join('');
+                chipGrid.classList.remove('hidden');
+            } else {
+                chipGrid.classList.add('hidden');
+                chipGrid.innerHTML = '';
             }
-        } else {
-            if (ctaLink) ctaLink.style.display = 'none';
         }
 
         // Update next button
         nextBtn.dataset.step = stepNum;
         nextBtn.disabled = false;
-        nextBtn.textContent = stepNum === 7 ? 'Finish Tour' : 'Next →';
+        nextBtn.textContent = stepNum === TOTAL_STEPS ? 'Finish →' : 'Next →';
 
         // Show/hide back button
         if (backBtn) {
@@ -196,8 +213,13 @@
             );
         });
 
-        // Update counter
-        document.getElementById('step-counter').textContent = 'Step ' + stepNum + ' of 7';
+        // Update counter and skip form hidden input
+        document.getElementById('step-counter').textContent = 'Step ' + stepNum + ' of ' + TOTAL_STEPS;
+        var skipInput = document.getElementById('currentStepInput');
+        if (skipInput) skipInput.value = stepNum;
+
+        // Fire analytics
+        fireStepViewed(stepNum);
     }
 })();
 </script>

@@ -91,7 +91,7 @@ class OnboardingService:
         Returns dict with keys:
           - steps_completed: list[int]
           - skipped: bool
-          - all_done: bool (all 7 steps complete or skipped)
+          - all_done: bool (all 4 steps complete or skipped)
         """
         if user_id:
             settings = self._load_settings(user_id)
@@ -106,7 +106,7 @@ class OnboardingService:
             "onboarding_skipped",
             session.get("onboarding_skipped", False),
         )
-        all_done = skipped or len(steps) >= 7
+        all_done = skipped or len(steps) >= 4
         return {"steps_completed": steps, "skipped": skipped, "all_done": all_done}
 
     def mark_step_complete(self, user_id, session, step: int):
@@ -121,22 +121,48 @@ class OnboardingService:
         if user_id:
             self._patch_settings(user_id, {"onboarding_steps_completed": steps})
 
-    def skip_onboarding(self, user_id, session):
-        """Mark onboarding as skipped."""
+    def skip_onboarding(self, user_id, session, step=None):
+        """Mark onboarding as skipped, recording which step they were on."""
         session["onboarding_skipped"] = True
         try:
             session.modified = True
         except AttributeError:
             pass
+        patch = {"onboarding_skipped": True}
+        if step is not None:
+            patch["onboarding_skipped_at_step"] = step
         if user_id:
-            self._patch_settings(user_id, {"onboarding_skipped": True})
+            self._patch_settings(user_id, patch)
+
+    def log_event(self, user_id, event_type: str, step=None):
+        """
+        Write an onboarding funnel event to onboarding_events.
+        Silently swallows errors — analytics must never break the flow.
+        No-ops for unauthenticated users (user_id is None).
+        """
+        if not user_id or not self.database_url:
+            return
+        try:
+            conn = self._get_connection()
+            try:
+                cur = conn.cursor()
+                cur.execute(
+                    "INSERT INTO onboarding_events (user_id, event_type, step) VALUES (%s, %s, %s)",
+                    (user_id, event_type, step),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as e:
+            logger.warning(f"OnboardingService.log_event error: {e}")
 
     def needs_onboarding_redirect(self, user_id, session):
         """
-        Call after login. Returns the redirect target URL or None.
-          - No level set → '/onboard/level'
-          - Beginner + not done + not skipped → '/onboard'
-          - Otherwise → None (proceed normally)
+        Call after login. Returns:
+          - '/onboard/level'  if no level set yet
+          - '/onboard'        if beginner has never started the tour
+          - 'resume'          if beginner is mid-tour (started but not finished)
+          - None              proceed normally
         """
         level = self.get_experience_level(user_id, session)
         if not session.get("experience_level") and not (
@@ -146,6 +172,8 @@ class OnboardingService:
         if level == "beginner":
             progress = self.get_onboarding_progress(user_id, session)
             if not progress["all_done"]:
+                if progress["steps_completed"]:
+                    return "resume"
                 return "/onboard"
         return None
 
