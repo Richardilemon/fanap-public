@@ -26,8 +26,35 @@ subscription_bp = Blueprint('subscription', __name__)
 # =========================================================================
 @subscription_bp.route('/pricing')
 def pricing():
-    """Pricing page — hidden until monetization is enabled."""
-    abort(404)
+    """Pricing page."""
+    user_id = session.get('user_id')
+    trial_days_remaining = None
+    user_subscription = None
+    slots_remaining = 0
+
+    try:
+        sub_svc = get_subscription_service()
+        slots_remaining = sub_svc.get_early_adopter_slots_remaining()
+        if user_id:
+            user_subscription = sub_svc.get_user_subscription(user_id)
+            if user_subscription and user_subscription.get('plan') == 'free_trial':
+                trial_days_remaining = sub_svc.get_trial_days_remaining(user_id)
+    except Exception as e:
+        logger.error(f"Error loading pricing context: {e}")
+
+    slots_taken = max(0, EARLY_ADOPTER_LIMIT - slots_remaining)
+    crypto_svc = get_crypto_service()
+
+    return render_template(
+        'pricing.html',
+        trial_days_remaining=trial_days_remaining,
+        user_subscription=user_subscription,
+        slots_remaining=slots_remaining,
+        slots_taken=slots_taken,
+        early_adopter_limit=EARLY_ADOPTER_LIMIT,
+        has_crypto=crypto_svc.is_configured,
+        plan_prices=PLAN_PRICES,
+    )
 
 
 # =========================================================================

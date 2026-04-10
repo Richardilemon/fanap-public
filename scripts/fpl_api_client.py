@@ -177,6 +177,19 @@ class FPLAPIClient:
         """
         return self._make_request(f'entry/{team_id}/event/{gameweek}/picks', bust_cache=force_refresh)
 
+    def get_gw_live(self, gameweek: int) -> Dict[int, Dict]:
+        """
+        Get live points and stats for all players in a gameweek.
+        Works for both current and past gameweeks.
+
+        Returns:
+            Dict keyed by element ID: {element_id: {total_points, minutes, goals_scored, ...}}
+        """
+        data = self._make_request(f'event/{gameweek}/live')
+        if not data:
+            return {}
+        return {e['id']: e['stats'] for e in data.get('elements', [])}
+
     def get_free_transfers(self, team_id: int) -> Dict:
         """
         Calculate available free transfers accurately.

@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 # =========================================================================
 EARLY_ADOPTER_LIMIT = 1000
 FREE_SCOUT_DAILY_LIMIT = 3
+FREE_TRIAL_DAYS = 30
 
 PLAN_PRICES = {
     'free':             {'monthly': 0,   'yearly': 0},
@@ -30,7 +31,7 @@ PLAN_PRICES = {
     'premium_regular':  {'monthly': 300, 'yearly': 2700},   # $3/mo, $27/yr
 }
 
-PREMIUM_PLANS = ('premium_early', 'premium_regular', 'gw_pass')
+PREMIUM_PLANS = ('premium_early', 'premium_regular', 'gw_pass', 'free_trial')
 
 
 class SubscriptionService:
@@ -235,6 +236,50 @@ class SubscriptionService:
             "UPDATE subscriptions SET status = 'cancelled', cancelled_at = NOW(), updated_at = NOW() WHERE id = %s",
             (subscription_id,)
         )
+
+    # ------------------------------------------------------------------
+    # FREE TRIAL
+    # ------------------------------------------------------------------
+    def start_trial(self, user_id: int) -> bool:
+        """Start a free trial for a new user. No-ops if any subscription already exists. Returns True if trial was created."""
+        existing = self.execute_query(
+            "SELECT id FROM subscriptions WHERE user_id = %s LIMIT 1",
+            (user_id,)
+        )
+        if existing:
+            return False
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(days=FREE_TRIAL_DAYS)
+        self.execute_write(
+            """
+            INSERT INTO subscriptions (
+                user_id, plan, status, billing_cycle, price_cents, currency,
+                started_at, expires_at, trial_started_at, trial_expires_at,
+                payment_provider
+            ) VALUES (%s, 'free_trial', 'active', 'once', 0, 'USD', %s, %s, %s, %s, 'trial')
+            """,
+            (user_id, now, expires, now, expires)
+        )
+        logger.info(f"Started 30-day free trial for user {user_id}")
+        return True
+
+    def get_trial_days_remaining(self, user_id: int) -> Optional[int]:
+        """Returns whole days remaining in an active free trial, or None if not in trial."""
+        rows = self.execute_query(
+            """
+            SELECT trial_expires_at FROM subscriptions
+            WHERE user_id = %s AND plan = 'free_trial' AND status = 'active'
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (user_id,)
+        )
+        if not rows or not rows[0].get('trial_expires_at'):
+            return None
+        expires_at = rows[0]['trial_expires_at']
+        now = datetime.now(timezone.utc)
+        if expires_at < now:
+            return None
+        return max(0, (expires_at.date() - now.date()).days)
 
     # ------------------------------------------------------------------
     # PAYMENTS

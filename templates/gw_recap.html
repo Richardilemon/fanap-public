@@ -36,6 +36,204 @@
     </div>
 </div>
 
+<!-- =====================================================================
+     PERSONAL RECAP (logged-in users with connected FPL team)
+     ===================================================================== -->
+{% if personal %}
+
+<!-- 3.1 GW Summary Bar -->
+<div class="grid grid-cols-3 gap-4 mb-6">
+    <div class="bg-card-dark border border-border-dark rounded-xl p-5 text-center">
+        <p class="text-gray-500 text-xs uppercase tracking-widest mb-1">GW Points</p>
+        <p class="text-white text-3xl font-bold font-condensed">{{ personal.gw_points }}</p>
+        {% if personal.hit_cost %}<p class="text-red-400 text-xs mt-1">-{{ personal.hit_cost }} hit</p>{% endif %}
+    </div>
+    <div class="bg-card-dark border border-border-dark rounded-xl p-5 text-center">
+        <p class="text-gray-500 text-xs uppercase tracking-widest mb-1">Overall Rank</p>
+        <p class="text-white text-3xl font-bold font-condensed">{{ "{:,}".format(personal.rank) if personal.rank else "—" }}</p>
+    </div>
+    <div class="bg-card-dark border border-border-dark rounded-xl p-5 text-center">
+        <p class="text-gray-500 text-xs uppercase tracking-widest mb-1">GW Rank</p>
+        <p class="text-white text-3xl font-bold font-condensed">{{ "{:,}".format(personal.gw_rank) if personal.gw_rank else "—" }}</p>
+    </div>
+</div>
+
+<!-- 3.3 Captain Verdict -->
+{% if personal.captain_verdict %}
+{% set cv = personal.captain_verdict %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6">
+    <div class="flex items-center gap-2 mb-4">
+        <span class="material-symbols-outlined text-yellow-400">workspace_premium</span>
+        <h2 class="text-white font-bold">Your Captain</h2>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+        <div class="flex-1">
+            <p class="text-gray-400 text-xs uppercase tracking-wider mb-1">Your pick</p>
+            <p class="text-white font-semibold text-lg">{{ cv.user_captain_name }}</p>
+            <p class="text-2xl font-bold font-condensed {% if cv.user_captain_pts >= 10 %}text-primary{% else %}text-white{% endif %}">{{ cv.user_captain_pts * 2 }} pts <span class="text-gray-500 text-sm font-normal">({{ cv.user_captain_pts }} ×2)</span></p>
+        </div>
+        <div class="text-center px-4">
+            {% if cv.matched %}
+            <span class="inline-flex items-center gap-1 bg-primary/20 text-primary px-3 py-1 rounded-full text-xs font-bold">
+                <span class="material-symbols-outlined text-sm">check_circle</span> Fanap's top pick
+            </span>
+            {% elif cv.diff > 0 %}
+            <span class="inline-flex items-center gap-1 bg-green-500/20 text-green-400 px-3 py-1 rounded-full text-xs font-bold">+{{ cv.diff }} vs Fanap pick</span>
+            {% else %}
+            <span class="inline-flex items-center gap-1 bg-red-500/10 text-red-400 px-3 py-1 rounded-full text-xs font-bold">{{ cv.diff }} vs Fanap pick</span>
+            {% endif %}
+        </div>
+        {% if not cv.matched %}
+        <div class="flex-1 text-right">
+            <p class="text-gray-400 text-xs uppercase tracking-wider mb-1">Fanap's top pick</p>
+            <p class="text-gray-300 font-semibold text-lg">{{ cv.fanap_pick_name }}</p>
+            <p class="text-2xl font-bold font-condensed text-gray-400">{{ cv.fanap_pick_actual * 2 }} pts <span class="text-gray-500 text-sm font-normal">({{ cv.fanap_pick_actual }} ×2)</span></p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- 3.2 Squad Grid -->
+<div class="bg-card-dark border border-border-dark rounded-xl overflow-hidden mb-6">
+    <div class="px-6 py-4 border-b border-border-dark flex items-center gap-3">
+        <span class="material-symbols-outlined text-primary">groups</span>
+        <h2 class="text-white font-bold text-lg">Your Squad — GW{{ gw }}</h2>
+        {% if personal.active_chip %}
+        <span class="ml-auto bg-yellow-500/20 text-yellow-400 text-xs font-bold px-2 py-0.5 rounded-full uppercase">{{ personal.active_chip }}</span>
+        {% endif %}
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="border-b border-border-dark text-gray-500 text-xs uppercase tracking-wider">
+                    <th class="text-left px-4 py-3">Player</th>
+                    <th class="text-center px-3 py-3">Pos</th>
+                    <th class="text-center px-3 py-3">Pts</th>
+                    {% if personal.has_predictions %}<th class="text-center px-3 py-3">Predicted</th><th class="text-center px-3 py-3">Δ</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-dark">
+            {% for player in personal.squad %}
+                <tr class="{% if player.on_bench %}opacity-50{% endif %} hover:bg-white/[0.02] transition-colors">
+                    <td class="px-4 py-3">
+                        <div class="flex items-center gap-2">
+                            {% if player.is_captain %}
+                            <span class="bg-yellow-500 text-black text-[10px] font-bold px-1.5 py-0.5 rounded">C</span>
+                            {% elif player.is_vice_captain %}
+                            <span class="bg-gray-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">V</span>
+                            {% endif %}
+                            <span class="text-white font-medium">{{ player.web_name }}</span>
+                            {% if player.on_bench %}<span class="text-gray-600 text-xs">bench</span>{% endif %}
+                        </div>
+                    </td>
+                    <td class="px-3 py-3 text-center text-gray-400">{{ player.position }}</td>
+                    <td class="px-3 py-3 text-center font-bold {% if player.actual_pts >= 10 %}text-primary{% elif player.actual_pts == 0 %}text-gray-600{% else %}text-white{% endif %}">
+                        {{ player.actual_pts }}{% if player.is_captain and player.actual_raw > 0 %}<span class="text-gray-500 text-xs"> (×2)</span>{% endif %}
+                    </td>
+                    {% if personal.has_predictions %}
+                    <td class="px-3 py-3 text-center text-gray-400">{{ player.predicted if player.predicted is not none else "—" }}</td>
+                    <td class="px-3 py-3 text-center text-xs font-medium">
+                        {% if player.delta is not none %}
+                            {% if player.delta > 2 %}<span class="text-green-400">+{{ player.delta }}</span>
+                            {% elif player.delta < -2 %}<span class="text-red-400">{{ player.delta }}</span>
+                            {% else %}<span class="text-gray-500">{{ "+" if player.delta > 0 else "" }}{{ player.delta }}</span>
+                            {% endif %}
+                        {% else %}—{% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 3.4 Transfers -->
+<div class="bg-card-dark border border-border-dark rounded-xl overflow-hidden mb-6">
+    <div class="px-6 py-4 border-b border-border-dark flex items-center gap-3">
+        <span class="material-symbols-outlined text-primary">swap_horiz</span>
+        <h2 class="text-white font-bold text-lg">Transfers</h2>
+        {% if personal.hit_cost %}<span class="ml-auto text-red-400 text-sm font-medium">-{{ personal.hit_cost }} pt hit</span>{% endif %}
+    </div>
+    {% if personal.transfers %}
+    <div class="divide-y divide-border-dark">
+        {% for t in personal.transfers %}
+        <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
+            <div class="flex items-center gap-3 flex-1">
+                <div class="text-center min-w-[80px]">
+                    <p class="text-green-400 font-semibold text-sm">{{ t.player_in }}</p>
+                    <p class="text-green-400 text-xs">IN · {{ t.pts_in }} pts</p>
+                </div>
+                <span class="material-symbols-outlined text-gray-600 text-sm">arrow_forward</span>
+                <div class="text-center min-w-[80px]">
+                    <p class="text-red-400 font-semibold text-sm">{{ t.player_out }}</p>
+                    <p class="text-red-400 text-xs">OUT · {{ t.pts_out }} pts</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="text-lg font-bold font-condensed {% if t.net > 0 %}text-green-400{% elif t.net < 0 %}text-red-400{% else %}text-gray-400{% endif %}">
+                    {{ "+" if t.net > 0 else "" }}{{ t.net }}
+                </span>
+                {% if t.outcome_label %}
+                <span class="text-xs px-2 py-0.5 rounded-full font-medium
+                    {% if 'good' in t.outcome_label|lower or 'great' in t.outcome_label|lower %}bg-green-500/20 text-green-400
+                    {% elif 'bad' in t.outcome_label|lower or 'poor' in t.outcome_label|lower %}bg-red-500/10 text-red-400
+                    {% else %}bg-gray-700 text-gray-400{% endif %}">
+                    {{ t.outcome_label }}
+                </span>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-gray-500 text-sm px-6 py-5 text-center">No transfers this gameweek.</p>
+    {% endif %}
+</div>
+
+<!-- 3.5 Fanap Accuracy -->
+{% if personal.squad_mae is not none %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6">
+    <div class="flex items-center gap-2 mb-3">
+        <span class="material-symbols-outlined text-primary">analytics</span>
+        <h2 class="text-white font-bold">Fanap Prediction Accuracy — Your Squad</h2>
+    </div>
+    <div class="flex gap-8">
+        <div>
+            <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">This GW (your XI)</p>
+            <p class="text-white text-2xl font-bold font-condensed">{{ personal.squad_mae }} <span class="text-gray-500 text-sm font-normal">MAE</span></p>
+        </div>
+        {% if personal.season_mae %}
+        <div>
+            <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">Season average</p>
+            <p class="text-gray-300 text-2xl font-bold font-condensed">{{ personal.season_mae }} <span class="text-gray-500 text-sm font-normal">MAE</span></p>
+        </div>
+        {% endif %}
+    </div>
+    <p class="text-gray-600 text-xs mt-3">MAE = mean absolute error. Lower is better. Calculated for your starting XI only.</p>
+</div>
+{% endif %}
+
+<div class="border-t border-border-dark pt-6 mb-6">
+    <p class="text-gray-500 text-xs uppercase tracking-widest font-bold">GW{{ gw }} General Recap</p>
+</div>
+
+{% elif session.get('fpl_team_id') is none %}
+<!-- 3.6 Connect prompt for anonymous users -->
+<div class="bg-card-dark border border-border-dark rounded-xl p-6 mb-6 flex items-center gap-4">
+    <span class="material-symbols-outlined text-primary text-3xl">person_add</span>
+    <div>
+        <p class="text-white font-semibold">See your personal GW recap</p>
+        <p class="text-gray-400 text-sm mt-0.5">Connect your FPL team to see how your squad performed, grade your transfers, and compare your captain to Fanap's top pick.</p>
+    </div>
+    <a href="/connect" class="ml-auto flex-shrink-0 bg-primary text-black px-4 py-2 rounded-lg font-bold text-sm hover:bg-white transition-all">Connect Team</a>
+</div>
+{% endif %}
+
+<!-- =====================================================================
+     GENERIC RECAP
+     ===================================================================== -->
 {% if not data %}
 <div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center">
     <span class="material-symbols-outlined text-gray-600 text-4xl mb-3">history</span>

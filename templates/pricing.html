@@ -84,6 +84,37 @@
             </p>
         </div>
 
+        <!-- Trial Status Banner -->
+        {% if trial_days_remaining is not none %}
+        <div class="max-w-2xl mx-auto mb-8">
+            <div class="bg-primary/10 border border-primary/30 rounded-xl p-4 md:p-5 flex items-center gap-4">
+                <span class="material-symbols-outlined text-primary text-2xl flex-shrink-0">timer</span>
+                <div class="flex-1">
+                    <p class="text-white font-semibold text-sm">
+                        {% if trial_days_remaining == 0 %}
+                            Your free trial expires today
+                        {% elif trial_days_remaining == 1 %}
+                            1 day left in your free trial
+                        {% else %}
+                            {{ trial_days_remaining }} days left in your free trial
+                        {% endif %}
+                    </p>
+                    <p class="text-gray-400 text-xs mt-0.5">You have full premium access until your trial ends. Upgrade now to keep it.</p>
+                </div>
+            </div>
+        </div>
+        {% elif user_subscription and user_subscription.plan == 'free_trial' %}
+        <div class="max-w-2xl mx-auto mb-8">
+            <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 md:p-5 flex items-center gap-4">
+                <span class="material-symbols-outlined text-amber-400 text-2xl flex-shrink-0">workspace_premium</span>
+                <div class="flex-1">
+                    <p class="text-white font-semibold text-sm">Your free trial has ended</p>
+                    <p class="text-gray-400 text-xs mt-0.5">Upgrade below to restore full access — early adopter pricing is still available.</p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Early Adopter Banner -->
         {% if slots_remaining > 0 %}
         <div class="max-w-2xl mx-auto mb-10">

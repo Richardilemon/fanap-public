@@ -975,6 +975,11 @@ def connect():
                     session['user_id'] = user_id
                     session['user_email'] = email
                     logger.info(f"User {user_id} connected with email {email} and team {team_id}")
+                    try:
+                        from services.subscription_service import get_subscription_service
+                        get_subscription_service().start_trial(user_id)
+                    except Exception as trial_err:
+                        logger.error(f"Error starting trial for user {user_id}: {trial_err}")
                     flash(f"Connected to {team_info.get('name', 'team')} ({manager.strip()})! Manager DNA tracking enabled.", 'success')
                 except Exception as e:
                     logger.error(f"Error creating user for DNA tracking: {e}")

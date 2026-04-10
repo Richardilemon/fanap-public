@@ -411,14 +411,17 @@ def inject_globals():
     # Subscription status
     user_subscription = None
     is_premium = False
+    trial_days_remaining = None
     user_id = session.get('user_id')
     if user_id:
         try:
-            from services.subscription_service import get_subscription_service
+            from services.subscription_service import get_subscription_service, PREMIUM_PLANS
             sub_svc = get_subscription_service()
             user_subscription = sub_svc.get_user_subscription(user_id)
-            if user_subscription and user_subscription.get('plan') in ('premium_early', 'premium_regular', 'gw_pass'):
+            if user_subscription and user_subscription.get('plan') in PREMIUM_PLANS:
                 is_premium = True
+            if user_subscription and user_subscription.get('plan') == 'free_trial':
+                trial_days_remaining = sub_svc.get_trial_days_remaining(user_id)
         except Exception:
             pass
 
@@ -448,6 +451,7 @@ def inject_globals():
         'team_connected': 'fpl_team_id' in session,
         'subscription': user_subscription,
         'is_premium': is_premium,
+        'trial_days_remaining': trial_days_remaining,
         'experience_level': experience_level,
         'tooltip_json': tooltip_json,
         'show_resume_banner': show_resume_banner,

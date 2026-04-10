@@ -1,0 +1,51 @@
+{% if trial_days_remaining is not none and not is_premium %}
+{# Active trial — show countdown #}
+<div id="trialBanner" class="flex items-center justify-between gap-4 bg-primary/10 border-b border-primary/20 px-6 py-2.5 text-sm">
+    <div class="flex items-center gap-2 text-gray-300">
+        <span class="material-symbols-outlined text-primary text-base">timer</span>
+        {% if trial_days_remaining == 0 %}
+            Your free trial expires <strong class="text-white">today</strong> — get full access to keep your edge.
+        {% elif trial_days_remaining == 1 %}
+            <strong class="text-white">1 day</strong> left in your free trial — make it count.
+        {% else %}
+            <strong class="text-white">{{ trial_days_remaining }} days</strong> left in your free trial.
+        {% endif %}
+    </div>
+    <div class="flex items-center gap-4 flex-shrink-0">
+        <a href="/pricing" class="text-primary font-semibold hover:text-white transition-colors">Upgrade →</a>
+        <button onclick="dismissTrialBanner()" class="text-gray-500 hover:text-gray-300 transition-colors" aria-label="Dismiss">
+            <span class="material-symbols-outlined text-base">close</span>
+        </button>
+    </div>
+</div>
+{% elif subscription and subscription.plan == 'free_trial' and not is_premium %}
+{# Trial expired — show upsell prompt #}
+<div id="trialBanner" class="flex items-center justify-between gap-4 bg-amber-500/10 border-b border-amber-500/20 px-6 py-2.5 text-sm">
+    <div class="flex items-center gap-2 text-gray-300">
+        <span class="material-symbols-outlined text-amber-400 text-base">workspace_premium</span>
+        Your free trial has ended — upgrade to keep full access to all Fanap features.
+    </div>
+    <div class="flex items-center gap-4 flex-shrink-0">
+        <a href="/pricing" class="bg-primary text-black px-4 py-1 rounded font-semibold text-xs hover:bg-white transition-all">Upgrade now</a>
+        <button onclick="dismissTrialBanner()" class="text-gray-500 hover:text-gray-300 transition-colors" aria-label="Dismiss">
+            <span class="material-symbols-outlined text-base">close</span>
+        </button>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function() {
+    var key = 'trialBannerDismissed_{{ subscription.id if subscription else "" }}';
+    if (localStorage.getItem(key)) {
+        var b = document.getElementById('trialBanner');
+        if (b) b.style.display = 'none';
+    }
+})();
+function dismissTrialBanner() {
+    var key = 'trialBannerDismissed_{{ subscription.id if subscription else "" }}';
+    localStorage.setItem(key, '1');
+    var b = document.getElementById('trialBanner');
+    if (b) b.style.display = 'none';
+}
+</script>

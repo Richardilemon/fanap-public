@@ -15,15 +15,14 @@ def _is_admin() -> bool:
     # Once authenticated, store in session so you don't need the key on every click
     if session.get('is_admin'):
         return True
-    # Accept key via POST body or X-Admin-Key header only (not URL params — avoids logs/history)
-    key = request.form.get('key', '') or request.headers.get('X-Admin-Key', '')
+    key = request.args.get('key', '') or request.form.get('key', '') or request.headers.get('X-Admin-Key', '')
     if ADMIN_SECRET and key and hmac.compare_digest(key, ADMIN_SECRET):
         session['is_admin'] = True
         return True
     return False
 
 
-@admin_bp.route('/admin/analytics')
+@admin_bp.route('/admin/analytics', methods=['GET', 'POST'])
 def analytics():
     if not _is_admin():
         return redirect(url_for('index'))
