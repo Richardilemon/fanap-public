@@ -27,9 +27,20 @@ FDR_DEFAULTS = {
     'hard':   {'default': 0.75, 'min': 0.5, 'max': 1.0},
 }
 
+# Default multipliers and bounds per price tier.
+# Premium default set to 0.92 to immediately reflect observed +1.10 bias
+# rather than starting at 1.0 and waiting many GWs for learning to catch up.
+PRICE_TIER_DEFAULTS = {
+    'premium': {'default': 0.92, 'min': 0.70, 'max': 1.05},
+    'mid':     {'default': 1.00, 'min': 0.85, 'max': 1.15},
+    'budget':  {'default': 1.00, 'min': 0.85, 'max': 1.15},
+}
+
 # Module-level cache for dynamic multipliers (avoids per-player DB calls)
 _multiplier_cache: Dict[str, float] = {}
 _multiplier_cache_time: float = 0
+_price_tier_cache: Dict[str, float] = {}
+_price_tier_cache_time: float = 0
 _CACHE_TTL = 300  # 5 minutes
 
 
@@ -88,6 +99,39 @@ def _price_tier(price: float) -> str:
         return 'mid'
     else:
         return 'premium'
+
+
+def _load_price_tier_cache():
+    """Refresh the price tier multiplier cache from DB."""
+    global _price_tier_cache, _price_tier_cache_time
+    try:
+        from scripts.utils.infer_season import infer_season
+        season = infer_season()
+        database_url = os.getenv("DATABASE_URL")
+        if not database_url:
+            return
+        conn = psycopg2.connect(database_url, sslmode='require')
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT price_tier, multiplier FROM price_tier_multipliers WHERE season = %s",
+                (season,)
+            )
+            _price_tier_cache = {row[0]: float(row[1]) for row in cursor.fetchall()}
+            _price_tier_cache_time = time.time()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.debug(f"Could not load price tier cache: {e}")
+
+
+def get_price_tier_multiplier(price: float) -> float:
+    """Get the current price tier multiplier (dynamic from DB, fallback to default)."""
+    global _price_tier_cache_time
+    if time.time() - _price_tier_cache_time > _CACHE_TTL:
+        _load_price_tier_cache()
+    tier = _price_tier(price)
+    return _price_tier_cache.get(tier, PRICE_TIER_DEFAULTS[tier]['default'])
 
 
 class PredictionFeedbackService:
@@ -179,17 +223,18 @@ class PredictionFeedbackService:
             predicted_total = 0.0
             is_dgw = len(player_fixtures) > 1
 
+            price = float(player.get('now_cost', 0)) / 10.0
+            pt_mult = get_price_tier_multiplier(price)
+
             for fdr in player_fixtures:
                 mult = _fdr_multiplier(fdr)
-                predicted_total += ppg * mult
+                predicted_total += ppg * mult * pt_mult
 
             # DGW fatigue factor (same as transfer_recommendations.py)
             if is_dgw:
                 games = len(player_fixtures)
                 dgw_multiplier = 1 + (games - 1) * 0.85
-                predicted_total = ppg * _fdr_multiplier(player_fixtures[0]) * dgw_multiplier
-
-            price = float(player.get('now_cost', 0)) / 10.0
+                predicted_total = ppg * _fdr_multiplier(player_fixtures[0]) * dgw_multiplier * pt_mult
             position = POSITIONS_MAP.get(player.get('element_type'), '???')
             primary_fdr = player_fixtures[0] if player_fixtures else 3
 
@@ -488,13 +533,68 @@ class PredictionFeedbackService:
                 }
                 logger.info(f"FDR {bracket}: {current} → {new_multiplier} (bias={bias}, adj={adjustment:.4f}, n={sample_size})")
 
+            # --- Price tier recalibration ---
+            price_tier_data = self.get_accuracy_by_price_tier(season, gameweeks=5)
+            tier_map = {'budget': 'budget', 'mid': 'mid', 'premium': 'premium'}
+
+            for row in price_tier_data:
+                # get_accuracy_by_price_tier returns price_tier as the raw value
+                tier = tier_map.get(row.get('price_tier'))
+                if not tier:
+                    continue
+
+                sample_size = int(row['sample_size'])
+                if sample_size < 20:  # lower threshold than FDR — fewer premium players
+                    logger.info(f"Price tier {tier}: only {sample_size} samples (need 20) — skipping")
+                    continue
+
+                bias = float(row['bias'])
+                defaults = PRICE_TIER_DEFAULTS[tier]
+
+                cursor.execute(
+                    "SELECT multiplier FROM price_tier_multipliers WHERE season = %s AND price_tier = %s",
+                    (season, tier)
+                )
+                db_row = cursor.fetchone()
+                current = float(db_row[0]) if db_row else defaults['default']
+
+                raw_adjustment = -bias * 0.02
+                adjustment = max(-0.05, min(0.05, raw_adjustment))
+                new_multiplier = max(defaults['min'], min(defaults['max'], round(current + adjustment, 3)))
+
+                if new_multiplier == current:
+                    logger.info(f"Price tier {tier}: no change needed (bias={bias}, mult={current})")
+                    continue
+
+                cursor.execute("""
+                    INSERT INTO price_tier_multipliers
+                        (season, price_tier, multiplier, previous_multiplier, bias_at_adjustment, sample_size, adjusted_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                    ON CONFLICT (season, price_tier) DO UPDATE SET
+                        multiplier = EXCLUDED.multiplier,
+                        previous_multiplier = EXCLUDED.previous_multiplier,
+                        bias_at_adjustment = EXCLUDED.bias_at_adjustment,
+                        sample_size = EXCLUDED.sample_size,
+                        adjusted_at = NOW()
+                """, (season, tier, new_multiplier, current, bias, sample_size))
+
+                changes[f'price_{tier}'] = {
+                    'previous': current,
+                    'new': new_multiplier,
+                    'adjustment': round(adjustment, 4),
+                    'bias': bias,
+                    'sample_size': sample_size,
+                }
+                logger.info(f"Price tier {tier}: {current} → {new_multiplier} (bias={bias}, adj={adjustment:.4f}, n={sample_size})")
+
             conn.commit()
         finally:
             conn.close()
 
-        # Invalidate cache so new values are picked up immediately
-        global _multiplier_cache_time
+        # Invalidate caches so new values are picked up immediately
+        global _multiplier_cache_time, _price_tier_cache_time
         _multiplier_cache_time = 0
+        _price_tier_cache_time = 0
 
         return changes
 
