@@ -50,6 +50,28 @@ def cached_data(key, fetch_func):
     return _shared_cached(key, fetch_func, ttl=300)
 
 
+def _fetch_penalty_takers() -> list:
+    """Return penalty takers for the current season, ordered by team."""
+    try:
+        import os
+        import psycopg2
+        from scripts.utils.infer_season import infer_season
+        season = infer_season()
+        conn = psycopg2.connect(os.getenv('DATABASE_URL'), sslmode='require')
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT team_name, player_name, confidence
+                FROM penalty_takers
+                WHERE season = %s AND priority = 1
+                ORDER BY team_name
+            """, (season,))
+            rows = cur.fetchall()
+        conn.close()
+        return [{'team': t, 'player': p, 'confidence': c} for t, p, c in rows]
+    except Exception:
+        return []
+
+
 def search_player_transfers(query: str) -> dict:
     """Search for a player and return their transfer activity data"""
     try:
@@ -463,6 +485,8 @@ def transfer_recommendations():
         if first_fix and first_fix.get('is_dgw'):
             rec_dgw_teams.add(team_data['short_name'])
 
+    penalty_takers_list = _shared_cached('penalty_takers_transfers', _fetch_penalty_takers, ttl=3600)
+
     return render_template(
         'transfer_recommendations.html',
         gameweek=current_gw,
@@ -471,6 +495,7 @@ def transfer_recommendations():
         dna_archetype=dna_archetype,
         archetype_description=archetype_desc,
         dgw_teams=rec_dgw_teams,
+        penalty_takers_list=penalty_takers_list,
         active_page='transfers'
     )
 

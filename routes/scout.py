@@ -886,6 +886,44 @@ def generate_algorithmic_response(query_type: str, user_message: str) -> str:
     return None  # Need AI for this query
 
 
+def get_knowledge_context(query_type: str) -> str:
+    """
+    Retrieve relevant FPL knowledge entries from the fpl_knowledge table.
+    Returns a formatted block to inject into the Claude system prompt, or '' on failure.
+    """
+    category_map = {
+        'transfer':      ['player_profile', 'team_breakdown'],
+        'differential':  ['player_profile', 'team_breakdown'],
+        'captain':       ['player_profile', 'chip_strategy'],
+        'fixture':       ['team_breakdown', 'general'],
+        'h2h':           ['general'],
+        'general':       ['general', 'common_mistakes'],
+    }
+    categories = category_map.get(query_type, ['general', 'common_mistakes'])
+
+    try:
+        import psycopg2 as _pg
+        conn = _pg.connect(os.getenv('DATABASE_URL'), sslmode='require')
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT title, content
+                FROM fpl_knowledge
+                WHERE category = ANY(%s::text[])
+                ORDER BY RANDOM()
+                LIMIT 8
+            """, (categories,))
+            rows = cur.fetchall()
+        conn.close()
+
+        if not rows:
+            return ''
+
+        entries = '\n'.join(f'- **{title}**: {content}' for title, content in rows)
+        return f"\n--- FPL KNOWLEDGE ---\n{entries}\n--- END KNOWLEDGE ---"
+    except Exception:
+        return ''
+
+
 def generate_ai_response(user_message: str, conversation_history: list) -> str:
     """
     Generate AI response - algorithms first, AI for synthesis only
@@ -907,6 +945,7 @@ def generate_ai_response(user_message: str, conversation_history: list) -> str:
     # Step 3: Need AI - build minimal context
     fpl_context = get_fpl_context()
     dna_context, herd_context = get_dna_and_herd_context()
+    knowledge_context = get_knowledge_context(query_type)
 
     has_team = session.get('fpl_team_id') is not None
 
@@ -944,7 +983,7 @@ RULES:
 --- FPL DATA ---
 {fpl_context}
 --- END DATA ---
-
+{knowledge_context}
 {"User has team connected. Give personalized advice." if has_team else "No team connected. Suggest /connect for personalized advice."}"""
 
     # Try Anthropic
@@ -1097,31 +1136,6 @@ def scout():
             {'role': 'assistant', 'content': initial_response}
         ]
 
-    # Penalty takers for UI panel (cached — GW-stable data)
-    penalty_takers_list = []
-    try:
-        from services.cache import cached as _cache
-        import psycopg2
-        from scripts.utils.infer_season import infer_season
-
-        def _fetch_penalty_takers():
-            season = infer_season()
-            conn = psycopg2.connect(os.getenv("DATABASE_URL"), sslmode="require")
-            with conn.cursor() as cur:
-                cur.execute("""
-                    SELECT team_name, player_name, confidence
-                    FROM penalty_takers
-                    WHERE season = %s AND priority = 1
-                    ORDER BY team_name
-                """, (season,))
-                rows = cur.fetchall()
-            conn.close()
-            return [{'team': t, 'player': p, 'confidence': c} for t, p, c in rows]
-
-        penalty_takers_list = _cache('penalty_takers_ui', _fetch_penalty_takers, ttl=3600)
-    except Exception as e:
-        logger.warning(f"[SCOUT] Could not load penalty takers for UI: {e}")
-
     return render_template(
         'scout.html',
         conversation=session.get('scout_history', []),
@@ -1132,7 +1146,6 @@ def scout():
         rival_name=rival_name,
         player1=player1,
         player2=player2,
-        penalty_takers_list=penalty_takers_list
     )
 
 
