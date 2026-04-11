@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Fanap: Press Conference Signals{% endblock %}
+{% block title %}Fanap: Team News{% endblock %}
 
 {% block content %}
 
@@ -26,14 +26,14 @@
     {# GW picker #}
     <div class="flex items-center gap-2">
         {% if gameweek > 1 %}
-        <a href="?gw={{ gameweek - 1 }}&signal={{ signal_filter }}"
+        <a href="?gw={{ gameweek - 1 }}"
            class="flex items-center justify-center size-8 rounded-lg bg-card-dark border border-border-dark text-gray-400 hover:text-white hover:border-primary/50 transition-colors">
             <span class="material-symbols-outlined text-[18px]">chevron_left</span>
         </a>
         {% endif %}
         <span class="text-white text-sm font-bold px-3 py-1.5 bg-card-dark border border-border-dark rounded-lg">GW{{ gameweek }}</span>
         {% if gameweek < current_gameweek %}
-        <a href="?gw={{ gameweek + 1 }}&signal={{ signal_filter }}"
+        <a href="?gw={{ gameweek + 1 }}"
            class="flex items-center justify-center size-8 rounded-lg bg-card-dark border border-border-dark text-gray-400 hover:text-white hover:border-primary/50 transition-colors">
             <span class="material-symbols-outlined text-[18px]">chevron_right</span>
         </a>
@@ -50,35 +50,63 @@
         {{ src.replace('_', ' ').title() }}: {{ count }}
     </span>
     {% endfor %}
-    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs text-primary font-medium">
-        {{ signals | length }} shown
-    </span>
 </div>
 {% endif %}
 
-{# ── Filter tabs ── #}
-<div class="flex flex-wrap gap-2 mt-6">
-    <a href="?gw={{ gameweek }}&signal=all"
-       class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border
-              {{ 'bg-primary/10 text-primary border-primary/30' if signal_filter == 'all' else 'bg-card-dark text-gray-400 border-border-dark hover:text-white hover:border-primary/30' }}">
-        All
-    </a>
-    {% for sig, meta in signal_meta.items() %}
-    <a href="?gw={{ gameweek }}&signal={{ sig }}"
-       class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border
-              {{ meta.badge if signal_filter == sig else 'bg-card-dark text-gray-400 border-border-dark hover:text-white hover:border-primary/30' }}">
-        {{ meta.label }}
-    </a>
-    {% endfor %}
+{# ── Unified filter bar ── #}
+<div class="mt-6 flex flex-col gap-3">
+    {# Row 1: search + active toggle #}
+    <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <div class="relative flex-1">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-[18px] pointer-events-none">search</span>
+            <input
+                id="news-search"
+                type="search"
+                placeholder="Search players…"
+                class="w-full bg-card-dark border border-border-dark rounded-lg pl-9 pr-4 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-primary/50 transition-colors"
+                autocomplete="off"
+            />
+        </div>
+        {# Active players toggle #}
+        <label class="flex items-center gap-2.5 cursor-pointer shrink-0 select-none px-3 py-2 rounded-lg bg-card-dark border border-border-dark hover:border-primary/30 transition-colors">
+            <div class="relative">
+                <input type="checkbox" id="active-toggle" class="sr-only peer" checked />
+                <div class="w-9 h-5 bg-white/10 peer-checked:bg-primary/70 rounded-full transition-colors"></div>
+                <div class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform peer-checked:translate-x-4"></div>
+            </div>
+            <span class="text-sm text-gray-300 peer-checked:text-white font-medium">Active players only</span>
+        </label>
+    </div>
+
+    {# Row 2: signal pills + count #}
+    <div class="flex flex-wrap items-center gap-2">
+        <button
+            data-signal="all"
+            class="signal-pill px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border bg-primary/10 text-primary border-primary/30"
+        >All</button>
+        {% for sig, meta in signal_meta.items() %}
+        <button
+            data-signal="{{ sig }}"
+            class="signal-pill px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border bg-card-dark text-gray-400 border-border-dark hover:text-white hover:border-primary/30"
+        >{{ meta.label }}</button>
+        {% endfor %}
+
+        <span id="result-count" class="ml-auto text-xs text-text-secondary shrink-0"></span>
+    </div>
 </div>
 
 {# ── Signals grid ── #}
-<div class="mt-6">
+<div id="signals-grid" class="mt-6">
     {% if signals %}
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3" id="cards-container">
         {% for s in signals %}
         {% set meta = signal_meta.get(s.signal, {'label': s.signal, 'icon': 'info', 'bg': 'bg-white/5', 'border': 'border-border-dark', 'text': 'text-gray-400', 'badge': 'bg-white/10 text-gray-300 border border-white/10'}) %}
-        <div class="rounded-xl border {{ meta.border }} {{ meta.bg }} p-4 flex flex-col gap-3">
+        <div
+            class="signal-card rounded-xl border {{ meta.border }} {{ meta.bg }} p-4 flex flex-col gap-3"
+            data-signal="{{ s.signal }}"
+            data-player="{{ s.player_name | lower }}"
+            data-active="{{ 'true' if s.player_name | lower in active_player_names else 'false' }}"
+        >
             {# Player name + signal badge #}
             <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2">
@@ -109,6 +137,13 @@
         {% endfor %}
     </div>
 
+    {# Empty state (shown when JS filters everything out) #}
+    <div id="empty-state" class="hidden flex flex-col items-center justify-center py-20 text-center">
+        <span class="material-symbols-outlined text-gray-600 text-5xl mb-4">search_off</span>
+        <p class="text-gray-400 font-medium">No players match your filters</p>
+        <p class="text-gray-600 text-sm mt-1">Try adjusting your search or filter settings</p>
+    </div>
+
     {% else %}
     <div class="flex flex-col items-center justify-center py-20 text-center">
         <span class="material-symbols-outlined text-gray-600 text-5xl mb-4">newspaper</span>
@@ -117,5 +152,87 @@
     </div>
     {% endif %}
 </div>
+
+{# ── Client-side filter data + logic ── #}
+<script>
+(function () {
+    const ACTIVE_NAMES = new Set({{ active_player_names | tojson }});
+
+    const searchInput   = document.getElementById('news-search');
+    const activeToggle  = document.getElementById('active-toggle');
+    const cards         = Array.from(document.querySelectorAll('.signal-card'));
+    const countEl       = document.getElementById('result-count');
+    const emptyState    = document.getElementById('empty-state');
+    const cardsContainer = document.getElementById('cards-container');
+    const pills         = Array.from(document.querySelectorAll('.signal-pill'));
+
+    let activeSignal = 'all';
+
+    function applyFilters() {
+        const query       = (searchInput ? searchInput.value : '').toLowerCase().trim();
+        const activeOnly  = activeToggle ? activeToggle.checked : false;
+
+        let visible = 0;
+
+        cards.forEach(function (card) {
+            const playerName = card.dataset.player || '';
+            const signal     = card.dataset.signal || '';
+            const isActive   = card.dataset.active === 'true';
+
+            const matchesSearch = !query || playerName.includes(query);
+            const matchesSignal = activeSignal === 'all' || signal === activeSignal;
+            const matchesActive = !activeOnly || isActive;
+
+            if (matchesSearch && matchesSignal && matchesActive) {
+                card.classList.remove('hidden');
+                visible++;
+            } else {
+                card.classList.add('hidden');
+            }
+        });
+
+        // Update count
+        if (countEl) {
+            countEl.textContent = visible + (visible === 1 ? ' player' : ' players');
+        }
+
+        // Toggle empty state
+        if (emptyState && cardsContainer) {
+            if (visible === 0 && cards.length > 0) {
+                emptyState.classList.remove('hidden');
+                cardsContainer.classList.add('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                cardsContainer.classList.remove('hidden');
+            }
+        }
+    }
+
+    // Pill click — single select
+    pills.forEach(function (pill) {
+        pill.addEventListener('click', function () {
+            activeSignal = pill.dataset.signal;
+            pills.forEach(function (p) {
+                p.className = 'signal-pill px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border bg-card-dark text-gray-400 border-border-dark hover:text-white hover:border-primary/30';
+            });
+            pill.className = 'signal-pill px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border bg-primary/10 text-primary border-primary/30';
+            applyFilters();
+        });
+    });
+
+    // Search input
+    if (searchInput) {
+        searchInput.addEventListener('input', applyFilters);
+    }
+
+    // Active toggle
+    if (activeToggle) {
+        activeToggle.addEventListener('change', applyFilters);
+    }
+
+    // Run on load to apply active-only default
+    applyFilters();
+}());
+</script>
 
 {% endblock %}

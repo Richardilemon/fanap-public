@@ -21,10 +21,41 @@ def _get_current_gw(season):
         return 30
 
 
+def _is_premium_user() -> bool:
+    """Check if the current session has an active premium or free trial subscription."""
+    try:
+        from services.subscription_service import get_subscription_service, PREMIUM_PLANS
+        user_id = session.get('user_id')
+        if not user_id:
+            return False
+        sub = get_subscription_service().get_user_subscription(user_id)
+        return bool(sub and sub.get('plan') in PREMIUM_PLANS)
+    except Exception:
+        return False
+
+
+def _get_active_player_names() -> list:
+    """
+    Return sorted list of lowercased web_names for FPL players with >= 450 minutes.
+    Falls back to empty list on any error (filter toggle will show all in that case).
+    """
+    try:
+        from scripts.fpl_api_client import FPLAPIClient
+        bootstrap = FPLAPIClient()._make_request('bootstrap-static') or {}
+        return sorted(
+            e['web_name'].lower()
+            for e in bootstrap.get('elements', [])
+            if (e.get('minutes') or 0) >= 450
+        )
+    except Exception:
+        return []
+
+
 @press_conferences_bp.route('/press-conferences')
 def press_conferences():
-    if not session.get('is_admin'):
-        return redirect(url_for('index'))
+    if not session.get('is_admin') and not _is_premium_user():
+        return redirect(url_for('subscription.pricing'))
+
     season = infer_season()
     current_gw = _get_current_gw(season)
 
@@ -34,28 +65,25 @@ def press_conferences():
     except (TypeError, ValueError):
         gw = current_gw
 
-    signal_filter = request.args.get('signal', 'all')
-
     pc_service = get_press_conference_service()
     raw = pc_service.get_signals(gw, season, min_confidence=0.0)
 
-    # Convert to list and attach player_name
-    signals = []
-    for player_name, info in raw.items():
-        row = {
+    # Build full signal list — all filtering happens client-side
+    signals = [
+        {
             'player_name': player_name,
             'signal': info['signal'],
             'confidence': info['confidence'],
             'quote': info.get('quote') or '',
         }
-        signals.append(row)
+        for player_name, info in raw.items()
+    ]
 
-    # Filter by signal type
-    if signal_filter != 'all':
-        signals = [s for s in signals if s['signal'] == signal_filter]
-
-    # Sort: highest confidence first
+    # Sort: highest confidence first (initial render order)
     signals.sort(key=lambda s: s['confidence'], reverse=True)
+
+    # Active player names for client-side filtering
+    active_player_names = _get_active_player_names()
 
     # Source breakdown for the header
     source_counts = {}
@@ -77,7 +105,7 @@ def press_conferences():
         'press_conferences.html',
         active_page='press_conferences',
         signals=signals,
-        signal_filter=signal_filter,
+        active_player_names=active_player_names,
         gameweek=gw,
         current_gameweek=current_gw,
         season=season,
