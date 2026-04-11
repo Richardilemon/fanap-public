@@ -340,14 +340,16 @@ def _get_cached_gw_context():
                         # (can lag 1-2 days). Also treat as finished if deadline has
                         # passed and FPL has marked a next GW as is_next.
                         gw_finished = event.get('finished', False)
-                        if not gw_finished:
+                        # Don't override: if FPL says this GW is still current, it's
+                        # live (matches in progress) even if the deadline has passed.
+                        if not gw_finished and not event.get('is_current', False):
                             deadline_str = event.get('deadline_time', '')
                             if deadline_str:
                                 try:
                                     dl = datetime.fromisoformat(deadline_str.replace('Z', '+00:00'))
                                     if datetime.now(dl.tzinfo) > dl:
-                                        # Deadline passed — mark as finished if any
-                                        # subsequent event is marked is_next
+                                        # Deadline passed and GW is no longer current —
+                                        # mark as finished if a next GW is queued
                                         gw_finished = any(
                                             e.get('is_next') for e in bootstrap.get('events', [])
                                         )
