@@ -520,6 +520,22 @@ class TransferRecommendationService:
         positions_map = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
         pos_to_element_type = {'GK': 1, 'DEF': 2, 'MID': 3, 'FWD': 4}
 
+        # Build opponent defensive strength map: short_name → {home, away}
+        # Lower strength = harder defence (bootstrap scale ~1000–1400)
+        team_defence_map = {
+            t['short_name']: {
+                'home': t.get('strength_defence_home', 1200),
+                'away': t.get('strength_defence_away', 1200),
+            }
+            for t in bootstrap.get('teams', [])
+            if t.get('short_name')
+        }
+        all_strengths = [
+            v for t in team_defence_map.values() for v in (t['home'], t['away'])
+        ]
+        min_strength = min(all_strengths) if all_strengths else 1000
+        max_strength = max(all_strengths) if all_strengths else 1400
+
         element_type = pos_to_element_type.get(position)
         if not element_type:
             return []
@@ -579,14 +595,40 @@ class TransferRecommendationService:
             dgw_count = sum(1 for f in fixtures[:5] if f.get('fixture_count', 1) > 1)
             if dgw_count:
                 fixture_score = min(25, fixture_score * (1 + dgw_count * 0.15))
+
+            # Opponent defensive strength modifier (±5 points)
+            strength_modifiers = []
+            for fix in fixtures[:5]:
+                opp = fix.get('opponent', '')
+                venue = fix.get('venue', '')
+                opp_defence = team_defence_map.get(opp)
+                if not opp_defence or max_strength == min_strength:
+                    continue
+                # If player's team is home (venue='H'), opponent is away → use their away defence strength
+                if venue == 'H':
+                    opp_strength = opp_defence['away']
+                elif venue == 'A':
+                    opp_strength = opp_defence['home']
+                else:
+                    # DGW or unknown — use average
+                    opp_strength = (opp_defence['home'] + opp_defence['away']) / 2
+                # Normalise: 1.0 = easiest opponent, 0.0 = hardest
+                norm_strength = (max_strength - opp_strength) / (max_strength - min_strength)
+                strength_modifiers.append((norm_strength - 0.5) * 10)  # -5 to +5
+
+            avg_strength_modifier = sum(strength_modifiers) / len(strength_modifiers) if strength_modifiers else 0
+            avg_strength_modifier = max(-5, min(5, avg_strength_modifier))
+            fixture_score = max(0, fixture_score + avg_strength_modifier)
+
             fixture_weight = dna_modifiers.get('fixture_weight', 1.0)
             weighted_fixture_score = fixture_score * fixture_weight
             dgw_note = f", {dgw_count} DGW" if dgw_count else ""
+            strength_note = f" | Opp def: {avg_strength_modifier:+.1f}" if avg_strength_modifier != 0 else ""
             factors.append(RecommendationFactor(
                 name='fixtures',
                 value=avg_fdr,
                 weight=fixture_weight,
-                description=f"Avg FDR: {avg_fdr:.1f}{dgw_note}"
+                description=f"Avg FDR: {avg_fdr:.1f}{dgw_note}{strength_note}"
             ))
 
             # Value score (0-15 points) - points per million
@@ -646,6 +688,24 @@ class TransferRecommendationService:
                         description=f"Ceiling: {ceiling:.0f} pts | Blank risk: {p_blank:.0%}"
                     ))
 
+            # Rotation risk penalty (same estimation as OUT scoring — avg mins from total_points proxy)
+            rotation_penalty = 0.0
+            minutes = player.get('minutes', 0)
+            total_points_val = player.get('total_points', 0)
+            if total_points_val > 0:
+                estimated_games = max(1, total_points_val / 5)
+                avg_minutes = minutes / estimated_games
+            else:
+                avg_minutes = 90  # Assume full if no data
+            if avg_minutes < 70:
+                rotation_penalty = max(0, ((90 - avg_minutes) / 90) * 10)
+                factors.append(RecommendationFactor(
+                    name='rotation',
+                    value=avg_minutes,
+                    weight=1.0,
+                    description=f"Rotation risk: avg {avg_minutes:.0f} mins/game"
+                ))
+
             # Calculate total IN score (higher = better to buy)
             in_score = (
                 weighted_form_score +
@@ -655,7 +715,8 @@ class TransferRecommendationService:
                 ownership_score +
                 pk_bonus +
                 ceiling_bonus -
-                blank_penalty
+                blank_penalty -
+                rotation_penalty
             )
             in_score = max(0, min(100, in_score))
 
@@ -680,14 +741,16 @@ class TransferRecommendationService:
         return candidates[:10]  # Top 10 per position
 
     def _calculate_predicted_points(self, player: Dict, fixtures: List[Dict]) -> float:
-        """Calculate predicted points based on PPG × FDR multiplier, with DGW bonus"""
+        """Calculate predicted points based on PPG × FDR multiplier × price tier multiplier, with DGW bonus"""
         form = float(player.get('form', 0))
         if not form or not fixtures:
             return 0
 
-        from services.prediction_feedback import get_fdr_multiplier
+        from services.prediction_feedback import get_fdr_multiplier, get_price_tier_multiplier
 
         ppg = form  # Form is essentially PPG over recent games
+        price = player.get('now_cost', 0) / 10
+        pt_mult = get_price_tier_multiplier(price)
         predicted_total = 0
 
         for fix in fixtures:
@@ -699,9 +762,9 @@ class TransferRecommendationService:
             # Apply a 0.85 factor per extra game to account for fatigue/rotation risk
             if games > 1:
                 dgw_multiplier = 1 + (games - 1) * 0.85
-                predicted_total += ppg * multiplier * dgw_multiplier
+                predicted_total += ppg * multiplier * pt_mult * dgw_multiplier
             else:
-                predicted_total += ppg * multiplier
+                predicted_total += ppg * multiplier * pt_mult
 
         return predicted_total
 

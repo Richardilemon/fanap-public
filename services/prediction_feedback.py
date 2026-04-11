@@ -226,15 +226,13 @@ class PredictionFeedbackService:
             price = float(player.get('now_cost', 0)) / 10.0
             pt_mult = get_price_tier_multiplier(price)
 
-            for fdr in player_fixtures:
-                mult = _fdr_multiplier(fdr)
-                predicted_total += ppg * mult * pt_mult
+            predicted_total = sum(ppg * _fdr_multiplier(fdr) * pt_mult for fdr in player_fixtures)
 
-            # DGW fatigue factor (same as transfer_recommendations.py)
+            # DGW fatigue factor: scale the correctly-summed total rather than overwriting it
             if is_dgw:
                 games = len(player_fixtures)
                 dgw_multiplier = 1 + (games - 1) * 0.85
-                predicted_total = ppg * _fdr_multiplier(player_fixtures[0]) * dgw_multiplier * pt_mult
+                predicted_total *= dgw_multiplier / games
             position = POSITIONS_MAP.get(player.get('element_type'), '???')
             primary_fdr = player_fixtures[0] if player_fixtures else 3
 
