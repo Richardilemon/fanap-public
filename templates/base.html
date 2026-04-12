@@ -255,21 +255,35 @@
                 </a>
                 {% if team_connected %}
                 <a href="{{ url_for('settings.profile') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
-                    <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center">
+                    <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center shrink-0">
                         <span class="text-primary text-sm font-bold">{{ manager_name[:2] | upper if manager_name else 'FP' }}</span>
                     </div>
                     <div class="flex-1 min-w-0">
-                        <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                        <div class="flex items-center gap-1.5">
+                            <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                            {% if is_premium %}
+                            <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/20 text-primary border border-primary/30 leading-none">PRO</span>
+                            {% elif trial_days_remaining is not none %}
+                            <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 leading-none">TRIAL</span>
+                            {% endif %}
+                        </div>
                         <p class="text-xs text-gray-500 truncate">{{ team_name or 'Season ' ~ season }}</p>
                     </div>
                 </a>
                 {% else %}
                 <a href="{{ url_for('my_team.connect') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
-                    <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center">
+                    <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
                     </div>
-                    <div>
-                        <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                            {% if is_premium %}
+                            <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/20 text-primary border border-primary/30 leading-none">PRO</span>
+                            {% elif trial_days_remaining is not none %}
+                            <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 leading-none">TRIAL</span>
+                            {% endif %}
+                        </div>
                         <p class="text-xs text-gray-600">Season {{ season }}</p>
                     </div>
                 </a>
@@ -379,21 +393,35 @@
                     </a>
                     {% if team_connected %}
                     <a href="{{ url_for('settings.profile') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
-                        <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center">
+                        <div class="bg-primary/20 rounded-full size-9 flex items-center justify-center shrink-0">
                             <span class="text-primary text-sm font-bold">{{ manager_name[:2] | upper if manager_name else 'FP' }}</span>
                         </div>
                         <div class="flex-1 min-w-0">
-                            <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                            <div class="flex items-center gap-1.5">
+                                <p class="text-sm font-bold text-white font-condensed truncate group-hover:text-primary transition-colors">{{ manager_name or 'FPL Manager' }}</p>
+                                {% if is_premium %}
+                                <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/20 text-primary border border-primary/30 leading-none">PRO</span>
+                                {% elif trial_days_remaining is not none %}
+                                <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 leading-none">TRIAL</span>
+                                {% endif %}
+                            </div>
                             <p class="text-xs text-gray-500 truncate">{{ team_name or 'Season ' ~ season }}</p>
                         </div>
                     </a>
                     {% else %}
                     <a href="{{ url_for('my_team.connect') }}" class="pt-4 border-t border-border-dark flex items-center gap-3 px-2 hover:bg-white/5 rounded-lg py-2 transition-colors group">
-                        <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center">
+                        <div class="bg-gray-700 rounded-full size-9 flex items-center justify-center shrink-0">
                             <span class="material-symbols-outlined text-gray-400 text-lg">person</span>
                         </div>
-                        <div>
-                            <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <p class="text-sm font-medium text-gray-400 group-hover:text-white transition-colors">Connect FPL Team</p>
+                                {% if is_premium %}
+                                <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/20 text-primary border border-primary/30 leading-none">PRO</span>
+                                {% elif trial_days_remaining is not none %}
+                                <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 leading-none">TRIAL</span>
+                                {% endif %}
+                            </div>
                             <p class="text-xs text-gray-600">Season {{ season }}</p>
                         </div>
                     </a>

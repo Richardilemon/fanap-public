@@ -190,6 +190,58 @@
             {% endif %}
         </div>
 
+        <!-- Subscription Status -->
+        <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
+            <h3 class="text-white font-condensed font-bold text-base mb-4 flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary">workspace_premium</span>
+                Subscription
+            </h3>
+            {% if is_premium %}
+            <div class="flex items-center gap-3 p-3 bg-primary/10 border border-primary/20 rounded-lg mb-4">
+                <span class="material-symbols-outlined text-primary">verified</span>
+                <div>
+                    <p class="text-white font-medium text-sm">Premium
+                        {% if subscription and subscription.is_early_adopter %}
+                        <span class="ml-1 text-[10px] font-bold bg-primary/20 text-primary border border-primary/30 px-1.5 py-0.5 rounded">Early Adopter</span>
+                        {% endif %}
+                    </p>
+                    <p class="text-gray-400 text-xs capitalize">{{ subscription.billing_cycle or 'monthly' }} plan</p>
+                </div>
+            </div>
+            {% if subscription and subscription.expires_at %}
+            <div class="text-xs text-gray-500 mb-4">
+                Renews <span class="text-gray-300">{{ subscription.expires_at.strftime('%d %b %Y') }}</span>
+            </div>
+            {% endif %}
+            {% elif trial_days_remaining is not none %}
+            <div class="flex items-center gap-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg mb-4">
+                <span class="material-symbols-outlined text-amber-400">timer</span>
+                <div>
+                    <p class="text-white font-medium text-sm">Free Trial</p>
+                    <p class="text-amber-400 text-xs font-medium">
+                        {% if trial_days_remaining == 0 %}Expires today{% elif trial_days_remaining == 1 %}1 day remaining{% else %}{{ trial_days_remaining }} days remaining{% endif %}
+                    </p>
+                </div>
+            </div>
+            <a href="/pricing" class="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-primary text-black font-bold text-sm hover:bg-primary/90 transition-colors">
+                <span class="material-symbols-outlined text-sm">upgrade</span>
+                Upgrade to Premium
+            </a>
+            {% else %}
+            <div class="flex items-center gap-3 p-3 bg-gray-500/10 border border-gray-500/20 rounded-lg mb-4">
+                <span class="material-symbols-outlined text-gray-500">lock</span>
+                <div>
+                    <p class="text-white font-medium text-sm">Free</p>
+                    <p class="text-gray-400 text-xs">Limited access</p>
+                </div>
+            </div>
+            <a href="/pricing" class="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-primary text-black font-bold text-sm hover:bg-primary/90 transition-colors">
+                <span class="material-symbols-outlined text-sm">upgrade</span>
+                View Plans
+            </a>
+            {% endif %}
+        </div>
+
         <!-- About -->
         <div class="bg-card-dark border border-border-dark rounded-xl p-5 shadow-lg">
             <h3 class="text-white font-condensed font-bold text-base mb-4 flex items-center gap-2">
