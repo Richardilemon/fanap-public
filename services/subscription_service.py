@@ -27,7 +27,7 @@ FREE_TRIAL_DAYS = 30
 PLAN_PRICES = {
     'free':             {'monthly': 0,   'yearly': 0},
     'gw_pass':          {'once': 100},                      # $1.00 / 48h
-    'premium_early':    {'monthly': 100, 'yearly': 2700},   # $1/mo, $27/yr
+    'premium_early':    {'monthly': 200, 'yearly': 2200},   # $2/mo, $22/yr
     'premium_regular':  {'monthly': 300, 'yearly': 2700},   # $3/mo, $27/yr
 }
 
