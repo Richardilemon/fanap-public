@@ -54,6 +54,7 @@ def pricing():
         early_adopter_limit=EARLY_ADOPTER_LIMIT,
         has_crypto=crypto_svc.is_configured,
         plan_prices=PLAN_PRICES,
+        supported_cryptos=SUPPORTED_CURRENCIES,
     )
 
 
