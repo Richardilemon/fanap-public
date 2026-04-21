@@ -139,6 +139,7 @@
                 Full Analysis
             </a>
             <form action="{{ url_for('my_team.watchlist_add_by_name') }}" method="POST" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="player_name" value="{{ p.name }}">
                 <button type="submit" class="px-4 py-2 bg-white/10 text-gray-300 rounded-lg text-sm font-medium hover:bg-white/20 transition-colors flex items-center gap-1">
                     <span class="material-symbols-outlined text-sm">bookmark_add</span>
@@ -346,12 +347,14 @@
                                 <div class="flex items-center justify-end gap-1">
                                     {% if player.in_watchlist and player.player_id %}
                                     <form action="{{ url_for('my_team.watchlist_remove', player_id=player.player_id) }}" method="POST" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="text-green-500 hover:text-red-400 transition-colors p-1" title="In watchlist - click to remove">
                                             <span class="material-symbols-outlined text-[18px]">bookmark_added</span>
                                         </button>
                                     </form>
                                     {% else %}
                                     <form action="{{ url_for('my_team.watchlist_add_by_name') }}" method="POST" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="player_name" value="{{ player.player_name }}">
                                         <button type="submit" class="text-gray-600 hover:text-primary transition-colors p-1" title="Add to watchlist">
                                             <span class="material-symbols-outlined text-[18px]">bookmark_add</span>
@@ -392,12 +395,14 @@
                             <span class="text-white font-bold text-sm">£{{ diff.current_price }}m</span>
                             {% if diff.in_watchlist and diff.player_id %}
                             <form action="{{ url_for('my_team.watchlist_remove', player_id=diff.player_id) }}" method="POST" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="text-green-500 hover:text-red-400 transition-colors" title="In watchlist - click to remove">
                                     <span class="material-symbols-outlined text-[16px]">bookmark_added</span>
                                 </button>
                             </form>
                             {% else %}
                             <form action="{{ url_for('my_team.watchlist_add_by_name') }}" method="POST" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="player_name" value="{{ diff.player_name }}">
                                 <button type="submit" class="text-gray-600 hover:text-primary transition-colors" title="Add to watchlist">
                                     <span class="material-symbols-outlined text-[16px]">bookmark_add</span>

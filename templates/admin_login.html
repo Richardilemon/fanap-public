@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Admin Login - Fanap{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-center min-h-[60vh]">
+    <form method="POST" action="{{ url_for('admin.login') }}"
+          class="w-full max-w-sm bg-card-dark border border-border-dark rounded-lg p-6 flex flex-col gap-4"
+          autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <h1 class="text-xl font-condensed uppercase tracking-tight">Admin Login</h1>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, msg in messages %}
+                <div class="text-sm rounded px-3 py-2
+                            {% if category == 'error' %}bg-red-500/10 text-red-400 border border-red-500/20
+                            {% else %}bg-primary/10 text-text-secondary border border-primary/20{% endif %}">
+                    {{ msg }}
+                </div>
+            {% endfor %}
+        {% endwith %}
+
+        <label class="flex flex-col gap-1 text-sm">
+            <span class="text-text-secondary">Admin key</span>
+            <input type="password" name="key" required
+                   autocomplete="new-password"
+                   class="bg-background-dark border border-border-dark rounded px-3 py-2 text-sm focus:border-primary outline-none">
+        </label>
+
+        <button type="submit"
+                class="bg-primary hover:bg-primary-hover text-white rounded py-2 text-sm font-medium">
+            Sign in
+        </button>
+    </form>
+</div>
+{% endblock %}

@@ -21,10 +21,42 @@ if os.getenv('SENTRY_DSN'):
         traces_sample_rate=0.1,
     )
 
-_secret_key = os.getenv('FLASK_SECRET_KEY')
-if not _secret_key and os.environ.get('FLASK_ENV') == 'production':
-    raise RuntimeError("FLASK_SECRET_KEY must be set in production")
-app.config['SECRET_KEY'] = _secret_key or 'dev-secret-key-local-only'
+# FLASK_SECRET_KEY is required. For local dev without a persisted value,
+# set FLASK_DEV_SECRET_KEY=1 to auto-generate an ephemeral key (sessions will
+# be invalidated on every restart — that's intentional).
+_WEAK_SECRETS = {'', 'dev-secret-key-local-only', 'changeme', 'secret', 'test'}
+_secret_key = os.getenv('FLASK_SECRET_KEY', '').strip()
+if _secret_key in _WEAK_SECRETS:
+    _secret_key = ''
+if not _secret_key:
+    if os.environ.get('FLASK_DEV_SECRET_KEY') == '1':
+        import secrets as _secrets_mod
+        _secret_key = _secrets_mod.token_urlsafe(48)
+        import logging as _logging
+        _logging.getLogger(__name__).warning(
+            "FLASK_SECRET_KEY not set; generated ephemeral dev key. "
+            "Sessions will not persist across restarts."
+        )
+    else:
+        raise RuntimeError(
+            "FLASK_SECRET_KEY is required (min 32 chars, not a known dev value). "
+            "For local development, set FLASK_DEV_SECRET_KEY=1 to auto-generate one."
+        )
+if len(_secret_key) < 32:
+    raise RuntimeError("FLASK_SECRET_KEY must be at least 32 characters")
+app.config['SECRET_KEY'] = _secret_key
+
+# Session cookie hardening
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# Secure cookies in production (behind HTTPS); off for local dev.
+app.config['SESSION_COOKIE_SECURE'] = os.environ.get('FLASK_ENV') == 'production'
+
+# CSRF protection — applies to every unsafe-method route by default.
+# Signature-verified webhook endpoints are exempted below via csrf.exempt().
+from flask_wtf.csrf import CSRFProtect
+app.config['WTF_CSRF_TIME_LIMIT'] = None  # token valid for session lifetime
+csrf = CSRFProtect(app)
 
 # Register blueprints
 from routes.league import league_bp
@@ -58,6 +90,12 @@ app.register_blueprint(legal_bp)
 app.register_blueprint(onboarding_bp)
 app.register_blueprint(captain_bp)
 app.register_blueprint(recap_bp)
+
+# Exempt webhook endpoints from CSRF — these are verified by HMAC signature
+# and must be callable by Paystack / NOWPayments without any session cookie.
+from routes.subscription import paystack_webhook, nowpayments_webhook
+csrf.exempt(paystack_webhook)
+csrf.exempt(nowpayments_webhook)
 
 # ---- Analytics tracking paths to skip ----
 _ANALYTICS_SKIP_PREFIXES = ('/static/', '/api/', '/admin/')
@@ -497,10 +535,10 @@ def task_status(task_id):
 
 
 if __name__ == '__main__':
-    is_production = os.environ.get('FLASK_ENV') == 'production'
-    
+    # Debug is opt-in only; never default-on. In production, Gunicorn is used
+    # and this block does not run.
     app.run(
-        debug=not is_production,
-        host='0.0.0.0',
+        debug=os.environ.get('FLASK_DEBUG') == '1',
+        host=os.environ.get('FLASK_HOST', '127.0.0.1'),
         port=int(os.environ.get('PORT', 5001))
     )

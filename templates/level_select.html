@@ -60,6 +60,7 @@
         </div>
 
         <form action="{{ url_for('onboarding.set_level') }}" method="POST" id="level-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
 
                 <!-- Beginner -->

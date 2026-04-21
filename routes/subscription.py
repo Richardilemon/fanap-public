@@ -143,13 +143,41 @@ def paystack_callback():
         flash('Payment verification failed. Please try again.', 'error')
         return redirect(url_for('subscription.pricing'))
 
+    sub_svc = get_subscription_service()
+
+    # Idempotency: if this reference was already processed, don't double-activate.
+    existing_payment = sub_svc.get_payment_by_reference(reference)
+    if existing_payment and existing_payment.get('status') == 'success':
+        logger.info(f"Paystack reference {reference} already processed; skipping")
+        flash('Payment already applied to your account.', 'info')
+        return redirect(url_for('dashboard'))
+
     # Get pending payment info
     pending = session.pop('pending_payment', {})
     plan = pending.get('plan', 'premium_regular')
     billing_cycle = pending.get('billing_cycle', 'monthly')
     email = pending.get('email', result.get('customer', {}).get('email', ''))
+    expected_cents = int(pending.get('amount_cents') or 0)
 
-    sub_svc = get_subscription_service()
+    # Verify Paystack reported amount matches the intended plan price. Paystack
+    # echoes the amount we initialized — this guards against session tampering
+    # and Paystack-side modification.
+    try:
+        actual_cents = int(result.get('amount', 0) or 0)
+    except (TypeError, ValueError):
+        actual_cents = 0
+
+    if expected_cents <= 0 or actual_cents < expected_cents:
+        logger.error(
+            f"Paystack amount mismatch: reference={reference}, "
+            f"expected={expected_cents}, got={actual_cents}"
+        )
+        flash(
+            'Payment amount verification failed. '
+            'Please contact support with your reference number.',
+            'error'
+        )
+        return redirect(url_for('subscription.pricing'))
 
     # Ensure we have a user_id
     user_id = session.get('user_id')
@@ -182,7 +210,7 @@ def paystack_callback():
     # Record payment
     sub_svc.record_payment(
         user_id=user_id,
-        amount_cents=result.get('amount', 0),
+        amount_cents=actual_cents,
         currency=result.get('currency', 'USD'),
         provider='paystack',
         provider_reference=reference,
@@ -314,11 +342,59 @@ def crypto_status(payment_id):
 
 
 def _activate_crypto_subscription(pending: dict, crypto_result: dict):
-    """Activate subscription after confirmed crypto payment."""
+    """Activate subscription after confirmed crypto payment.
+
+    Defense-in-depth against underpayment and replay:
+    - Verifies actually_paid >= pay_amount (crypto-level underpayment check).
+    - Verifies NOWPayments-reported price_amount >= intended plan price
+      (fiat-level check that the invoice wasn't re-priced).
+    - Idempotent via provider_reference (payment_id) lookup.
+    """
     sub_svc = get_subscription_service()
     email = pending.get('email', '')
     plan = pending.get('plan', 'premium_regular')
     billing_cycle = pending.get('billing_cycle', 'monthly')
+    payment_id_str = str(crypto_result.get('payment_id', '') or '')
+
+    # ---- Idempotency guard ----
+    if payment_id_str:
+        existing = sub_svc.get_payment_by_reference(payment_id_str)
+        if existing and existing.get('status') == 'success':
+            logger.info(
+                f"Crypto payment {payment_id_str} already processed; skipping activation"
+            )
+            return
+
+    # ---- Crypto-level underpayment check ----
+    try:
+        actually_paid = float(crypto_result.get('actually_paid') or 0)
+        pay_amount = float(crypto_result.get('pay_amount') or 0)
+    except (TypeError, ValueError):
+        logger.error(f"Invalid crypto amount fields in {payment_id_str}: {crypto_result}")
+        return
+
+    # 0.5% tolerance for fee/rounding dust. pay_amount must be > 0 to mean anything.
+    if pay_amount <= 0 or actually_paid < pay_amount * 0.995:
+        logger.warning(
+            f"Crypto underpayment: payment_id={payment_id_str}, "
+            f"paid={actually_paid}, expected={pay_amount}"
+        )
+        return
+
+    # ---- Fiat-level verification ----
+    expected_cents = int(pending.get('amount_cents') or 0)
+    try:
+        fiat_paid_cents = int(round(float(crypto_result.get('price_amount') or 0) * 100))
+    except (TypeError, ValueError):
+        logger.error(f"Invalid price_amount in {payment_id_str}: {crypto_result}")
+        return
+
+    if expected_cents <= 0 or fiat_paid_cents < expected_cents:
+        logger.error(
+            f"Crypto fiat mismatch: payment_id={payment_id_str}, "
+            f"paid_cents={fiat_paid_cents}, expected={expected_cents}"
+        )
+        return
 
     user_id = session.get('user_id')
     if not user_id:
@@ -344,10 +420,10 @@ def _activate_crypto_subscription(pending: dict, crypto_result: dict):
 
     sub_svc.record_payment(
         user_id=user_id,
-        amount_cents=pending.get('amount_cents', 0),
+        amount_cents=fiat_paid_cents,
         currency='USD',
         provider='crypto_nowpayments',
-        provider_reference=str(crypto_result.get('payment_id', '')),
+        provider_reference=payment_id_str,
         provider_data=crypto_result,
         subscription_id=sub_id,
         crypto_currency=crypto_result.get('pay_currency'),

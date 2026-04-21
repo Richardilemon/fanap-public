@@ -1068,6 +1068,15 @@ def refresh_team():
     return redirect(url_for('my_team.my_team'))
 
 
+def _client_ip() -> str:
+    """Best-effort client IP. X-Forwarded-For is spoofable — used for
+    rate-limit keying, not authZ. Takes the first entry (leftmost = client)."""
+    xff = request.headers.get('X-Forwarded-For', '').strip()
+    if xff:
+        return xff.split(',')[0].strip()
+    return request.remote_addr or 'unknown'
+
+
 @my_team_bp.route('/watchlist/add/<int:player_id>', methods=['POST'])
 def watchlist_add(player_id):
     """Add player to watchlist"""

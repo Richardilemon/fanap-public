@@ -71,6 +71,7 @@
             </a>
             {% if in_watchlist and player_id %}
             <form action="{{ url_for('my_team.watchlist_remove', player_id=player_id) }}" method="POST" class="flex-1 md:flex-none">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit"
                    class="w-full h-11 px-6 rounded-lg bg-green-500/20 border border-green-500/30 hover:bg-red-500/20 hover:border-red-500/30 text-green-400 hover:text-red-400 font-medium text-sm transition-all flex items-center justify-center gap-2 group">
                     <span class="material-symbols-outlined text-[20px] group-hover:hidden">bookmark_added</span>
@@ -81,6 +82,7 @@
             </form>
             {% else %}
             <form action="{{ url_for('my_team.watchlist_add_by_name') }}" method="POST" class="flex-1 md:flex-none">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="player_name" value="{{ player.player_name }}">
                 <button type="submit"
                    class="w-full h-11 px-6 rounded-lg bg-primary/10 border border-primary/30 hover:bg-primary/20 text-primary font-medium text-sm transition-all flex items-center justify-center gap-2">

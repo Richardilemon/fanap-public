@@ -38,6 +38,7 @@
         <!-- Team ID Tab -->
         <div id="panel-teamid" class="tab-panel">
             <form method="POST" action="{{ url_for('my_team.connect') }}" class="flex flex-col gap-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div>
                     <label class="block text-gray-400 text-sm font-medium mb-2">Team ID</label>
                     <div class="relative">
@@ -114,6 +115,7 @@
                 </div>
             </div>
             <form method="POST" action="{{ url_for('my_team.fpl_login') }}" class="flex flex-col gap-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div>
                     <label class="block text-gray-400 text-sm font-medium mb-2">FPL Email</label>
                     <div class="relative">

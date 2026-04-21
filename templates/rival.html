@@ -41,6 +41,7 @@
                     Find Opponent
                 </h2>
                 <form method="POST" action="{{ url_for('rival.compare_post') }}" class="flex flex-col gap-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div>
                         <label class="block text-gray-400 text-sm font-medium mb-2">Opponent Team ID</label>
                         <div class="relative">
