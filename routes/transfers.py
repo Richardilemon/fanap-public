@@ -7,6 +7,7 @@ from services.prediction_feedback import get_fdr_multiplier
 from scripts.fpl_api_client import FPLAPIClient
 from concurrent.futures import ThreadPoolExecutor
 from services.cache import cached as _shared_cached
+from services.jwt_store import retrieve as _jwt_retrieve
 
 transfers_bp = Blueprint('transfers', __name__)
 
@@ -456,7 +457,7 @@ def transfer_recommendations():
         force_refresh=force_refresh,
         user_id=session.get('user_id'),
         current_gw=current_gw,
-        jwt_token=session.get('fpl_jwt_token')
+        jwt_token=_jwt_retrieve(session.get('fpl_jwt_ref'))
     )
 
     # Get team info for display

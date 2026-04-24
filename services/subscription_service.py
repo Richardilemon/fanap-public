@@ -157,12 +157,6 @@ class SubscriptionService:
         taken = rows[0]['cnt'] if rows else 0
         return max(0, EARLY_ADOPTER_LIMIT - taken)
 
-    def _get_next_early_adopter_slot(self) -> Optional[int]:
-        remaining = self.get_early_adopter_slots_remaining()
-        if remaining <= 0:
-            return None
-        return EARLY_ADOPTER_LIMIT - remaining + 1
-
     # ------------------------------------------------------------------
     # SUBSCRIPTION LIFECYCLE
     # ------------------------------------------------------------------
@@ -175,21 +169,13 @@ class SubscriptionService:
         paystack_subscription_code: str = None,
         paystack_customer_code: str = None
     ) -> Optional[int]:
-        """Create a new subscription. Returns subscription ID."""
-        # Determine early adopter eligibility
-        is_early = False
-        slot = None
-        if plan == 'premium_early':
-            slot = self._get_next_early_adopter_slot()
-            if slot is None:
-                # No slots left -- upgrade to regular pricing
-                plan = 'premium_regular'
-            else:
-                is_early = True
+        """Create a new subscription atomically. Returns subscription ID.
 
-        price = PLAN_PRICES.get(plan, {}).get(billing_cycle, 0)
-
-        # Calculate expiry
+        The cancel-existing + insert-new happens in a single transaction.
+        For premium_early plans, a SELECT FOR UPDATE on existing early-adopter
+        rows serializes slot allocation so concurrent checkouts can't oversell
+        past EARLY_ADOPTER_LIMIT.
+        """
         now = datetime.now(timezone.utc)
         if billing_cycle == 'monthly':
             expires = now + timedelta(days=30)
@@ -200,26 +186,60 @@ class SubscriptionService:
         else:
             expires = now + timedelta(days=30)
 
-        # Cancel any existing active subscriptions
-        self.execute_write(
-            "UPDATE subscriptions SET status = 'cancelled', cancelled_at = NOW(), updated_at = NOW() WHERE user_id = %s AND status = 'active'",
-            (user_id,)
-        )
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
 
-        query = """
-            INSERT INTO subscriptions (
-                user_id, plan, status, billing_cycle, price_cents, currency,
-                started_at, expires_at, payment_provider,
+            is_early = False
+            slot = None
+
+            if plan == 'premium_early':
+                # Lock all early-adopter rows so concurrent transactions queue
+                # behind this one rather than racing to the same slot number.
+                cursor.execute(
+                    "SELECT COUNT(*) FROM subscriptions "
+                    "WHERE is_early_adopter = TRUE AND status IN ('active', 'cancelled') "
+                    "FOR UPDATE"
+                )
+                taken = cursor.fetchone()[0]
+                if taken >= EARLY_ADOPTER_LIMIT:
+                    plan = 'premium_regular'
+                else:
+                    slot = taken + 1
+                    is_early = True
+
+            price = PLAN_PRICES.get(plan, {}).get(billing_cycle, 0)
+
+            # Cancel existing active subscriptions in the same transaction so
+            # there is never a window where two active rows exist for the user.
+            cursor.execute(
+                "UPDATE subscriptions SET status = 'cancelled', cancelled_at = NOW(), "
+                "updated_at = NOW() WHERE user_id = %s AND status = 'active'",
+                (user_id,)
+            )
+
+            cursor.execute("""
+                INSERT INTO subscriptions (
+                    user_id, plan, status, billing_cycle, price_cents, currency,
+                    started_at, expires_at, payment_provider,
+                    paystack_subscription_code, paystack_customer_code,
+                    is_early_adopter, early_adopter_slot
+                ) VALUES (%s, %s, 'active', %s, %s, 'USD', NOW(), %s, %s, %s, %s, %s, %s)
+                RETURNING id
+            """, (
+                user_id, plan, billing_cycle, price, expires, payment_provider,
                 paystack_subscription_code, paystack_customer_code,
-                is_early_adopter, early_adopter_slot
-            ) VALUES (%s, %s, 'active', %s, %s, 'USD', NOW(), %s, %s, %s, %s, %s, %s)
-            RETURNING id
-        """
-        return self.execute_write(query, (
-            user_id, plan, billing_cycle, price, expires, payment_provider,
-            paystack_subscription_code, paystack_customer_code,
-            is_early, slot
-        ))
+                is_early, slot
+            ))
+
+            sub_id = cursor.fetchone()[0]
+            conn.commit()
+            return sub_id
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def activate_gw_pass(self, user_id: int, payment_provider: str) -> Optional[int]:
         """Activate a 48-hour gameweek pass."""

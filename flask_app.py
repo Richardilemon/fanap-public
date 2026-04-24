@@ -12,6 +12,12 @@ load_dotenv()
 # Create Flask app
 app = Flask(__name__)
 
+# Resolve client IP correctly behind Render's single reverse-proxy hop.
+# x_for=1 tells Werkzeug to trust exactly one X-Forwarded-For entry, so
+# request.remote_addr becomes the real client IP instead of the proxy IP.
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
 if os.getenv('SENTRY_DSN'):
     import sentry_sdk
     from sentry_sdk.integrations.flask import FlaskIntegration
@@ -131,10 +137,8 @@ def _analytics_track(response):
 
         elapsed_ms = int((time.time() - getattr(g, 'start_time', time.time())) * 1000)
         tracker = get_analytics_tracker()
-        # Use X-Forwarded-For for real client IP behind Render proxy
-        real_ip = request.headers.get('X-Forwarded-For', request.remote_addr or '127.0.0.1')
-        if ',' in real_ip:
-            real_ip = real_ip.split(',')[0].strip()
+        # ProxyFix (configured above) resolves the real client IP into remote_addr.
+        real_ip = request.remote_addr or '127.0.0.1'
 
         tracker.log_page_view(
             session_id=fp,

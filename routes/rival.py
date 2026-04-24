@@ -88,7 +88,8 @@ def compare(opponent_id):
     gw_to_use = current_gw + 1 if (current_event and current_event.get('finished', False)) else current_gw
 
     # Get both squads (user's squad uses JWT for selling prices & bank)
-    jwt_token = session.get('fpl_jwt_token')
+    from services.jwt_store import retrieve as _jwt_retrieve
+    jwt_token = _jwt_retrieve(session.get('fpl_jwt_ref'))
     my_squad = rival_service.get_squad_with_details(team_id, gw_to_use, jwt_token=jwt_token, validated_team_id=team_id)
     opponent_squad = rival_service.get_squad_with_details(opponent_id, gw_to_use)
 

@@ -67,18 +67,25 @@ def get_fpl_client() -> FPLAPIClient:
 
 
 def get_authenticated_client() -> FPLAPIClient:
-    """Get an authenticated FPL client from session JWT"""
-    if 'fpl_jwt_token' not in session:
+    """Get an authenticated FPL client using the server-side JWT store."""
+    ref = session.get('fpl_jwt_ref')
+    if not ref:
         return None
 
     try:
+        from services.jwt_store import retrieve
+        jwt = retrieve(ref)
+        if not jwt:
+            session.pop('fpl_jwt_ref', None)
+            session.pop('fpl_logged_in', None)
+            return None
         client = FPLAPIClient()
-        client.jwt_token = session['fpl_jwt_token']
+        client.jwt_token = jwt
         client.logged_in = True
         return client
     except Exception as e:
-        print(f"Error restoring FPL session: {e}")
-        session.pop('fpl_jwt_token', None)
+        logger.error(f"Error restoring FPL session: {e}")
+        session.pop('fpl_jwt_ref', None)
         session.pop('fpl_logged_in', None)
         return None
 
@@ -357,7 +364,8 @@ def my_team():
             session['fpl_team_id'] = team_id  # Store for other features
         else:
             flash('Could not fetch your team info. Please login again.', 'error')
-            session.pop('fpl_jwt_token', None)
+            from services.jwt_store import delete as _jwt_delete
+            _jwt_delete(session.pop('fpl_jwt_ref', None))
             session.pop('fpl_logged_in', None)
             return redirect(url_for('my_team.connect'))
     else:
@@ -1027,7 +1035,8 @@ def connect():
 def disconnect():
     """Disconnect team and logout"""
     session.pop('fpl_team_id', None)
-    session.pop('fpl_jwt_token', None)
+    from services.jwt_store import delete as _jwt_delete
+    _jwt_delete(session.pop('fpl_jwt_ref', None))
     session.pop('fpl_logged_in', None)
     session.pop('team_last_updated', None)
     session.pop('user_id', None)
@@ -1069,11 +1078,7 @@ def refresh_team():
 
 
 def _client_ip() -> str:
-    """Best-effort client IP. X-Forwarded-For is spoofable — used for
-    rate-limit keying, not authZ. Takes the first entry (leftmost = client)."""
-    xff = request.headers.get('X-Forwarded-For', '').strip()
-    if xff:
-        return xff.split(',')[0].strip()
+    """Client IP resolved by ProxyFix in flask_app.py."""
     return request.remote_addr or 'unknown'
 
 
