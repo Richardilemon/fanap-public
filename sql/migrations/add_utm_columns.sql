@@ -1,0 +1,4 @@
+ALTER TABLE page_views
+    ADD COLUMN IF NOT EXISTS utm_source   VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS utm_medium   VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS utm_campaign VARCHAR(100);

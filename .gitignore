@@ -15,3 +15,16 @@ airflow_backup/
 x/
 tinker/
 redundant/
+
+
+notes.txt
+
+# Generated data / runtime output
+data/
+
+# Claude Code local config
+.claude/
+
+# macOS
+.DS_Store
+**/.DS_Store
