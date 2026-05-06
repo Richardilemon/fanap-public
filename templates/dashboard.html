@@ -3,6 +3,31 @@
 {% block title %}Fanap: Dashboard{% endblock %}
 
 {% block content %}
+{% if not team_connected %}
+<div id="connect-banner" class="flex items-center justify-between gap-4 bg-primary/10 border border-primary/30 rounded-xl px-5 py-4 mb-6">
+    <div class="flex items-center gap-3 min-w-0">
+        <span class="material-symbols-outlined text-primary text-2xl shrink-0">add_link</span>
+        <p class="text-sm text-gray-300 truncate"><span class="text-white font-bold">Connect your FPL team</span> to unlock personalised stats, transfer picks, and captain recommendations.</p>
+    </div>
+    <div class="flex items-center gap-3 shrink-0">
+        <a href="{{ url_for('my_team.connect') }}" class="px-4 py-2 bg-primary text-black rounded-lg text-sm font-bold font-condensed uppercase hover:bg-primary/90 transition-colors whitespace-nowrap">Connect Team</a>
+        <button onclick="dismissConnectBanner()" class="text-gray-500 hover:text-white transition-colors" aria-label="Dismiss">
+            <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+    </div>
+</div>
+<script>
+(function() {
+    if (localStorage.getItem('connectBannerDismissed')) {
+        document.getElementById('connect-banner').style.display = 'none';
+    }
+})();
+function dismissConnectBanner() {
+    localStorage.setItem('connectBannerDismissed', '1');
+    document.getElementById('connect-banner').style.display = 'none';
+}
+</script>
+{% endif %}
 <!-- Page Header -->
 <div class="flex flex-wrap justify-between items-end gap-4 mb-6">
     <div>
