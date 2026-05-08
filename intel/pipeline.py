@@ -304,3 +304,7 @@ def main():
             print(f"Healthcheck pinged: {hc_url}")
         except Exception as _hc_err:
             print(f"Healthcheck ping failed: {_hc_err}")
+
+
+if __name__ == '__main__':
+    main()
