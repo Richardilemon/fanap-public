@@ -104,13 +104,14 @@ def analytics():
         connection = tracker.get_connection_rate(7)
         countries = tracker.get_country_breakdown(7)
         total_views = tracker.get_total_views(7)
+        utm = tracker.get_top_utm(7)
     except Exception as e:
         logger.error(f"Admin analytics load error: {e}")
         return render_template(
             'admin_analytics.html',
             error='Unable to load analytics.',
             growth={}, daily=[], top_pages=[], top_referrers=[],
-            connection={}, countries=[], total_views=0,
+            connection={}, countries=[], total_views=0, utm={},
             active_page='admin',
         )
 
@@ -123,6 +124,7 @@ def analytics():
         connection=connection,
         countries=countries,
         total_views=total_views,
+        utm=utm,
         active_page='admin',
     )
 

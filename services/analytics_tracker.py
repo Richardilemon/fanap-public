@@ -139,6 +139,9 @@ class AnalyticsTracker:
         is_authenticated: bool = False,
         response_time_ms: int = None,
         accept_language: str = None,
+        utm_source: str = None,
+        utm_medium: str = None,
+        utm_campaign: str = None,
     ):
         ip_hash = self.hash_ip(ip)
         country_code = self.lookup_country(ip, ip_hash)
@@ -151,12 +154,14 @@ class AnalyticsTracker:
             """
             INSERT INTO page_views
                 (session_id, user_id, path, referrer, ip_hash, country_code,
-                 user_agent, is_authenticated, response_time_ms)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 user_agent, is_authenticated, response_time_ms,
+                 utm_source, utm_medium, utm_campaign)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 session_id, user_id, path, referrer, ip_hash, country_code,
                 user_agent, is_authenticated, response_time_ms,
+                utm_source, utm_medium, utm_campaign,
             ),
         )
 
@@ -259,6 +264,38 @@ class AnalyticsTracker:
             """,
             (days, limit),
         )
+
+    def get_top_utm(self, days: int = 7, limit: int = 10) -> Dict:
+        """Top utm_source, utm_medium, utm_campaign values for the period."""
+        params = (days, limit)
+        sources = self.execute_query(
+            """
+            SELECT utm_source AS value, COUNT(*) AS hits
+            FROM page_views
+            WHERE created_at >= NOW() - INTERVAL '%s days'
+              AND utm_source IS NOT NULL
+            GROUP BY utm_source ORDER BY hits DESC LIMIT %s
+            """, params,
+        )
+        mediums = self.execute_query(
+            """
+            SELECT utm_medium AS value, COUNT(*) AS hits
+            FROM page_views
+            WHERE created_at >= NOW() - INTERVAL '%s days'
+              AND utm_medium IS NOT NULL
+            GROUP BY utm_medium ORDER BY hits DESC LIMIT %s
+            """, params,
+        )
+        campaigns = self.execute_query(
+            """
+            SELECT utm_campaign AS value, COUNT(*) AS hits
+            FROM page_views
+            WHERE created_at >= NOW() - INTERVAL '%s days'
+              AND utm_campaign IS NOT NULL
+            GROUP BY utm_campaign ORDER BY hits DESC LIMIT %s
+            """, params,
+        )
+        return {"sources": sources, "mediums": mediums, "campaigns": campaigns}
 
     def get_total_views(self, days: int = 7) -> int:
         rows = self.execute_query(

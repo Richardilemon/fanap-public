@@ -217,7 +217,14 @@ class FPLAPIClient:
                     "banked": False
                 }
 
-            current_gw = next((e['id'] for e in bootstrap['events'] if e['is_current']), None)
+            # When a GW finishes it stays is_current=True until bootstrap updates;
+            # treat the is_next GW as the working GW in that window.
+            current_gw = next(
+                (e['id'] for e in bootstrap['events'] if e['is_current'] and not e.get('finished')),
+                None
+            )
+            if not current_gw:
+                current_gw = next((e['id'] for e in bootstrap['events'] if e.get('is_next')), None)
 
             if not current_gw:
                 return {

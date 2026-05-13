@@ -80,6 +80,8 @@ from routes.legal import legal_bp
 from routes.onboarding import onboarding_bp
 from routes.captain import captain_bp
 from routes.recap import recap_bp
+from routes.intel_api import intel_api_bp
+from routes.telegram_webhook import telegram_webhook_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -96,12 +98,19 @@ app.register_blueprint(legal_bp)
 app.register_blueprint(onboarding_bp)
 app.register_blueprint(captain_bp)
 app.register_blueprint(recap_bp)
+app.register_blueprint(intel_api_bp)
+app.register_blueprint(telegram_webhook_bp)
 
 # Exempt webhook endpoints from CSRF — these are verified by HMAC signature
 # and must be callable by Paystack / NOWPayments without any session cookie.
 from routes.subscription import paystack_webhook, nowpayments_webhook
 csrf.exempt(paystack_webhook)
 csrf.exempt(nowpayments_webhook)
+
+from routes.intel_api import trigger as intel_trigger
+from routes.telegram_webhook import telegram_webhook as tg_webhook
+csrf.exempt(intel_trigger)
+csrf.exempt(tg_webhook)
 
 # ---- Analytics tracking paths to skip ----
 _ANALYTICS_SKIP_PREFIXES = ('/static/', '/api/', '/admin/')
@@ -150,6 +159,9 @@ def _analytics_track(response):
             is_authenticated='fpl_team_id' in session,
             response_time_ms=elapsed_ms,
             accept_language=request.headers.get('Accept-Language', ''),
+            utm_source=request.args.get('utm_source'),
+            utm_medium=request.args.get('utm_medium'),
+            utm_campaign=request.args.get('utm_campaign'),
         )
     except Exception:
         pass  # Analytics must never break the app

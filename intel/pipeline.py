@@ -163,7 +163,6 @@ def run_post(gw_override=None, quiet=False):
     live_elements = live_data.get('elements', [])
     captain_results = build_captain_results(pre_data, live_elements)
     kneejerk_results = build_kneejerk_results(pre_data, live_elements)
-    tweets = build_tweet_summaries(pre_data, captain_results)
 
     post_data = {
         'gameweek': gw,
@@ -171,8 +170,18 @@ def run_post(gw_override=None, quiet=False):
         'captain_results': captain_results,
         'kneejerk_results': kneejerk_results,
         'mispricing_results': pre_data.get('mispricing_candidates', []),
-        'tweet_summaries': tweets,
+        'tweet_summaries': [],
     }
+
+    print(f"Generating AI tweets for GW{gw}...", end=' ', flush=True)
+    try:
+        from intel.tweet_agent import generate_tweets
+        tweet_content = generate_tweets('post', post_data)
+        post_data['tweet_summaries'] = tweet_content.get('single_tweets', [])
+        post_data['tweet_content'] = tweet_content
+        print("done")
+    except Exception as e:
+        print(f"skipped ({e})")
 
     path = save_postgw_snapshot(gw, post_data)
     print(f"Post-GW snapshot saved: {path}")
