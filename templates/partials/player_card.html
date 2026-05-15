@@ -20,9 +20,13 @@
         </div>
         <div class="bg-card-dark/90 backdrop-blur border border-border-dark rounded px-1.5 md:px-3 py-1 text-center min-w-[54px] md:min-w-[90px]">
             <p class="text-white text-[10px] md:text-xs font-bold truncate group-hover:text-primary transition-colors">{{ player.name }}</p>
+            {% if xp_mode %}
+            <p class="text-primary text-[9px] md:text-[10px] font-bold">{{ player.xp }}xP</p>
+            {% else %}
             <p class="text-primary text-[9px] md:text-[10px] font-bold">{{ player.points }}pts</p>
             {% if player.predicted_pts is defined and player.predicted_pts %}
             <p class="text-gray-400 text-[8px] md:text-[9px]">~{{ player.predicted_pts }}xp</p>
+            {% endif %}
             {% endif %}
             {# Next fixture badges #}
             {% if team_fixtures_map is defined and player.team in team_fixtures_map %}

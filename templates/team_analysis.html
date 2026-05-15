@@ -2,6 +2,20 @@
 
 {% block title %}Fanap: Team Analysis{% endblock %}
 
+{% block extra_head %}
+<style>
+    .pitch-gradient {
+        background: radial-gradient(circle, rgba(6,95,70,1) 0%, rgba(6,78,59,1) 100%);
+    }
+    .pitch-lines {
+        background-image:
+            linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+        background-size: 100px 100px;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <!-- Page Header -->
 <div class="flex flex-wrap justify-between items-end gap-4 border-b border-border-dark pb-6">
@@ -123,6 +137,158 @@
             <p class="text-gray-600 text-[9px] mt-3 text-center">Based on PPG x FDR model</p>
         </div>
         {% endif %}
+
+        <!-- Chip Squad Optimizer Pitches -->
+        {% for chip in chip_recommendations %}
+        {% if chip.recommended_squad %}
+        {% set sq = chip.recommended_squad %}
+        {% set sq_gks  = sq.starters | selectattr('element_type', 'equalto', 1) | list %}
+        {% set sq_defs = sq.starters | selectattr('element_type', 'equalto', 2) | list %}
+        {% set sq_mids = sq.starters | selectattr('element_type', 'equalto', 3) | list %}
+        {% set sq_fwds = sq.starters | selectattr('element_type', 'equalto', 4) | list %}
+
+        <div id="chip-optimizer-{{ chip.name }}" class="bg-card-dark border border-primary/30 rounded-xl p-4 shadow-lg">
+            <!-- Header -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary text-lg">{{ chip.icon }}</span>
+                    <h3 class="text-white font-bold text-base">{{ chip.label }} — Recommended Squad</h3>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="bg-primary/20 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full">{{ sq.formation }}</span>
+                    <span class="text-gray-400 text-[10px]">Optimised for {{ sq.horizon_label }}</span>
+                    {% if chip.name == 'freehit' and sq.scenario and sq.scenario != 'standard' %}
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full
+                        {% if sq.scenario == 'dgw' %}bg-yellow-500/20 text-yellow-300
+                        {% else %}bg-blue-500/20 text-blue-300{% endif %}">
+                        {{ sq.scenario | upper }}
+                    </span>
+                    {% endif %}
+                    <span class="text-gray-500 text-[10px]">£{{ sq.total_cost }}m of £{{ sq.budget }}m used</span>
+                </div>
+            </div>
+
+            {% if chip.name == 'wildcard' and sq.diff %}
+            <!-- Tab toggle (Wildcard only) -->
+            <div class="flex gap-1 mb-3">
+                <button onclick="chipTab('{{ chip.name }}','pitch',this)"
+                    class="chip-tab-btn-{{ chip.name }} bg-primary text-black text-[10px] font-bold px-3 py-1 rounded transition-colors">
+                    Recommended Squad
+                </button>
+                <button onclick="chipTab('{{ chip.name }}','diff',this)"
+                    class="chip-tab-btn-{{ chip.name }} bg-background-dark/50 text-gray-400 hover:text-white text-[10px] font-bold px-3 py-1 rounded transition-colors">
+                    What changes
+                </button>
+            </div>
+            {% endif %}
+
+            <!-- Pitch panel -->
+            <div id="chip-{{ chip.name }}-pitch">
+                <div class="relative w-full aspect-[4/5] md:aspect-[16/11] rounded-xl overflow-hidden border border-emerald-800 shadow-xl pitch-gradient pitch-lines flex flex-col justify-between p-3 py-5">
+                    <div class="absolute inset-0 pointer-events-none opacity-20 flex items-center justify-center">
+                        <div class="w-full h-[1px] bg-white absolute top-1/2"></div>
+                        <div class="size-28 border border-white rounded-full"></div>
+                        <div class="absolute top-0 w-56 h-28 border-b border-l border-r border-white rounded-b-lg"></div>
+                        <div class="absolute bottom-0 w-56 h-28 border-t border-l border-r border-white rounded-t-lg"></div>
+                    </div>
+                    <div class="relative z-10 flex justify-center items-center h-1/5">
+                        {% for player in sq_gks %}{% with xp_mode=true %}{% include "partials/player_card.html" %}{% endwith %}{% endfor %}
+                    </div>
+                    <div class="relative z-10 flex justify-around items-center h-1/5 px-1 md:px-8">
+                        {% for player in sq_defs %}{% with xp_mode=true %}{% include "partials/player_card.html" %}{% endwith %}{% endfor %}
+                    </div>
+                    <div class="relative z-10 flex justify-around items-center h-1/5 px-1 md:px-8">
+                        {% for player in sq_mids %}{% with xp_mode=true %}{% include "partials/player_card.html" %}{% endwith %}{% endfor %}
+                    </div>
+                    <div class="relative z-10 flex justify-around items-center h-1/5 px-6 md:px-16">
+                        {% for player in sq_fwds %}{% with xp_mode=true %}{% include "partials/player_card.html" %}{% endwith %}{% endfor %}
+                    </div>
+                </div>
+                <!-- Bench -->
+                <div class="mt-3 bg-background-dark/40 rounded-lg p-3">
+                    <p class="text-gray-500 text-[10px] uppercase tracking-wider mb-2">Bench</p>
+                    <div class="flex justify-between md:justify-start md:gap-8">
+                        {% for player in sq.bench %}
+                        <div class="flex flex-col items-center gap-1 opacity-70">
+                            <div class="bg-gray-700 text-gray-300 px-2 py-1 rounded-t-sm text-xs font-bold">{{ player.team }}</div>
+                            <div class="bg-card-dark/90 border border-border-dark rounded px-2 py-1 text-center min-w-[54px]">
+                                <p class="text-white text-[10px] font-bold truncate">{{ player.name }}</p>
+                                <p class="text-primary text-[9px] font-bold">{{ player.xp }}xP</p>
+                                <p class="text-gray-500 text-[8px]">£{{ player.now_cost }}m</p>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            {% if chip.name == 'wildcard' and sq.diff %}
+            <!-- Diff panel (hidden by default) -->
+            <div id="chip-{{ chip.name }}-diff" style="display:none" class="space-y-4">
+                <div>
+                    <p class="text-green-400 text-xs font-bold mb-2 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-sm">check_circle</span>
+                        Keep ({{ sq.diff.keep | length }} players)
+                    </p>
+                    {% if sq.diff.keep %}
+                    <div class="space-y-1">
+                        {% for p in sq.diff.keep %}
+                        <div class="flex items-center justify-between py-1.5 px-3 bg-green-500/5 border border-green-500/20 rounded-lg text-xs">
+                            <span class="text-white font-medium">{{ p.name }}</span>
+                            <div class="flex items-center gap-3">
+                                <span class="text-gray-400">{{ p.team }}</span>
+                                <span class="text-primary font-bold">{{ p.xp }}xP</span>
+                                <span class="text-gray-500">£{{ p.now_cost }}m</span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-gray-600 text-xs">None of your current players are in the optimal squad.</p>
+                    {% endif %}
+                </div>
+                <div>
+                    <p class="text-primary text-xs font-bold mb-2 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-sm">arrow_circle_right</span>
+                        Bring in ({{ sq.diff.bring_in | length }} players)
+                    </p>
+                    {% if sq.diff.bring_in %}
+                    <div class="space-y-1">
+                        {% for p in sq.diff.bring_in %}
+                        <div class="flex items-center justify-between py-1.5 px-3 bg-primary/5 border border-primary/20 rounded-lg text-xs">
+                            <span class="text-white font-medium">{{ p.name }}</span>
+                            <div class="flex items-center gap-3">
+                                <span class="text-gray-400">{{ p.team }}</span>
+                                <span class="text-primary font-bold">{{ p.xp }}xP</span>
+                                <span class="text-gray-500">£{{ p.now_cost }}m</span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-gray-600 text-xs">Your current squad is already optimal for the next 5 GWs.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% endfor %}
+
+        <script>
+        function chipTab(chipName, panel, btn) {
+            ['pitch','diff'].forEach(p => {
+                const el = document.getElementById('chip-' + chipName + '-' + p);
+                if (el) el.style.display = (p === panel) ? '' : 'none';
+            });
+            document.querySelectorAll('.chip-tab-btn-' + chipName).forEach(b => {
+                b.classList.toggle('bg-primary', b === btn);
+                b.classList.toggle('text-black', b === btn);
+                b.classList.toggle('bg-background-dark/50', b !== btn);
+                b.classList.toggle('text-gray-400', b !== btn);
+            });
+        }
+        </script>
     </div>
 
     <!-- Sidebar -->
@@ -149,12 +315,21 @@
                     </div>
                     {% if chip.available and chip.reason %}
                     <p class="text-[10px] text-gray-400 mt-1">{{ chip.reason }}</p>
-                    <div class="flex items-center gap-1 mt-1">
-                        <span class="inline-block size-1.5 rounded-full
-                            {% if chip.confidence == 'high' %}bg-green-500
-                            {% elif chip.confidence == 'medium' %}bg-yellow-500
-                            {% else %}bg-gray-500{% endif %}"></span>
-                        <span class="text-[9px] text-gray-500 capitalize">{{ chip.confidence }} confidence</span>
+                    <div class="flex items-center justify-between mt-1">
+                        <div class="flex items-center gap-1">
+                            <span class="inline-block size-1.5 rounded-full
+                                {% if chip.confidence == 'high' %}bg-green-500
+                                {% elif chip.confidence == 'medium' %}bg-yellow-500
+                                {% else %}bg-gray-500{% endif %}"></span>
+                            <span class="text-[9px] text-gray-500 capitalize">{{ chip.confidence }} confidence</span>
+                        </div>
+                        {% if chip.recommended_squad and chip.name in ['freehit','wildcard'] %}
+                        <a href="#chip-optimizer-{{ chip.name }}"
+                           class="text-[9px] text-primary hover:underline flex items-center gap-0.5">
+                            See recommended squad
+                            <span class="material-symbols-outlined text-[10px]">arrow_downward</span>
+                        </a>
+                        {% endif %}
                     </div>
                     {% elif not chip.available %}
                     <p class="text-[10px] text-gray-600 mt-1">{{ chip.description }}</p>

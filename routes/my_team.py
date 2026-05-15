@@ -309,6 +309,248 @@ def _compute_chip_recommendations(chips, all_squad, fdr_matrix, team_fixtures_ma
     return recommendations
 
 
+# ---------------------------------------------------------------------------
+# Chip Squad Optimizer
+# ---------------------------------------------------------------------------
+
+VALID_FORMATIONS = [
+    (3, 4, 3), (3, 5, 2),
+    (4, 3, 3), (4, 4, 2), (4, 5, 1),
+    (5, 2, 3), (5, 3, 2), (5, 4, 1),
+]
+
+
+def _detect_gw_scenario(fdr_matrix, target_gw):
+    """Return 'bgw', 'dgw', or 'standard' for the target gameweek."""
+    teams = fdr_matrix.get('teams', [])
+    blank = sum(
+        1 for t in teams
+        if not any(f.get('gameweek') == target_gw for f in t.get('fixtures', []))
+    )
+    double = sum(
+        1 for t in teams
+        if sum(1 for f in t.get('fixtures', []) if f.get('gameweek') == target_gw) >= 2
+    )
+    if blank >= 4:
+        return 'bgw'
+    if double >= 6:
+        return 'dgw'
+    return 'standard'
+
+
+def _build_player_pool(bootstrap, teams_map):
+    """Return eligible players from bootstrap (excludes injured/suspended/unavailable)."""
+    bad_status = {'i', 's', 'u'}
+    pool = []
+    for el in bootstrap.get('elements', []):
+        if el.get('status', 'a') in bad_status:
+            continue
+        chance = el.get('chance_of_playing_next_round')
+        if chance is not None and chance < 25:
+            continue
+        team_info = teams_map.get(el.get('team'), {})
+        pool.append({
+            'id': el['id'],
+            'name': el.get('web_name', '?'),
+            'team': team_info.get('short_name', '???'),
+            'element_type': el.get('element_type'),
+            'now_cost': el.get('now_cost', 0) / 10,
+            'ep_next': float(el.get('ep_next') or 0),
+            'form': float(el.get('form') or 0),
+            'chance_playing': el.get('chance_of_playing_next_round'),
+            'news': el.get('news', ''),
+            'price': el.get('now_cost', 0) / 10,
+            'points': 0,
+            'is_vice_captain': False,
+        })
+    return pool
+
+
+def _score_player_freehit(player, fdr_matrix, target_gw, scenario):
+    """Score a player for Free Hit: ep_next × fdr_mult, adjusted for BGW/DGW."""
+    team_fixtures = next(
+        (t.get('fixtures', []) for t in fdr_matrix.get('teams', [])
+         if t['short_name'] == player['team']),
+        []
+    )
+    gw_fixtures = [f for f in team_fixtures if f.get('gameweek') == target_gw]
+
+    if not gw_fixtures:
+        return 0.0
+
+    ep = player['ep_next']
+    score = sum(ep * get_fdr_multiplier(f.get('difficulty', 3)) for f in gw_fixtures)
+
+    if len(gw_fixtures) >= 2 and scenario == 'dgw':
+        score *= 1.8 / len(gw_fixtures)
+
+    chance = player.get('chance_playing')
+    if chance is not None and chance < 100:
+        score *= chance / 100.0
+
+    return round(score, 3)
+
+
+def _score_player_wildcard(player, fdr_matrix, next_5_gws):
+    """Score a player for Wildcard: sum of form × fdr_mult across 5 GWs."""
+    form = player['form']
+    if not form:
+        return 0.0
+    team_fixtures = next(
+        (t.get('fixtures', []) for t in fdr_matrix.get('teams', [])
+         if t['short_name'] == player['team']),
+        []
+    )
+    total = 0.0
+    for gw in next_5_gws:
+        for f in (f for f in team_fixtures if f.get('gameweek') == gw):
+            total += form * get_fdr_multiplier(f.get('difficulty', 3))
+    chance = player.get('chance_playing')
+    if chance is not None and chance < 100:
+        total *= chance / 100.0
+    return round(total, 3)
+
+
+def _greedy_squad(player_pool, budget, n_def, n_mid, n_fwd, score_fn, bench_mode):
+    """
+    Greedily pick 15 players (2 GK, 5 DEF, 5 MID, 3 FWD) for the given formation.
+    Returns {'starters': [...], 'bench': [...], 'total_cost': float} or None.
+    """
+    n_def_bench = 5 - n_def
+    n_mid_bench = 5 - n_mid
+    n_fwd_bench = 3 - n_fwd
+
+    remaining = budget
+    club_count = {}
+    used_ids = set()
+
+    def pick(candidates, n, cheap=False):
+        nonlocal remaining
+        if n == 0:
+            return []
+        available = [p for p in candidates if p['id'] not in used_ids]
+        if cheap:
+            sorted_c = sorted(available, key=lambda p: p['now_cost'])
+        else:
+            sorted_c = sorted(available, key=lambda p: score_fn(p), reverse=True)
+        picked = []
+        for p in sorted_c:
+            if len(picked) >= n:
+                break
+            if club_count.get(p['team'], 0) >= 3:
+                continue
+            if p['now_cost'] > remaining:
+                continue
+            picked.append(p)
+            used_ids.add(p['id'])
+            club_count[p['team']] = club_count.get(p['team'], 0) + 1
+            remaining -= p['now_cost']
+        return picked
+
+    by_pos = {
+        1: [p for p in player_pool if p['element_type'] == 1],
+        2: [p for p in player_pool if p['element_type'] == 2],
+        3: [p for p in player_pool if p['element_type'] == 3],
+        4: [p for p in player_pool if p['element_type'] == 4],
+    }
+
+    # Starters (always best by score/£)
+    gk_start = pick(by_pos[1], 1)
+    def_start = pick(by_pos[2], n_def)
+    mid_start = pick(by_pos[3], n_mid)
+    fwd_start = pick(by_pos[4], n_fwd)
+
+    if (len(gk_start) < 1 or len(def_start) < n_def
+            or len(mid_start) < n_mid or len(fwd_start) < n_fwd):
+        return None
+
+    # Bench (cheap for FH, scored for WC)
+    cheap = (bench_mode == 'freehit')
+    gk_bench = pick(by_pos[1], 1, cheap=cheap)
+    def_bench = pick(by_pos[2], n_def_bench, cheap=cheap)
+    mid_bench = pick(by_pos[3], n_mid_bench, cheap=cheap)
+    fwd_bench = pick(by_pos[4], n_fwd_bench, cheap=cheap)
+
+    bench = gk_bench + def_bench + mid_bench + fwd_bench
+    if len(bench) != 4:
+        return None
+
+    return {
+        'starters': gk_start + def_start + mid_start + fwd_start,
+        'bench': bench,
+        'total_cost': round(budget - remaining, 1),
+    }
+
+
+def _optimise_chip_squad(player_pool, budget, score_fn, bench_mode,
+                          current_squad_ids=None, chip_name='freehit',
+                          target_gw=None, next_5_gws=None):
+    """
+    Try all valid formations, return the squad with highest starting-XI xP.
+    Returns the recommended_squad dict or None if no valid squad found.
+    """
+    best_result = None
+    best_score = -1.0
+    best_formation = None
+
+    for n_def, n_mid, n_fwd in VALID_FORMATIONS:
+        result = _greedy_squad(player_pool, budget, n_def, n_mid, n_fwd, score_fn, bench_mode)
+        if not result:
+            continue
+        total_xp = sum(score_fn(p) for p in result['starters'])
+        if total_xp > best_score:
+            best_score = total_xp
+            best_result = result
+            best_formation = f"{n_def}-{n_mid}-{n_fwd}"
+
+    if not best_result:
+        return None
+
+    starters = best_result['starters']
+    bench = best_result['bench']
+
+    # Annotate xp and captain
+    for p in starters + bench:
+        p['xp'] = round(score_fn(p), 1)
+        p['is_captain'] = False
+        p.setdefault('is_vice_captain', False)
+        p.setdefault('news', '')
+
+    captain = max(starters, key=lambda p: p['ep_next'], default=None)
+    if captain:
+        captain['is_captain'] = True
+
+    # Wildcard diff
+    diff = None
+    if chip_name == 'wildcard' and current_squad_ids:
+        opt_ids = {p['id'] for p in starters + bench}
+        keep_ids = current_squad_ids & opt_ids
+        bring_in_ids = opt_ids - current_squad_ids
+        all_15 = starters + bench
+        diff = {
+            'keep': [p for p in all_15 if p['id'] in keep_ids],
+            'bring_in': [p for p in all_15 if p['id'] in bring_in_ids],
+        }
+
+    # Horizon label
+    if chip_name == 'freehit' and target_gw:
+        horizon_label = f"GW {target_gw}"
+    elif next_5_gws:
+        horizon_label = f"next 5 GWs (GW {next_5_gws[0]}–{next_5_gws[-1]})"
+    else:
+        horizon_label = "next 5 GWs"
+
+    return {
+        'starters': starters,
+        'bench': bench,
+        'formation': best_formation,
+        'total_cost': best_result['total_cost'],
+        'budget': budget,
+        'horizon_label': horizon_label,
+        'diff': diff,
+    }
+
+
 @my_team_bp.route('/login', methods=['GET'])
 def login_page():
     """Marketing-style login page for connecting FPL team"""
@@ -914,8 +1156,71 @@ def team_analysis():
         chip_copy['status'] = 'Used' if chip_copy['used_this_half'] else 'Available'
         chips.append(chip_copy)
 
-    # Chip recommendations
+    # Chip recommendations (timing)
     chip_recommendations = _compute_chip_recommendations(chips, all_squad, fdr_matrix, team_fixtures_map)
+
+    # Chip squad optimizer — attach recommended_squad to FH and WC chips
+    try:
+        import time as _time
+        _t0 = _time.perf_counter()
+
+        # Budget: team value + bank. Prefer team_history (most reliable on analysis page).
+        budget = 0.0
+        if team_history and team_history.get('current'):
+            latest = team_history['current'][-1]
+            budget = (latest.get('value', 0) + latest.get('bank', 0)) / 10
+        if not budget:
+            entry_history = my_team_data.get('entry_history', {})
+            budget = (entry_history.get('value', 0) + entry_history.get('bank', 0)) / 10
+
+        if not budget:
+            raise ValueError("Could not determine squad budget (value+bank=0)")
+
+        player_pool = _build_player_pool(bootstrap, teams_map)
+        if not player_pool:
+            raise ValueError("Player pool is empty")
+
+        current_squad_ids = {p['id'] for p in all_squad}
+        next_5_gws = fdr_matrix.get('gameweeks', [])[:5]
+
+        # Resolve target GW (next GW when current is finished)
+        target_gw = current_gw
+        if using_pending_picks:
+            for event in bootstrap.get('events', []):
+                if event.get('is_next'):
+                    target_gw = event['id']
+                    break
+
+        for chip in chip_recommendations:
+            if not chip.get('available'):
+                continue
+
+            if chip['name'] == 'freehit':
+                scenario = _detect_gw_scenario(fdr_matrix, target_gw)
+                def _fh_score(p, _s=scenario, _gw=target_gw, _fdr=fdr_matrix):
+                    return _score_player_freehit(p, _fdr, _gw, _s)
+                result = _optimise_chip_squad(
+                    player_pool, budget, _fh_score, 'freehit',
+                    chip_name='freehit', target_gw=target_gw, next_5_gws=next_5_gws,
+                )
+                if result:
+                    result['scenario'] = scenario
+                    chip['recommended_squad'] = result
+
+            elif chip['name'] == 'wildcard':
+                def _wc_score(p, _gws=next_5_gws, _fdr=fdr_matrix):
+                    return _score_player_wildcard(p, _fdr, _gws)
+                result = _optimise_chip_squad(
+                    player_pool, budget, _wc_score, 'wildcard',
+                    current_squad_ids=current_squad_ids,
+                    chip_name='wildcard', next_5_gws=next_5_gws,
+                )
+                if result:
+                    chip['recommended_squad'] = result
+
+        logger.debug(f"Chip optimizer ran in {(_time.perf_counter() - _t0)*1000:.0f}ms")
+    except Exception as e:
+        logger.warning(f"Chip optimizer error: {e}")
 
     # Squad FDR
     squad_teams = list(set(p['team'] for p in all_squad))
@@ -934,6 +1239,8 @@ def team_analysis():
 
     team_name = team_info_data.get('name', 'My Team')
 
+    team_fixtures_map = {t['short_name']: t.get('fixtures', [])[:3] for t in fdr_matrix.get('teams', [])}
+
     return render_template(
         'team_analysis.html',
         gameweek=display_gw,
@@ -945,6 +1252,7 @@ def team_analysis():
         fdr_gameweeks=fdr_matrix.get('gameweeks', [])[:5],
         active_page='my_team',
         using_pending_picks=using_pending_picks,
+        team_fixtures_map=team_fixtures_map,
     )
 
 
