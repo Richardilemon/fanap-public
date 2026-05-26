@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 import time
 import threading
 import logging
+import requests
 from datetime import datetime, timedelta
 
 load_dotenv()
@@ -49,6 +50,8 @@ QUERY_CACHE_TTL = {
     'next_deadline': 60,
     'league_leaders': 300,  # 5 minutes
     'all_teams': 300,
+    'fpl_bootstrap': 300,   # 5 minutes
+    'fpl_fixtures': 60,     # 1 minute (live matchday data)
     'default': 30
 }
 
@@ -363,6 +366,128 @@ class FPLDataService:
 
         set_query_cache(cache_key, data)
         return data
+
+    def get_league_table(self):
+        """Compute Premier League table from player_gameweek_stats fixture results."""
+        cache_key = 'pl_league_table'
+        cached = get_query_cache(cache_key)
+        if cached is not None:
+            return cached
+
+        query = f"""
+            WITH fixture_team_results AS (
+                SELECT DISTINCT ON (fixture_id, player_team_name)
+                    fixture_id,
+                    player_team_name AS team,
+                    CASE WHEN was_home THEN team_h_score ELSE team_a_score END AS gf,
+                    CASE WHEN was_home THEN team_a_score ELSE team_h_score END AS ga
+                FROM player_gameweek_stats
+                WHERE season = '{self.CURRENT_SEASON}'
+                  AND team_h_score IS NOT NULL
+                  AND team_a_score IS NOT NULL
+                  AND player_team_name IS NOT NULL
+                ORDER BY fixture_id, player_team_name
+            )
+            SELECT
+                team,
+                COUNT(*) AS played,
+                SUM(CASE WHEN gf > ga THEN 1 ELSE 0 END) AS won,
+                SUM(CASE WHEN gf = ga THEN 1 ELSE 0 END) AS drawn,
+                SUM(CASE WHEN gf < ga THEN 1 ELSE 0 END) AS lost,
+                SUM(gf) AS goals_for,
+                SUM(ga) AS goals_against,
+                SUM(gf) - SUM(ga) AS goal_diff,
+                SUM(CASE WHEN gf > ga THEN 3 WHEN gf = ga THEN 1 ELSE 0 END) AS points
+            FROM fixture_team_results
+            GROUP BY team
+            ORDER BY points DESC, goal_diff DESC, goals_for DESC;
+        """
+        results = self.execute_query(query)
+        table = [dict(r) for r in results]
+        set_query_cache(cache_key, table)
+        return table
+
+    _FPL_HEADERS = {
+        'User-Agent': (
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+            'AppleWebKit/537.36 (KHTML, like Gecko) '
+            'Chrome/120.0.0.0 Safari/537.36'
+        )
+    }
+
+    def get_live_league_table(self):
+        """Compute PL table from FPL API — includes in-progress match scores."""
+        cache_key = 'fpl_fixtures:live_table'
+        cached_result = get_query_cache(cache_key)
+        if cached_result is not None:
+            return cached_result
+
+        # Bootstrap: team name lookup + current GW
+        bootstrap_key = 'fpl_bootstrap:data'
+        bootstrap = get_query_cache(bootstrap_key)
+        if bootstrap is None:
+            resp = requests.get(
+                'https://fantasy.premierleague.com/api/bootstrap-static/',
+                headers=self._FPL_HEADERS, timeout=15
+            )
+            resp.raise_for_status()
+            bootstrap = resp.json()
+            set_query_cache(bootstrap_key, bootstrap)
+
+        team_lookup = {t['id']: t['short_name'] for t in bootstrap['teams']}
+
+        # All season fixtures (scores populated for started ones)
+        resp = requests.get(
+            'https://fantasy.premierleague.com/api/fixtures/',
+            headers=self._FPL_HEADERS, timeout=15
+        )
+        resp.raise_for_status()
+        fixtures = resp.json()
+
+        table = {}
+        any_in_progress = False
+
+        for fix in fixtures:
+            if not fix.get('started') or fix.get('team_h_score') is None:
+                continue
+            if fix.get('started') and not fix.get('finished_provisional'):
+                any_in_progress = True
+
+            h_id, a_id = fix['team_h'], fix['team_a']
+            hg, ag = fix['team_h_score'], fix['team_a_score']
+
+            for team_id, gf, ga in [(h_id, hg, ag), (a_id, ag, hg)]:
+                name = team_lookup.get(team_id, f'T{team_id}')
+                if name not in table:
+                    table[name] = {'team': name, 'played': 0, 'won': 0, 'drawn': 0,
+                                   'lost': 0, 'goals_for': 0, 'goals_against': 0, 'points': 0}
+                t = table[name]
+                t['played'] += 1
+                t['goals_for'] += gf
+                t['goals_against'] += ga
+                if gf > ga:
+                    t['won'] += 1
+                    t['points'] += 3
+                elif gf == ga:
+                    t['drawn'] += 1
+                    t['points'] += 1
+                else:
+                    t['lost'] += 1
+
+        sorted_table = sorted(
+            table.values(),
+            key=lambda x: (-x['points'], -(x['goals_for'] - x['goals_against']), -x['goals_for'])
+        )
+        for row in sorted_table:
+            row['goal_diff'] = row['goals_for'] - row['goals_against']
+
+        result = {
+            'table': sorted_table,
+            'any_in_progress': any_in_progress,
+            'generated_at': datetime.utcnow().isoformat() + 'Z',
+        }
+        set_query_cache(cache_key, result)
+        return result
 
     def get_total_players(self):
         """Get total FPL managers for ownership calculations"""

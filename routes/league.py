@@ -1,9 +1,12 @@
 """
 League Leaders routes
 """
-from flask import Blueprint, render_template
+import logging
+from flask import Blueprint, render_template, jsonify
 from services.fpl_data import get_fpl_service
 from services.cache import cached
+
+logger = logging.getLogger(__name__)
 
 league_bp = Blueprint('league', __name__)
 
@@ -20,6 +23,7 @@ def league_leaders():
 
     # Fetch all data in ONE query (optimized)
     data = cached_data('league_leaders_all', lambda: service.get_league_leaders_data())
+    league_table = cached_data('pl_league_table', lambda: service.get_league_table())
 
     top_scorers = data['top_scorers']
     top_assisters = data['top_assisters']
@@ -86,5 +90,17 @@ def league_leaders():
         attack_stats=attack_stats[:5],
         attack_stats_full=attack_stats,
         best_attack=best_attack,
+        league_table=league_table,
         active_page='league_leaders'
     )
+
+
+@league_bp.route('/api/live-table')
+def api_live_table():
+    service = get_fpl_service()
+    try:
+        data = service.get_live_league_table()
+        return jsonify(data)
+    except Exception as e:
+        logger.error('live-table error: %s', e)
+        return jsonify({'error': str(e)}), 500

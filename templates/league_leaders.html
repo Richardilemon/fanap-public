@@ -351,4 +351,150 @@
         </div>
     </div>
 </div>
+
+<!-- Premier League Table -->
+<div class="flex flex-col gap-5">
+    <div class="flex items-center gap-3 border-l-4 border-primary pl-4">
+        <h2 class="text-white text-2xl font-condensed font-bold uppercase tracking-wide">Premier League Table</h2>
+        <span id="live-badge" class="px-2 py-0.5 rounded bg-primary/20 text-primary text-[10px] font-bold uppercase tracking-wider border border-primary/30">GW{{ gameweek }}</span>
+    </div>
+
+    <div class="bg-card-dark border border-border-dark rounded-lg shadow-lg overflow-hidden">
+        <table class="w-full font-sans text-sm">
+            <thead>
+                <tr class="border-b border-border-dark text-[10px] text-gray-500 uppercase tracking-wider">
+                    <th class="px-4 py-3 text-left w-8">#</th>
+                    <th class="px-4 py-3 text-left">Club</th>
+                    <th class="px-3 py-3 text-center">P</th>
+                    <th class="px-3 py-3 text-center">W</th>
+                    <th class="px-3 py-3 text-center">D</th>
+                    <th class="px-3 py-3 text-center">L</th>
+                    <th class="px-3 py-3 text-center">GF</th>
+                    <th class="px-3 py-3 text-center">GA</th>
+                    <th class="px-3 py-3 text-center">GD</th>
+                    <th class="px-4 py-3 text-center font-bold text-white">Pts</th>
+                </tr>
+            </thead>
+            <tbody id="pl-table-body" class="divide-y divide-border-dark/50">
+                {% for team in league_table %}
+                {% set pos = loop.index %}
+                <tr class="hover:bg-white/5 transition-colors group">
+                    <td class="px-4 py-3 w-8">
+                        {% if pos <= 4 %}
+                        <span class="w-1 h-5 rounded-full bg-blue-500 inline-block align-middle mr-1"></span>
+                        {% elif pos == 5 %}
+                        <span class="w-1 h-5 rounded-full bg-orange-400 inline-block align-middle mr-1"></span>
+                        {% elif pos == 6 %}
+                        <span class="w-1 h-5 rounded-full bg-green-400 inline-block align-middle mr-1"></span>
+                        {% elif pos >= 18 %}
+                        <span class="w-1 h-5 rounded-full bg-red-500 inline-block align-middle mr-1"></span>
+                        {% else %}
+                        <span class="w-1 h-5 rounded-full bg-transparent inline-block align-middle mr-1"></span>
+                        {% endif %}
+                        <span class="{{ 'text-primary font-bold' if pos <= 4 else ('text-gray-500' if pos < 18 else 'text-red-400') }} text-xs">{{ pos }}</span>
+                    </td>
+                    <td class="px-4 py-3">
+                        <span class="{{ 'text-white font-semibold' if pos <= 4 else ('text-gray-300' if pos < 18 else 'text-red-300') }} font-condensed uppercase tracking-wide">{{ team.team }}</span>
+                    </td>
+                    <td class="px-3 py-3 text-center text-gray-400">{{ team.played }}</td>
+                    <td class="px-3 py-3 text-center text-gray-300">{{ team.won }}</td>
+                    <td class="px-3 py-3 text-center text-gray-400">{{ team.drawn }}</td>
+                    <td class="px-3 py-3 text-center text-gray-400">{{ team.lost }}</td>
+                    <td class="px-3 py-3 text-center text-gray-300">{{ team.goals_for }}</td>
+                    <td class="px-3 py-3 text-center text-gray-400">{{ team.goals_against }}</td>
+                    <td class="px-3 py-3 text-center {{ 'text-green-400' if team.goal_diff > 0 else ('text-red-400' if team.goal_diff < 0 else 'text-gray-400') }}">{{ '%+d' % team.goal_diff }}</td>
+                    <td class="px-4 py-3 text-center font-bold {{ 'text-primary text-base' if pos == 1 else 'text-white' }}">{{ team.points }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="px-4 py-3 border-t border-border-dark flex flex-wrap gap-4 text-[10px] text-gray-500">
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-500 inline-block"></span> Champions League</span>
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-orange-400 inline-block"></span> Europa League</span>
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-green-400 inline-block"></span> Conference League</span>
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span> Relegation</span>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const tbody = document.getElementById('pl-table-body');
+  const badge = document.getElementById('live-badge');
+  let pollTimer = null;
+
+  function positionDot(pos) {
+    if (pos <= 4)  return '<span class="w-1 h-5 rounded-full bg-blue-500 inline-block align-middle mr-1"></span>';
+    if (pos === 5) return '<span class="w-1 h-5 rounded-full bg-orange-400 inline-block align-middle mr-1"></span>';
+    if (pos === 6) return '<span class="w-1 h-5 rounded-full bg-green-400 inline-block align-middle mr-1"></span>';
+    if (pos >= 18) return '<span class="w-1 h-5 rounded-full bg-red-500 inline-block align-middle mr-1"></span>';
+    return '<span class="w-1 h-5 rounded-full bg-transparent inline-block align-middle mr-1"></span>';
+  }
+
+  function positionNumClass(pos) {
+    if (pos <= 4)  return 'text-primary font-bold';
+    if (pos >= 18) return 'text-red-400';
+    return 'text-gray-500';
+  }
+
+  function teamNameClass(pos) {
+    if (pos <= 4)  return 'text-white font-semibold';
+    if (pos >= 18) return 'text-red-300';
+    return 'text-gray-300';
+  }
+
+  function gdClass(gd) {
+    if (gd > 0) return 'text-green-400';
+    if (gd < 0) return 'text-red-400';
+    return 'text-gray-400';
+  }
+
+  function renderTable(teams, anyInProgress) {
+    tbody.innerHTML = teams.map(function(t, i) {
+      var pos = i + 1;
+      var gd  = t.goal_diff;
+      var gdStr = gd > 0 ? '+' + gd : String(gd);
+      return '<tr class="hover:bg-white/5 transition-colors group">'
+        + '<td class="px-4 py-3 w-8">' + positionDot(pos)
+        + '<span class="' + positionNumClass(pos) + ' text-xs">' + pos + '</span></td>'
+        + '<td class="px-4 py-3"><span class="' + teamNameClass(pos) + ' font-condensed uppercase tracking-wide">' + t.team + '</span></td>'
+        + '<td class="px-3 py-3 text-center text-gray-400">' + t.played + '</td>'
+        + '<td class="px-3 py-3 text-center text-gray-300">' + t.won + '</td>'
+        + '<td class="px-3 py-3 text-center text-gray-400">' + t.drawn + '</td>'
+        + '<td class="px-3 py-3 text-center text-gray-400">' + t.lost + '</td>'
+        + '<td class="px-3 py-3 text-center text-gray-300">' + t.goals_for + '</td>'
+        + '<td class="px-3 py-3 text-center text-gray-400">' + t.goals_against + '</td>'
+        + '<td class="px-3 py-3 text-center ' + gdClass(gd) + '">' + gdStr + '</td>'
+        + '<td class="px-4 py-3 text-center font-bold ' + (pos === 1 ? 'text-primary text-base' : 'text-white') + '">' + t.points + '</td>'
+        + '</tr>';
+    }).join('');
+
+    if (anyInProgress) {
+      badge.textContent = 'Live ●';
+      badge.classList.add('animate-pulse');
+    } else {
+      badge.classList.remove('animate-pulse');
+    }
+  }
+
+  function fetchAndUpdate() {
+    fetch('/api/live-table')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) {
+        if (!data || data.error) return;
+        renderTable(data.table, data.any_in_progress);
+        var delay = data.any_in_progress ? 60000 : 300000;
+        clearTimeout(pollTimer);
+        pollTimer = setTimeout(fetchAndUpdate, delay);
+      })
+      .catch(function() {
+        // Silent fail — keep showing static server-rendered table
+      });
+  }
+
+  fetchAndUpdate();
+})();
+</script>
 {% endblock %}
