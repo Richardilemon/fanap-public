@@ -1,10 +1,11 @@
 """
 Subscription & Payment Routes
-Handles pricing page, Paystack / crypto checkout, webhooks, and subscription management.
+Handles pricing page, LemonSqueezy / crypto checkout, webhooks, and subscription management.
 """
 import uuid
 import json
 import logging
+from typing import Optional
 from flask import (
     Blueprint, render_template, request, jsonify, session,
     redirect, url_for, flash, abort
@@ -13,7 +14,7 @@ from flask import (
 from services.subscription_service import (
     get_subscription_service, PLAN_PRICES, EARLY_ADOPTER_LIMIT, PREMIUM_PLANS
 )
-from services.paystack_service import get_paystack_service
+from services.lemonsqueezy_service import get_lemonsqueezy_service
 from services.crypto_service import get_crypto_service, SUPPORTED_CURRENCIES
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,7 @@ def pricing():
 
     slots_taken = max(0, EARLY_ADOPTER_LIMIT - slots_remaining)
     crypto_svc = get_crypto_service()
+    ls_svc = get_lemonsqueezy_service()
 
     return render_template(
         'pricing.html',
@@ -53,20 +55,21 @@ def pricing():
         slots_taken=slots_taken,
         early_adopter_limit=EARLY_ADOPTER_LIMIT,
         has_crypto=crypto_svc.is_configured,
+        has_lemonsqueezy=ls_svc.is_configured,
         plan_prices=PLAN_PRICES,
         supported_cryptos=SUPPORTED_CURRENCIES,
     )
 
 
 # =========================================================================
-# PAYSTACK CHECKOUT
+# LEMONSQUEEZY CHECKOUT
 # =========================================================================
-@subscription_bp.route('/subscribe/paystack', methods=['POST'])
-def subscribe_paystack():
-    """Initialize a Paystack payment transaction."""
-    paystack = get_paystack_service()
-    if not paystack.is_configured:
-        return jsonify({'error': 'Paystack payments are not available'}), 503
+@subscription_bp.route('/subscribe/lemonsqueezy', methods=['POST'])
+def subscribe_lemonsqueezy():
+    """Generate a LemonSqueezy hosted checkout URL."""
+    ls = get_lemonsqueezy_service()
+    if not ls.is_configured:
+        return jsonify({'error': 'Card payments are not available'}), 503
 
     data = request.get_json() or {}
     email = data.get('email', '').strip()
@@ -76,151 +79,39 @@ def subscribe_paystack():
     if not email:
         return jsonify({'error': 'Email is required'}), 400
 
-    # Store email in session
     session['user_email'] = email
 
-    # Determine amount
-    prices = PLAN_PRICES.get(plan, PLAN_PRICES['premium_regular'])
-    amount_cents = prices.get(billing_cycle, prices.get('monthly', 300))
     if plan == 'gw_pass':
         billing_cycle = 'once'
-        amount_cents = PLAN_PRICES['gw_pass']['once']
 
-    # Check early adopter availability
+    # Downgrade early plan if slots are gone
     if plan == 'premium_early':
         sub_svc = get_subscription_service()
         if sub_svc.get_early_adopter_slots_remaining() <= 0:
             plan = 'premium_regular'
-            amount_cents = PLAN_PRICES['premium_regular'].get(billing_cycle, 300)
 
-    reference = f"fanap_{plan}_{uuid.uuid4().hex[:12]}"
-    callback_url = url_for('subscription.paystack_callback', _external=True)
+    variant_id = ls.get_variant_id(plan, billing_cycle)
+    if not variant_id:
+        logger.error(f"No LS variant configured for plan={plan} billing={billing_cycle}")
+        return jsonify({'error': 'Payment configuration error'}), 500
 
-    result = paystack.initialize_transaction(
+    user_id = session.get('user_id')
+    checkout_url = ls.create_checkout(
         email=email,
-        amount_cents=amount_cents,
-        reference=reference,
-        callback_url=callback_url,
-        metadata={
+        variant_id=variant_id,
+        custom_data={
             'plan': plan,
             'billing_cycle': billing_cycle,
-            'custom_fields': [
-                {'display_name': 'Plan', 'variable_name': 'plan', 'value': plan},
-            ]
-        }
+            'user_id': str(user_id) if user_id else '',
+            'fpl_team_id': str(session.get('fpl_team_id', '')),
+        },
+        redirect_url=url_for('dashboard', _external=True),
     )
 
-    if not result:
-        return jsonify({'error': 'Failed to initialize payment'}), 500
+    if not checkout_url:
+        return jsonify({'error': 'Failed to create checkout'}), 500
 
-    # Store pending info in session
-    session['pending_payment'] = {
-        'reference': reference,
-        'plan': plan,
-        'billing_cycle': billing_cycle,
-        'amount_cents': amount_cents,
-        'email': email,
-    }
-
-    return jsonify({
-        'authorization_url': result['authorization_url'],
-        'reference': reference,
-    })
-
-
-@subscription_bp.route('/subscribe/paystack/callback')
-def paystack_callback():
-    """Handle Paystack redirect after payment."""
-    reference = request.args.get('reference') or request.args.get('trxref')
-    if not reference:
-        flash('Payment reference missing', 'error')
-        return redirect(url_for('subscription.pricing'))
-
-    paystack = get_paystack_service()
-    result = paystack.verify_transaction(reference)
-
-    if not result or result.get('status') != 'success':
-        flash('Payment verification failed. Please try again.', 'error')
-        return redirect(url_for('subscription.pricing'))
-
-    sub_svc = get_subscription_service()
-
-    # Idempotency: if this reference was already processed, don't double-activate.
-    existing_payment = sub_svc.get_payment_by_reference(reference)
-    if existing_payment and existing_payment.get('status') == 'success':
-        logger.info(f"Paystack reference {reference} already processed; skipping")
-        flash('Payment already applied to your account.', 'info')
-        return redirect(url_for('dashboard'))
-
-    # Get pending payment info
-    pending = session.pop('pending_payment', {})
-    plan = pending.get('plan', 'premium_regular')
-    billing_cycle = pending.get('billing_cycle', 'monthly')
-    email = pending.get('email', result.get('customer', {}).get('email', ''))
-    expected_cents = int(pending.get('amount_cents') or 0)
-
-    # Verify Paystack reported amount matches the intended plan price. Paystack
-    # echoes the amount we initialized — this guards against session tampering
-    # and Paystack-side modification.
-    try:
-        actual_cents = int(result.get('amount', 0) or 0)
-    except (TypeError, ValueError):
-        actual_cents = 0
-
-    if expected_cents <= 0 or actual_cents < expected_cents:
-        logger.error(
-            f"Paystack amount mismatch: reference={reference}, "
-            f"expected={expected_cents}, got={actual_cents}"
-        )
-        flash(
-            'Payment amount verification failed. '
-            'Please contact support with your reference number.',
-            'error'
-        )
-        return redirect(url_for('subscription.pricing'))
-
-    # Ensure we have a user_id
-    user_id = session.get('user_id')
-    if not user_id:
-        # Create user from email
-        from services.manager_dna import get_dna_service
-        try:
-            dna = get_dna_service()
-            fpl_team_id = session.get('fpl_team_id')
-            user_id = dna.create_or_get_user(email, fpl_team_id)
-            session['user_id'] = user_id
-            session['user_email'] = email
-        except Exception as e:
-            logger.error(f"Error creating user for payment: {e}")
-            flash('Payment succeeded but account setup failed. Contact support.', 'error')
-            return redirect(url_for('subscription.pricing'))
-
-    # Create subscription
-    if plan == 'gw_pass':
-        sub_id = sub_svc.activate_gw_pass(user_id, 'paystack')
-    else:
-        sub_id = sub_svc.create_subscription(
-            user_id=user_id,
-            plan=plan,
-            payment_provider='paystack',
-            billing_cycle=billing_cycle,
-            paystack_customer_code=result.get('customer', {}).get('customer_code'),
-        )
-
-    # Record payment
-    sub_svc.record_payment(
-        user_id=user_id,
-        amount_cents=actual_cents,
-        currency=result.get('currency', 'USD'),
-        provider='paystack',
-        provider_reference=reference,
-        provider_data=result,
-        subscription_id=sub_id,
-        status='success',
-    )
-
-    flash('Payment successful! Welcome to Fanap Premium.', 'success')
-    return redirect(url_for('dashboard'))
+    return jsonify({'checkout_url': checkout_url})
 
 
 # =========================================================================
@@ -436,14 +327,14 @@ def _activate_crypto_subscription(pending: dict, crypto_result: dict):
 # =========================================================================
 # WEBHOOKS
 # =========================================================================
-@subscription_bp.route('/webhooks/paystack', methods=['POST'])
-def paystack_webhook():
-    """Handle Paystack webhook events."""
-    paystack = get_paystack_service()
-    signature = request.headers.get('x-paystack-signature', '')
+@subscription_bp.route('/webhooks/lemonsqueezy', methods=['POST'])
+def lemonsqueezy_webhook():
+    """Handle LemonSqueezy webhook events."""
+    ls = get_lemonsqueezy_service()
+    signature = request.headers.get('X-Signature', '')
     payload = request.get_data()
 
-    if not paystack.verify_webhook_signature(payload, signature):
+    if not ls.verify_webhook_signature(payload, signature):
         abort(400)
 
     try:
@@ -451,28 +342,132 @@ def paystack_webhook():
     except json.JSONDecodeError:
         abort(400)
 
-    event_type = event.get('event')
+    event_name = event.get('meta', {}).get('event_name', '')
+    custom_data = event.get('meta', {}).get('custom_data') or {}
     data = event.get('data', {})
+    attrs = data.get('attributes', {})
 
-    if event_type == 'charge.success':
-        reference = data.get('reference')
-        if reference:
-            sub_svc = get_subscription_service()
-            payment = sub_svc.get_payment_by_reference(reference)
-            if payment:
-                sub_svc.update_payment_status(payment['id'], 'success', data)
-    elif event_type == 'subscription.not_renew':
-        sub_code = data.get('subscription_code')
-        if sub_code:
-            sub_svc = get_subscription_service()
-            rows = sub_svc.execute_query(
-                "SELECT id FROM subscriptions WHERE paystack_subscription_code = %s AND status = 'active'",
-                (sub_code,)
-            )
-            if rows:
-                sub_svc.cancel_subscription(rows[0]['id'])
+    if event_name == 'subscription_created':
+        _handle_ls_subscription_created(attrs, custom_data, data.get('id', ''))
+    elif event_name == 'order_created':
+        _handle_ls_order_created(attrs, custom_data, data.get('id', ''))
+    elif event_name == 'subscription_cancelled':
+        _handle_ls_subscription_cancelled(data.get('id', ''))
 
     return '', 200
+
+
+def _resolve_user(email: str, custom_data: dict) -> Optional[int]:
+    """Get or create a user from webhook custom_data / email."""
+    from services.manager_dna import get_dna_service
+    user_id = custom_data.get('user_id')
+    if user_id:
+        try:
+            return int(user_id)
+        except (TypeError, ValueError):
+            pass
+    try:
+        dna = get_dna_service()
+        fpl_team_id = custom_data.get('fpl_team_id') or None
+        if fpl_team_id:
+            try:
+                fpl_team_id = int(fpl_team_id)
+            except (TypeError, ValueError):
+                fpl_team_id = None
+        return dna.create_or_get_user(email, fpl_team_id)
+    except Exception as e:
+        logger.error(f"LS webhook: error resolving user for {email}: {e}")
+        return None
+
+
+def _handle_ls_subscription_created(attrs: dict, custom_data: dict, ls_sub_id: str):
+    """Activate a recurring subscription on subscription_created."""
+    sub_svc = get_subscription_service()
+
+    # Idempotency: skip if already recorded
+    if ls_sub_id and sub_svc.get_payment_by_reference(ls_sub_id):
+        logger.info(f"LS subscription {ls_sub_id} already processed; skipping")
+        return
+
+    email = attrs.get('user_email', '')
+    plan = custom_data.get('plan', 'premium_regular')
+    billing_cycle = custom_data.get('billing_cycle', 'monthly')
+    amount_cents = int(attrs.get('total', 0) or 0)
+    currency = attrs.get('currency', 'USD').upper()
+
+    user_id = _resolve_user(email, custom_data)
+    if not user_id:
+        logger.error(f"LS subscription_created: could not resolve user for {email}")
+        return
+
+    sub_id = sub_svc.create_subscription(
+        user_id=user_id,
+        plan=plan,
+        payment_provider='lemonsqueezy',
+        billing_cycle=billing_cycle,
+        paystack_subscription_code=ls_sub_id,  # repurposed for LS subscription ID
+    )
+
+    sub_svc.record_payment(
+        user_id=user_id,
+        amount_cents=amount_cents,
+        currency=currency,
+        provider='lemonsqueezy',
+        provider_reference=ls_sub_id,
+        provider_data=attrs,
+        subscription_id=sub_id,
+        status='success',
+    )
+
+
+def _handle_ls_order_created(attrs: dict, custom_data: dict, ls_order_id: str):
+    """Activate a GW Pass on order_created."""
+    sub_svc = get_subscription_service()
+
+    plan = custom_data.get('plan', '')
+    if plan != 'gw_pass':
+        return
+
+    # Idempotency
+    if ls_order_id and sub_svc.get_payment_by_reference(ls_order_id):
+        logger.info(f"LS order {ls_order_id} already processed; skipping")
+        return
+
+    email = attrs.get('user_email', '')
+    amount_cents = int(attrs.get('total', 0) or 0)
+    currency = attrs.get('currency', 'USD').upper()
+
+    user_id = _resolve_user(email, custom_data)
+    if not user_id:
+        logger.error(f"LS order_created: could not resolve user for {email}")
+        return
+
+    sub_id = sub_svc.activate_gw_pass(user_id, 'lemonsqueezy')
+
+    sub_svc.record_payment(
+        user_id=user_id,
+        amount_cents=amount_cents,
+        currency=currency,
+        provider='lemonsqueezy',
+        provider_reference=ls_order_id,
+        provider_data=attrs,
+        subscription_id=sub_id,
+        status='success',
+    )
+
+
+def _handle_ls_subscription_cancelled(ls_sub_id: str):
+    """Cancel subscription on subscription_cancelled."""
+    if not ls_sub_id:
+        return
+    sub_svc = get_subscription_service()
+    rows = sub_svc.execute_query(
+        "SELECT id FROM subscriptions "
+        "WHERE paystack_subscription_code = %s AND status = 'active'",
+        (ls_sub_id,)
+    )
+    if rows:
+        sub_svc.cancel_subscription(rows[0]['id'])
 
 
 @subscription_bp.route('/webhooks/nowpayments', methods=['POST'])
@@ -524,9 +519,8 @@ def manage_subscription():
         slots_remaining=sub_svc.get_early_adopter_slots_remaining(),
         slots_taken=EARLY_ADOPTER_LIMIT - sub_svc.get_early_adopter_slots_remaining(),
         early_adopter_limit=EARLY_ADOPTER_LIMIT,
-        has_paystack=get_paystack_service().is_configured,
+        has_lemonsqueezy=get_lemonsqueezy_service().is_configured,
         has_crypto=get_crypto_service().is_configured,
-        paystack_public_key=get_paystack_service().public_key or '',
         supported_cryptos=SUPPORTED_CURRENCIES,
         user_email=session.get('user_email', ''),
     )
