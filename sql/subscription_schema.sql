@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS payments (
         CHECK (status IN ('pending', 'success', 'failed', 'refunded')),
 
     provider VARCHAR(30) NOT NULL
-        CHECK (provider IN ('paystack', 'crypto_nowpayments')),
+        CHECK (provider IN ('lemonsqueezy', 'crypto_nowpayments')),
     provider_reference VARCHAR(200),
     provider_data JSONB,
 

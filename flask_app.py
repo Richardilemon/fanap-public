@@ -102,9 +102,9 @@ app.register_blueprint(intel_api_bp)
 app.register_blueprint(telegram_webhook_bp)
 
 # Exempt webhook endpoints from CSRF — these are verified by HMAC signature
-# and must be callable by Paystack / NOWPayments without any session cookie.
-from routes.subscription import paystack_webhook, nowpayments_webhook
-csrf.exempt(paystack_webhook)
+# and must be callable by LemonSqueezy / NOWPayments without any session cookie.
+from routes.subscription import lemonsqueezy_webhook, nowpayments_webhook
+csrf.exempt(lemonsqueezy_webhook)
 csrf.exempt(nowpayments_webhook)
 
 from routes.intel_api import trigger as intel_trigger
