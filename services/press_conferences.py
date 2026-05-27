@@ -33,7 +33,7 @@ BBC_TEAM_RSS_SLUGS = [
 ]
 # Bournemouth returns 404 for team RSS — covered by general BBC PL feed
 
-CLAUDE_PROMPT = """You are analyzing Premier League manager press conference news for FPL.
+CLAUDE_PROMPT = """You are analyzing Premier League manager press conference news for FPL fantasy.
 Extract player availability signals from the text below.
 
 Return ONLY a JSON array of objects with these fields:
@@ -42,10 +42,34 @@ Return ONLY a JSON array of objects with these fields:
   confidence    - float 0.0-1.0
   quote         - the specific text that supports this signal (or null)
 
+Signal definitions:
+  available     - player is fit and expected to start
+  doubt         - player has a fitness concern but may still play
+  injured       - player will miss the upcoming fixture(s) due to injury
+  suspended     - player is suspended (yellow/red accumulation or red-card ban)
+  rotation_risk - player is fit but at elevated risk of being benched/rested.
+                  Trigger cues: manager mentions rotation, "freshness", "manage
+                  minutes", "make changes"; cup tie or European fixture nearby;
+                  fixture congestion mentioned; player just returned from
+                  international duty; a backup has been signed or is starting
+                  well; a manager mentions a specific competition priority.
+  returning     - player coming back from injury/suspension, likely to feature
+                  this GW or next
+
+Confidence calibration (match the language in the source):
+  0.90+      "ruled out", "will miss", "confirmed", "definitely",
+             direct verbatim quote from the manager
+  0.75-0.89  "is a doubt", "we'll assess", "50/50", "knock", "concern",
+             named-journalist reporting
+  0.60-0.74  hedged speculation, single unverified report, indirect signal
+
 Rules:
 - Only include players with clear availability information
-- Do not invent signals — only extract what the text explicitly states
-- confidence 0.9+ = certain (e.g. "will miss"), 0.7-0.9 = probable, 0.5-0.7 = possible
+- Do not invent signals — only extract what the text explicitly states or
+  strongly implies
+- If a quote mentions rotation, freshness, or making changes alongside an
+  upcoming cup/European fixture, produce rotation_risk for the named
+  player(s) — this signal is otherwise systematically under-extracted
 - Return [] if no clear signals are found
 
 Text to analyze:
