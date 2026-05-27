@@ -357,28 +357,139 @@ class HerdPressureService:
         ]
 
     def get_rising_players(self, gameweek: int, limit: int = 5) -> List[Dict]:
-        """Get players with highest positive net transfers"""
+        """Get players with highest positive net transfers.
+
+        ownership_snapshots can contain multiple snapshots per (player, GW)
+        captured at different snapshot_at times. Dedup to the latest snapshot
+        per player so a player doesn't appear in the list twice.
+        """
         query = """
-            SELECT player_id, player_name, team_name, position,
-                   net_transfers, overall_ownership
-            FROM ownership_snapshots
-            WHERE season = %s AND gameweek = %s AND net_transfers > 0
+            WITH latest AS (
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, team_name, position,
+                    net_transfers, overall_ownership
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s AND net_transfers > 0
+                ORDER BY player_id, snapshot_at DESC
+            )
+            SELECT * FROM latest
             ORDER BY net_transfers DESC
             LIMIT %s
         """
         return self.execute_query(query, (self.CURRENT_SEASON, gameweek, limit))
 
     def get_falling_players(self, gameweek: int, limit: int = 5) -> List[Dict]:
-        """Get players with highest negative net transfers"""
+        """Get players with highest negative net transfers.
+
+        ownership_snapshots can contain multiple snapshots per (player, GW)
+        captured at different snapshot_at times. Dedup to the latest snapshot
+        per player so a player doesn't appear in the list twice.
+        """
         query = """
-            SELECT player_id, player_name, team_name, position,
-                   net_transfers, overall_ownership
-            FROM ownership_snapshots
-            WHERE season = %s AND gameweek = %s AND net_transfers < 0
+            WITH latest AS (
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, team_name, position,
+                    net_transfers, overall_ownership
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s AND net_transfers < 0
+                ORDER BY player_id, snapshot_at DESC
+            )
+            SELECT * FROM latest
             ORDER BY net_transfers ASC
             LIMIT %s
         """
         return self.execute_query(query, (self.CURRENT_SEASON, gameweek, limit))
+
+    def classify_falling_players(
+        self,
+        gameweek: int,
+        season: Optional[str] = None,
+        limit: int = 5,
+        high_ownership_threshold: float = 60.0,
+        min_press_conf_confidence: float = 0.6,
+    ) -> List[Dict]:
+        """
+        Wave 1c/1d — categorize high-volume sellers so consumers can tell
+        a panic sell from EO management from a justified injury exit.
+
+        Categories:
+          injury_confirmed   press conf signal: injured or suspended
+          injury_doubt       press conf signal: doubt
+          template_management  ownership > threshold AND no injury signal
+                               (Wave 1d: high-EO sells aren't panic, they're
+                                effective-ownership management)
+          knee_jerk          default — high transfers out, no clear catalyst
+
+        Each result row carries the original falling-player fields plus
+        'category', 'category_reason', and the underlying 'press_conf_signal'
+        (dict or None) for downstream consumers and AI prompts.
+        """
+        season = season or self.CURRENT_SEASON
+        fallers = self.get_falling_players(gameweek, limit)
+        if not fallers:
+            return []
+
+        # Wave 1c — fetch press conf signals for this GW
+        press_signals: Dict[str, Dict] = {}
+        try:
+            from services.press_conferences import get_press_conference_service
+            pc_svc = get_press_conference_service()
+            press_signals = pc_svc.get_signals(
+                gameweek, season, min_confidence=min_press_conf_confidence
+            )
+        except Exception as e:
+            logger.warning(f"press_conf fetch in classify_falling_players failed: {e}")
+
+        # Bridge press_conf player_name → element_id via bootstrap token overlap
+        pid_to_signal: Dict[int, Dict] = {}
+        if press_signals:
+            try:
+                bootstrap = self.fpl_client.get_bootstrap_static() or {}
+                for player_name, sig in press_signals.items():
+                    pn_tokens = set(player_name.lower().split())
+                    for e in bootstrap.get('elements', []):
+                        full_tokens = set(
+                            f"{e.get('first_name', '')} {e.get('second_name', '')}".lower().split()
+                        )
+                        web_tokens = set((e.get('web_name') or '').lower().split())
+                        if (pn_tokens & full_tokens) or (pn_tokens & web_tokens):
+                            pid_to_signal[e['id']] = sig
+                            break
+            except Exception as e:
+                logger.warning(f"bootstrap bridge in classify_falling_players failed: {e}")
+
+        classified: List[Dict] = []
+        for p in fallers:
+            pid = p.get('player_id')
+            ownership = float(p.get('overall_ownership') or 0)
+            sig = pid_to_signal.get(pid)
+
+            category = 'knee_jerk'
+            reason = 'No clear catalyst'
+
+            if sig:
+                sig_type = sig.get('signal')
+                if sig_type in ('injured', 'suspended'):
+                    category = 'injury_confirmed'
+                    reason = sig.get('quote') or f"Press conf: {sig_type}"
+                elif sig_type == 'doubt':
+                    category = 'injury_doubt'
+                    reason = sig.get('quote') or "Press conf: doubt"
+                elif ownership > high_ownership_threshold:
+                    category = 'template_management'
+                    reason = f"{ownership:.1f}% owned — likely EO management"
+            elif ownership > high_ownership_threshold:
+                category = 'template_management'
+                reason = f"{ownership:.1f}% owned — likely EO management, not panic"
+
+            classified.append({
+                **p,
+                'category': category,
+                'category_reason': reason,
+                'press_conf_signal': sig,
+            })
+
+        return classified
 
     def find_contrarian_opportunities(self, gameweek: int, max_ownership: float = 10.0) -> List[Dict]:
         """Find low-owned players with good recent form"""
@@ -756,11 +867,37 @@ class HerdPressureService:
             for p in (metrics.get('biggest_risers') or [])[:5]
         ])
 
-        # Format fallers
-        fallers_str = ", ".join([
-            f"{p['player_name']} ({p['net_transfers']//1000}k)"
-            for p in (metrics.get('biggest_fallers') or [])[:5]
-        ])
+        # Format fallers with Wave 1c/1d classification overlay so the AI sees
+        # "knee-jerk vs template management vs injury" rather than raw deltas.
+        # Falls back to the raw biggest_fallers line if classification errors.
+        try:
+            classified_fallers = self.classify_falling_players(
+                gameweek, season=self.CURRENT_SEASON, limit=5
+            )
+        except Exception as e:
+            logger.warning(f"classify_falling_players in AI context failed: {e}")
+            classified_fallers = []
+
+        if classified_fallers:
+            fallers_lines = []
+            for p in classified_fallers:
+                net = (p.get('net_transfers') or 0) // 1000
+                cat = p.get('category', 'knee_jerk')
+                reason = (p.get('category_reason') or '').strip()
+                # Trim long quotes so the prompt stays compact
+                if len(reason) > 140:
+                    reason = reason[:137] + '...'
+                fallers_lines.append(
+                    f"  - {p['player_name']} ({net}k) [{cat}]: {reason}"
+                )
+            fallers_block = "Falling Fast (big transfers out):\n" + "\n".join(fallers_lines)
+        else:
+            # Legacy fallback so prompt structure stays intact on classifier errors
+            fallers_str = ", ".join([
+                f"{p['player_name']} ({p['net_transfers']//1000}k)"
+                for p in (metrics.get('biggest_fallers') or [])[:5]
+            ])
+            fallers_block = f"Falling Fast (big transfers out): {fallers_str}"
 
         # Format contrarians
         contrarian_str = ", ".join([
@@ -778,7 +915,7 @@ Template Squad (most owned): {template_str}
 
 Rising Fast (big transfers in): {risers_str}
 
-Falling Fast (big transfers out): {fallers_str}
+{fallers_block}
 
 Contrarian Opportunities (low owned, good form): {contrarian_str}
 ---"""
