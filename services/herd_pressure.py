@@ -440,19 +440,19 @@ class HerdPressureService:
         except Exception as e:
             logger.warning(f"press_conf fetch in classify_falling_players failed: {e}")
 
-        # Bridge press_conf player_name → element_id via bootstrap token overlap
+        # Bridge press_conf player_name → element_id via shared name_bridge
+        # utility. The naive token-overlap pattern previously matched
+        # 'Bruno G.' (Guimarães) press_conf to 'Bruno Fernandes' via the
+        # shared 'bruno' first-name token; the utility enforces exact web/
+        # full name matches first, then surname-anchored fallback.
         pid_to_signal: Dict[int, Dict] = {}
         if press_signals:
             try:
+                from services.name_bridge import press_name_matches_element
                 bootstrap = self.fpl_client.get_bootstrap_static() or {}
                 for player_name, sig in press_signals.items():
-                    pn_tokens = set(player_name.lower().split())
                     for e in bootstrap.get('elements', []):
-                        full_tokens = set(
-                            f"{e.get('first_name', '')} {e.get('second_name', '')}".lower().split()
-                        )
-                        web_tokens = set((e.get('web_name') or '').lower().split())
-                        if (pn_tokens & full_tokens) or (pn_tokens & web_tokens):
+                        if press_name_matches_element(player_name, e):
                             pid_to_signal[e['id']] = sig
                             break
             except Exception as e:

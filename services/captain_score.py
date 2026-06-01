@@ -212,17 +212,15 @@ class CaptainScoreService:
         return signals
 
     def _signal_press_conf(self, player: Dict, gw: int, season: str) -> Optional[Dict]:
-        """Return {'signal': str, 'confidence': float, 'quote': str|None} or None."""
+        """Return {'signal': str, 'confidence': float, 'quote': str|None} or None.
+        Uses services.name_bridge.press_name_matches_element so the matching
+        rules stay consistent with herd_pressure and any other consumer."""
         signals = self._get_press_conf_signals(gw, season)
         if not signals:
             return None
-        web_name = (player.get('web_name') or '').lower()
-        full = f"{player.get('first_name', '')} {player.get('second_name', '')}".lower()
-        web_tokens = set(web_name.split())
-        full_tokens = set(full.split())
+        from services.name_bridge import press_name_matches_element
         for press_name, sig in signals.items():
-            press_tokens = set(press_name.lower().split())
-            if (press_tokens & web_tokens) or (press_tokens & full_tokens):
+            if press_name_matches_element(press_name, player):
                 return sig
         return None
 

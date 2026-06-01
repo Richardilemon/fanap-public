@@ -70,16 +70,21 @@ def main():
         print('No captain_score_log rows match the filter. Nothing to validate.')
         return
 
-    # Get actual outcomes from player_gameweek_stats keyed by (season, gw, name)
+    # Get actual outcomes from player_gameweek_stats keyed by (season, gw, name).
+    # Build a fresh param list so we don't accidentally append to `params`.
+    actual_where = ['gameweek BETWEEN %s AND %s']
+    actual_params = [args.min_gw, args.max_gw]
+    if args.season:
+        actual_where.append('season = %s')
+        actual_params.append(args.season)
     actual_rows = db_execute(
         f"""
         SELECT season, gameweek, player_name, SUM(total_points)::float AS pts
         FROM player_gameweek_stats
-        WHERE gameweek BETWEEN %s AND %s
-        {f'AND season = %s' if args.season else ''}
+        WHERE {' AND '.join(actual_where)}
         GROUP BY season, gameweek, player_name
         """,
-        tuple(params + ([args.season] if args.season else [])),
+        tuple(actual_params),
     )
     actual_by_key = {(r['season'], r['gameweek'], r['player_name']): r['pts'] for r in actual_rows}
 
