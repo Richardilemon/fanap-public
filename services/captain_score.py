@@ -112,7 +112,10 @@ class CaptainScoreService:
         # fetches PK takers once + press_conf signals once for a given (gw, season).
         self._pk_cache: Dict[str, List[tuple]] = {}
         self._press_conf_cache: Dict[tuple, Dict[str, Dict]] = {}
-        self._fdr_cache: Dict[int, Dict] = {}
+        # All-season fixtures keyed per season: {season: {team_id: {gw: [fx, ...]}}}
+        # Bulk-fetched once per season. Replaces the deadline-gated FDR matrix
+        # lookup so historical backtests work too (A.2).
+        self._fixtures_cache: Dict[str, Dict[int, Dict[int, List[Dict]]]] = {}
         # Bulk empirical distributions keyed by full_name (player_gameweek_stats
         # uses "Aaron Ramsey" format, so we bridge via bootstrap full_name).
         self._dist_cache: Dict[str, Dict[str, Dict]] = {}
@@ -224,66 +227,69 @@ class CaptainScoreService:
                 return sig
         return None
 
-    def _signal_fixture(self, player: Dict, gw: int) -> Optional[Dict]:
+    def _get_season_fixtures(self, season: str) -> Dict[int, Dict[int, List[Dict]]]:
+        """Bulk-fetch every fixture for the season, indexed [team_id][gw] →
+        list of fixture dicts. ~380 rows per season, cheap, cached.
+
+        Unlike services.fpl_data.get_fixture_difficulty_matrix (which gates
+        on `deadline > NOW()` and only returns upcoming GWs), this works for
+        historical backtests. (Note: fixtures.team_h_code / team_a_code are
+        actually team IDs, not stable codes — confirmed against bootstrap.)
         """
-        Return {'fixtures': [{venue, opponent, difficulty}], 'is_dgw': bool,
-                'avg_difficulty': float, 'all_home': bool} for player's team
-        in the target GW, or None if not derivable.
-        """
+        if season in self._fixtures_cache:
+            return self._fixtures_cache[season]
+        index: Dict[int, Dict[int, List[Dict]]] = {}
         try:
-            team_id = player.get('team')
-            if not team_id:
-                return None
-
-            # team id → short_name via bootstrap
-            self._get_bootstrap()
-            teams = self._bootstrap.get('teams', [])
-            short_name = next(
-                (t.get('short_name') for t in teams if t.get('id') == team_id),
-                None,
+            rows = db_execute(
+                """
+                SELECT gameweek, team_h_code, team_a_code,
+                       team_h_difficulty, team_a_difficulty
+                FROM fixtures
+                WHERE season = %s
+                """,
+                (season,),
             )
-            if not short_name:
-                return None
-
-            from services.fpl_data import get_fpl_service
-            fpl_svc = get_fpl_service()
-            current_gw = fpl_svc.get_current_gameweek() or gw
-            horizon = max(1, (gw - current_gw) + 1)
-            horizon_key = min(horizon, 10)
-            if horizon_key not in self._fdr_cache:
-                self._fdr_cache[horizon_key] = fpl_svc.get_fixture_difficulty_matrix(horizon_key) or {}
-            fdr_matrix = self._fdr_cache[horizon_key]
-
-            team_entry = next(
-                (t for t in fdr_matrix.get('teams', []) if t.get('short_name') == short_name),
-                None,
-            )
-            if not team_entry:
-                return None
-
-            gw_fixtures = [
-                fx for fx in (team_entry.get('fixtures') or [])
-                if fx.get('gameweek') == gw or fx.get('gw') == gw
-            ]
-            if not gw_fixtures:
-                return {'fixtures': [], 'is_dgw': False, 'avg_difficulty': None, 'all_home': False}
-
-            difficulties = [
-                fx.get('difficulty') for fx in gw_fixtures
-                if fx.get('difficulty') is not None
-            ]
-            return {
-                'fixtures': gw_fixtures,
-                'is_dgw': len(gw_fixtures) > 1,
-                'avg_difficulty': (sum(difficulties) / len(difficulties)) if difficulties else None,
-                'all_home': all(
-                    (fx.get('venue') == 'H' or fx.get('is_home') is True)
-                    for fx in gw_fixtures
-                ),
-            }
+            for r in rows:
+                gw = r['gameweek']
+                h, a = r['team_h_code'], r['team_a_code']
+                index.setdefault(h, {}).setdefault(gw, []).append({
+                    'gameweek': gw, 'venue': 'H',
+                    'opponent_id': a, 'difficulty': r['team_h_difficulty'],
+                })
+                index.setdefault(a, {}).setdefault(gw, []).append({
+                    'gameweek': gw, 'venue': 'A',
+                    'opponent_id': h, 'difficulty': r['team_a_difficulty'],
+                })
         except Exception as e:
-            logger.warning(f'[captain_score] fixture lookup failed: {e}')
-        return None
+            logger.warning(f'[captain_score] fixtures bulk fetch failed: {e}')
+        self._fixtures_cache[season] = index
+        return index
+
+    def _signal_fixture(self, player: Dict, gw: int, season: str) -> Optional[Dict]:
+        """
+        Return {'fixtures': [...], 'is_dgw': bool, 'avg_difficulty': float,
+                'all_home': bool} for player's team in (gw, season), or None
+        if the team isn't found in the season. An empty 'fixtures' list with
+        avg_difficulty=None indicates a blank GW (combiner treats it as
+        can't-captain).
+        """
+        team_id = player.get('team')
+        if not team_id:
+            return None
+        team_fixtures_by_gw = self._get_season_fixtures(season).get(team_id)
+        if team_fixtures_by_gw is None:
+            return None
+        gw_fixtures = team_fixtures_by_gw.get(gw, [])
+        if not gw_fixtures:
+            return {'fixtures': [], 'is_dgw': False, 'avg_difficulty': None, 'all_home': False}
+
+        difficulties = [fx['difficulty'] for fx in gw_fixtures if fx.get('difficulty') is not None]
+        return {
+            'fixtures': gw_fixtures,
+            'is_dgw': len(gw_fixtures) > 1,
+            'avg_difficulty': (sum(difficulties) / len(difficulties)) if difficulties else None,
+            'all_home': all(fx.get('venue') == 'H' for fx in gw_fixtures),
+        }
 
     def _signal_end_of_season(self, player: Dict, gw: int) -> Optional[Dict]:
         """
@@ -484,7 +490,7 @@ class CaptainScoreService:
         signals = {
             'penalty_taker': self._signal_penalty_taker(player, season),
             'press_conf': self._signal_press_conf(player, gw, season),
-            'fixture': self._signal_fixture(player, gw),
+            'fixture': self._signal_fixture(player, gw, season),
             'end_of_season': self._signal_end_of_season(player, gw),
         }
         signals = {k: v for k, v in signals.items() if v is not None}
