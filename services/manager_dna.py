@@ -80,18 +80,25 @@ class ManagerDNAService:
     # USER MANAGEMENT
     # =========================================================================
 
-    def create_or_get_user(self, email: str, fpl_team_id: int = None) -> int:
+    def create_or_get_user(
+        self,
+        email: str,
+        fpl_team_id: int = None,
+        referral_source: Optional[str] = None,
+        referral_source_other: Optional[str] = None,
+    ) -> int:
         """
-        Create a new user or get existing user ID.
-        Returns user_id.
+        Create a new user or get existing user ID. Returns user_id.
+
+        referral_source / _other are captured ONLY on user creation so the
+        original attribution is preserved across reconnects. Stored in
+        users.settings JSONB as settings.referral.{source, other, captured_at}.
         """
-        # Check if user exists
         check_query = "SELECT id FROM users WHERE email = %s"
         existing = self.execute_query(check_query, (email,))
 
         if existing:
             user_id = existing[0]['id']
-            # Update FPL team ID if provided
             if fpl_team_id:
                 update_query = """
                     UPDATE users SET fpl_team_id = %s, last_login = NOW()
@@ -100,19 +107,32 @@ class ManagerDNAService:
                 self.execute_write(update_query, (fpl_team_id, user_id))
             return user_id
 
-        # Create new user
+        # New user — bake referral attribution into settings on insert
+        import json as _json
+        from datetime import datetime as _datetime
+        settings: Dict = {}
+        if referral_source:
+            settings['referral'] = {
+                'source': referral_source,
+                'other': referral_source_other or None,
+                'captured_at': _datetime.utcnow().isoformat() + 'Z',
+            }
+
         insert_query = """
-            INSERT INTO users (email, fpl_team_id, created_at, last_login)
-            VALUES (%s, %s, NOW(), NOW())
+            INSERT INTO users (email, fpl_team_id, settings, created_at, last_login)
+            VALUES (%s, %s, %s::jsonb, NOW(), NOW())
             RETURNING id
         """
         conn = self.get_connection()
         try:
             cursor = conn.cursor()
-            cursor.execute(insert_query, (email, fpl_team_id))
+            cursor.execute(insert_query, (email, fpl_team_id, _json.dumps(settings)))
             user_id = cursor.fetchone()[0]
             conn.commit()
-            logger.info(f"Created new user {user_id} for email {email}")
+            logger.info(
+                f"Created new user {user_id} for email {email} "
+                f"referral={referral_source or 'none'}"
+            )
             return user_id
         finally:
             conn.close()

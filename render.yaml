@@ -72,3 +72,16 @@ services:
         value: "3.11"
       - key: DATABASE_URL
         sync: false
+
+  # Cron Job - Referrer Alert (daily 08:00 UTC, surfaces new external referrer domains)
+  - type: cron
+    name: fanap-referrer-alert
+    runtime: python
+    schedule: "0 8 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/referrer_alert.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: DATABASE_URL
+        sync: false

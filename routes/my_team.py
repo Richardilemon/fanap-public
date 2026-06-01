@@ -1262,6 +1262,9 @@ def connect():
     if request.method == 'POST':
         team_id = request.form.get('team_id', '').strip()
         email = request.form.get('email', '').strip()
+        # Wave / Marketing Phase 1 — captured once at user creation, never overwritten
+        referral_source = (request.form.get('referral_source') or '').strip() or None
+        referral_source_other = (request.form.get('referral_source_other') or '').strip() or None
 
         if not team_id:
             flash('Please enter your Team ID.', 'error')
@@ -1287,7 +1290,12 @@ def connect():
                 try:
                     from services.manager_dna import get_dna_service
                     dna_service = get_dna_service()
-                    user_id = dna_service.create_or_get_user(email, team_id)
+                    user_id = dna_service.create_or_get_user(
+                        email,
+                        team_id,
+                        referral_source=referral_source,
+                        referral_source_other=referral_source_other,
+                    )
                     session['user_id'] = user_id
                     session['user_email'] = email
                     logger.info(f"User {user_id} connected with email {email} and team {team_id}")
