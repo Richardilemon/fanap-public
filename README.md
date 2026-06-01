@@ -1,6 +1,6 @@
 # Fanap — Fantasy Premier League Analytics
 
-Fanap is a freemium FPL analytics platform that helps managers make data-driven decisions through advanced statistics, AI coaching, and behavioural insights. The free tier covers the core analytics workflow; **Premium** ($2/mo or $22/yr, free trial included) unlocks deeper signals — Press Conferences, Decision Quality, Manager DNA, Rival Mode, and unlimited Scout — see [`/pricing`](https://fanap.app/pricing).
+Fanap is a freemium FPL analytics platform that helps managers make data-driven decisions through advanced statistics, AI coaching, and behavioural insights. The free tier covers the core analytics workflow; **Premium** ($2/mo or $22/yr, free trial included) unlocks deeper signals — Press Conferences, Decision Quality, Manager DNA, Rival Mode, and unlimited Scout — see [`/pricing`](https://fanap.onrender.com/pricing).
 
 ---
 
