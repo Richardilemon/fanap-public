@@ -1,6 +1,6 @@
 """
 Subscription & Payment Routes
-Handles pricing page, LemonSqueezy / crypto checkout, webhooks, and subscription management.
+Handles pricing page, Polar / crypto checkout, webhooks, and subscription management.
 """
 import uuid
 import json
@@ -14,7 +14,7 @@ from flask import (
 from services.subscription_service import (
     get_subscription_service, PLAN_PRICES, EARLY_ADOPTER_LIMIT, PREMIUM_PLANS
 )
-from services.lemonsqueezy_service import get_lemonsqueezy_service
+from services.polar_service import get_polar_service
 from services.crypto_service import get_crypto_service, SUPPORTED_CURRENCIES
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ def pricing():
 
     slots_taken = max(0, EARLY_ADOPTER_LIMIT - slots_remaining)
     crypto_svc = get_crypto_service()
-    ls_svc = get_lemonsqueezy_service()
+    polar_svc = get_polar_service()
 
     return render_template(
         'pricing.html',
@@ -55,20 +55,20 @@ def pricing():
         slots_taken=slots_taken,
         early_adopter_limit=EARLY_ADOPTER_LIMIT,
         has_crypto=crypto_svc.is_configured,
-        has_lemonsqueezy=ls_svc.is_configured,
+        has_polar=polar_svc.is_configured,
         plan_prices=PLAN_PRICES,
         supported_cryptos=SUPPORTED_CURRENCIES,
     )
 
 
 # =========================================================================
-# LEMONSQUEEZY CHECKOUT
+# POLAR CHECKOUT
 # =========================================================================
-@subscription_bp.route('/subscribe/lemonsqueezy', methods=['POST'])
-def subscribe_lemonsqueezy():
-    """Generate a LemonSqueezy hosted checkout URL."""
-    ls = get_lemonsqueezy_service()
-    if not ls.is_configured:
+@subscription_bp.route('/subscribe/polar', methods=['POST'])
+def subscribe_polar():
+    """Generate a Polar.sh hosted checkout URL."""
+    polar = get_polar_service()
+    if not polar.is_configured:
         return jsonify({'error': 'Card payments are not available'}), 503
 
     data = request.get_json() or {}
@@ -90,22 +90,22 @@ def subscribe_lemonsqueezy():
         if sub_svc.get_early_adopter_slots_remaining() <= 0:
             plan = 'premium_regular'
 
-    variant_id = ls.get_variant_id(plan, billing_cycle)
-    if not variant_id:
-        logger.error(f"No LS variant configured for plan={plan} billing={billing_cycle}")
+    product_id = polar.get_product_id(plan, billing_cycle)
+    if not product_id:
+        logger.error(f"No Polar product configured for plan={plan} billing={billing_cycle}")
         return jsonify({'error': 'Payment configuration error'}), 500
 
     user_id = session.get('user_id')
-    checkout_url = ls.create_checkout(
+    checkout_url = polar.create_checkout(
         email=email,
-        variant_id=variant_id,
+        product_id=product_id,
         custom_data={
             'plan': plan,
             'billing_cycle': billing_cycle,
             'user_id': str(user_id) if user_id else '',
             'fpl_team_id': str(session.get('fpl_team_id', '')),
         },
-        redirect_url=url_for('dashboard', _external=True),
+        success_url=url_for('dashboard', _external=True),
     )
 
     if not checkout_url:
@@ -327,14 +327,13 @@ def _activate_crypto_subscription(pending: dict, crypto_result: dict):
 # =========================================================================
 # WEBHOOKS
 # =========================================================================
-@subscription_bp.route('/webhooks/lemonsqueezy', methods=['POST'])
-def lemonsqueezy_webhook():
-    """Handle LemonSqueezy webhook events."""
-    ls = get_lemonsqueezy_service()
-    signature = request.headers.get('X-Signature', '')
+@subscription_bp.route('/webhooks/polar', methods=['POST'])
+def polar_webhook():
+    """Handle Polar.sh webhook events (Standard Webhooks signed)."""
+    polar = get_polar_service()
     payload = request.get_data()
 
-    if not ls.verify_webhook_signature(payload, signature):
+    if not polar.verify_webhook_signature(payload, request.headers):
         abort(400)
 
     try:
@@ -342,23 +341,21 @@ def lemonsqueezy_webhook():
     except json.JSONDecodeError:
         abort(400)
 
-    event_name = event.get('meta', {}).get('event_name', '')
-    custom_data = event.get('meta', {}).get('custom_data') or {}
-    data = event.get('data', {})
-    attrs = data.get('attributes', {})
+    event_type = event.get('type', '')
+    data = event.get('data') or {}
 
-    if event_name == 'subscription_created':
-        _handle_ls_subscription_created(attrs, custom_data, data.get('id', ''))
-    elif event_name == 'order_created':
-        _handle_ls_order_created(attrs, custom_data, data.get('id', ''))
-    elif event_name == 'subscription_cancelled':
-        _handle_ls_subscription_cancelled(data.get('id', ''))
+    if event_type == 'subscription.created':
+        _handle_polar_subscription_created(data)
+    elif event_type == 'order.created':
+        _handle_polar_order_created(data, polar)
+    elif event_type == 'subscription.canceled':
+        _handle_polar_subscription_canceled(data.get('id', ''))
 
     return '', 200
 
 
 def _resolve_user(email: str, custom_data: dict) -> Optional[int]:
-    """Get or create a user from webhook custom_data / email."""
+    """Get or create a user from webhook metadata / email."""
     from services.manager_dna import get_dna_service
     user_id = custom_data.get('user_id')
     if user_id:
@@ -376,95 +373,101 @@ def _resolve_user(email: str, custom_data: dict) -> Optional[int]:
                 fpl_team_id = None
         return dna.create_or_get_user(email, fpl_team_id)
     except Exception as e:
-        logger.error(f"LS webhook: error resolving user for {email}: {e}")
+        logger.error(f"Polar webhook: error resolving user for {email}: {e}")
         return None
 
 
-def _handle_ls_subscription_created(attrs: dict, custom_data: dict, ls_sub_id: str):
-    """Activate a recurring subscription on subscription_created."""
+def _handle_polar_subscription_created(data: dict):
+    """Activate a recurring subscription on subscription.created."""
     sub_svc = get_subscription_service()
+    polar_sub_id = data.get('id', '')
 
     # Idempotency: skip if already recorded
-    if ls_sub_id and sub_svc.get_payment_by_reference(ls_sub_id):
-        logger.info(f"LS subscription {ls_sub_id} already processed; skipping")
+    if polar_sub_id and sub_svc.get_payment_by_reference(polar_sub_id):
+        logger.info(f"Polar subscription {polar_sub_id} already processed; skipping")
         return
 
-    email = attrs.get('user_email', '')
-    plan = custom_data.get('plan', 'premium_regular')
-    billing_cycle = custom_data.get('billing_cycle', 'monthly')
-    amount_cents = int(attrs.get('total', 0) or 0)
-    currency = attrs.get('currency', 'USD').upper()
+    metadata = data.get('metadata') or {}
+    email = (data.get('customer') or {}).get('email') or data.get('customer_email', '')
+    plan = metadata.get('plan', 'premium_regular')
+    billing_cycle = metadata.get('billing_cycle', 'monthly')
+    amount_cents = int(data.get('amount', 0) or 0)
+    currency = (data.get('currency') or 'USD').upper()
 
-    user_id = _resolve_user(email, custom_data)
+    user_id = _resolve_user(email, metadata)
     if not user_id:
-        logger.error(f"LS subscription_created: could not resolve user for {email}")
+        logger.error(f"Polar subscription.created: could not resolve user for {email}")
         return
 
     sub_id = sub_svc.create_subscription(
         user_id=user_id,
         plan=plan,
-        payment_provider='lemonsqueezy',
+        payment_provider='polar',
         billing_cycle=billing_cycle,
-        paystack_subscription_code=ls_sub_id,  # repurposed for LS subscription ID
+        paystack_subscription_code=polar_sub_id,  # column repurposed for Polar subscription ID
     )
 
     sub_svc.record_payment(
         user_id=user_id,
         amount_cents=amount_cents,
         currency=currency,
-        provider='lemonsqueezy',
-        provider_reference=ls_sub_id,
-        provider_data=attrs,
+        provider='polar',
+        provider_reference=polar_sub_id,
+        provider_data=data,
         subscription_id=sub_id,
         status='success',
     )
 
 
-def _handle_ls_order_created(attrs: dict, custom_data: dict, ls_order_id: str):
-    """Activate a GW Pass on order_created."""
+def _handle_polar_order_created(data: dict, polar):
+    """Activate a GW Pass on order.created (one-time orders only)."""
     sub_svc = get_subscription_service()
+    polar_order_id = data.get('id', '')
 
-    plan = custom_data.get('plan', '')
-    if plan != 'gw_pass':
+    # Filter to GW Pass product only — other orders are the initial charge for
+    # a recurring subscription and will be handled via subscription.created.
+    gw_pass_product_id = polar.get_product_id('gw_pass', 'once')
+    if data.get('product_id') != gw_pass_product_id:
         return
 
     # Idempotency
-    if ls_order_id and sub_svc.get_payment_by_reference(ls_order_id):
-        logger.info(f"LS order {ls_order_id} already processed; skipping")
+    if polar_order_id and sub_svc.get_payment_by_reference(polar_order_id):
+        logger.info(f"Polar order {polar_order_id} already processed; skipping")
         return
 
-    email = attrs.get('user_email', '')
-    amount_cents = int(attrs.get('total', 0) or 0)
-    currency = attrs.get('currency', 'USD').upper()
+    metadata = data.get('metadata') or {}
+    email = (data.get('customer') or {}).get('email') or data.get('customer_email', '')
+    amount_cents = int(data.get('amount', 0) or 0)
+    currency = (data.get('currency') or 'USD').upper()
 
-    user_id = _resolve_user(email, custom_data)
+    user_id = _resolve_user(email, metadata)
     if not user_id:
-        logger.error(f"LS order_created: could not resolve user for {email}")
+        logger.error(f"Polar order.created: could not resolve user for {email}")
         return
 
-    sub_id = sub_svc.activate_gw_pass(user_id, 'lemonsqueezy')
+    sub_id = sub_svc.activate_gw_pass(user_id, 'polar')
 
     sub_svc.record_payment(
         user_id=user_id,
         amount_cents=amount_cents,
         currency=currency,
-        provider='lemonsqueezy',
-        provider_reference=ls_order_id,
-        provider_data=attrs,
+        provider='polar',
+        provider_reference=polar_order_id,
+        provider_data=data,
         subscription_id=sub_id,
         status='success',
     )
 
 
-def _handle_ls_subscription_cancelled(ls_sub_id: str):
-    """Cancel subscription on subscription_cancelled."""
-    if not ls_sub_id:
+def _handle_polar_subscription_canceled(polar_sub_id: str):
+    """Cancel subscription on subscription.canceled."""
+    if not polar_sub_id:
         return
     sub_svc = get_subscription_service()
     rows = sub_svc.execute_query(
         "SELECT id FROM subscriptions "
         "WHERE paystack_subscription_code = %s AND status = 'active'",
-        (ls_sub_id,)
+        (polar_sub_id,)
     )
     if rows:
         sub_svc.cancel_subscription(rows[0]['id'])
@@ -519,7 +522,7 @@ def manage_subscription():
         slots_remaining=sub_svc.get_early_adopter_slots_remaining(),
         slots_taken=EARLY_ADOPTER_LIMIT - sub_svc.get_early_adopter_slots_remaining(),
         early_adopter_limit=EARLY_ADOPTER_LIMIT,
-        has_lemonsqueezy=get_lemonsqueezy_service().is_configured,
+        has_polar=get_polar_service().is_configured,
         has_crypto=get_crypto_service().is_configured,
         supported_cryptos=SUPPORTED_CURRENCIES,
         user_email=session.get('user_email', ''),

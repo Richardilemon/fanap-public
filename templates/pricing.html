@@ -450,7 +450,7 @@
 
         <!-- Payment Method Tabs -->
         <div class="flex gap-2 mb-4">
-            {% if has_lemonsqueezy %}
+            {% if has_polar %}
             <button id="tab-card" onclick="setPaymentMethod('card')" class="flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-colors bg-primary/20 text-primary border border-primary/30">
                 Card / Bank
             </button>
@@ -481,7 +481,7 @@
             <span class="material-symbols-outlined text-base">lock</span>
             <span id="modal-pay-label">Pay Now</span>
         </button>
-        <p class="text-gray-600 text-xs text-center mt-3">Secure payment via LemonSqueezy</p>
+        <p class="text-gray-600 text-xs text-center mt-3">Secure payment via Polar</p>
     </div>
 </div>
 
@@ -506,7 +506,7 @@ const YEARLY_AMOUNT  = IS_EARLY ? 2200 : 2700; // cents
 let selectedPlan = IS_EARLY ? 'premium_early' : 'premium_regular';
 let selectedBilling = 'monthly';
 let selectedAmount = MONTHLY_AMOUNT;
-let paymentMethod = '{{ "card" if has_lemonsqueezy else ("crypto" if has_crypto else "") }}';
+let paymentMethod = '{{ "card" if has_polar else ("crypto" if has_crypto else "") }}';
 let selectedCrypto = 'usdttrc20';
 
 // FAQ Toggle
@@ -636,7 +636,7 @@ async function processPayment() {
                 window.location.href = `/subscribe/crypto/pay?payment_id=${data.payment_id}&address=${encodeURIComponent(data.pay_address)}&amount=${data.pay_amount}&currency=${data.pay_currency}`;
             }
         } else {
-            const resp = await fetch('/subscribe/lemonsqueezy', {
+            const resp = await fetch('/subscribe/polar', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(payload),

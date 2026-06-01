@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     cancelled_at TIMESTAMP WITH TIME ZONE,
 
     payment_provider VARCHAR(30),
+    -- Note: column name is legacy; now stores the Polar subscription ID for
+    -- card payments. Was previously used for Paystack, then LemonSqueezy.
     paystack_subscription_code VARCHAR(100),
     paystack_customer_code VARCHAR(100),
 
@@ -48,7 +50,7 @@ CREATE TABLE IF NOT EXISTS payments (
         CHECK (status IN ('pending', 'success', 'failed', 'refunded')),
 
     provider VARCHAR(30) NOT NULL
-        CHECK (provider IN ('lemonsqueezy', 'crypto_nowpayments')),
+        CHECK (provider IN ('polar', 'crypto_nowpayments')),
     provider_reference VARCHAR(200),
     provider_data JSONB,
 
