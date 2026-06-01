@@ -14,9 +14,12 @@ logger = logging.getLogger(__name__)
 
 captain_bp = Blueprint('captain', __name__)
 
-# Wave 1b — flip to False once captain_score_log validation shows
-# CORR(adjusted, total_points) > CORR(empirical, total_points) consistently.
-CAPTAIN_SCORE_SHADOW_MODE = True
+# Wave 2 v1 — flipped to False after the 2025-26 historical backtest showed
+# CORR(adjusted, total_points) > CORR(empirical, total_points) in 13/17 GWs
+# (delta +0.011, validator verdict FLIP). Empirical baseline used the as-of
+# fix so this comparison is honest (no future leak). Re-flip to True if
+# live 2026-27 data later contradicts the historical signal.
+CAPTAIN_SCORE_SHADOW_MODE = False
 
 # Default candidate-pool size before scoring. Big enough to surface
 # differentials, small enough to keep request latency bounded (each score()

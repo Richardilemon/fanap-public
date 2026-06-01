@@ -72,6 +72,42 @@ CAPTAIN_SCORE_CONFIG = {
         'mean_mult':    0.85,
         'risk_flag':    'eos_rotation',
     },
+
+    # Wave 2 v1 — starter probability (FPL-derived; FBref would refine this
+    # in Wave 2.5). Bands keyed to typical FPL rotation thresholds.
+    'starter_probability': {
+        'lookback_gws': 6,
+        'min_sample':   3,        # below this, signal returns None
+        'bands': [
+            # (min_starts_pct, mean_mult, risk_flag_or_None)
+            (0.85, 1.00, None),                   # regular starter — no adjustment
+            (0.65, 0.95, None),                   # probable starter — light haircut
+            (0.40, 0.80, 'rotation_risk_starts'),  # rotation player
+            (0.00, 0.50, 'sub_specialist'),        # almost always a sub
+        ],
+    },
+
+    # Wave 2 v1 — per-90 xGI (FPL xG; FBref's xG model would refine).
+    # Backfill validator showed this signal as-designed double-counts the
+    # empirical distribution (xGI and recent points are highly correlated,
+    # so boosting empirical by xGI multiplier amplifies variance without
+    # adding new information). Multipliers neutralized to 1.0 for v1; the
+    # extractor still runs and the signal is logged for analysis. Wave 2.5
+    # redesign should make this a regression-to-mean signal (gap between
+    # xgi-implied points and actual recent points), which IS independent
+    # information.
+    'per_90_xgi': {
+        'lookback_gws':    6,
+        'min_minutes':     90,
+        'bands': [
+            # (min_xgi_per_90, mean_mult, risk_flag_or_None)
+            (0.60, 1.00, None),    # was 1.07 — neutralized
+            (0.40, 1.00, None),    # was 1.03 — neutralized
+            (0.20, 1.00, None),
+            (0.10, 1.00, None),    # was 0.95 — neutralized
+            (0.00, 1.00, 'low_xgi'),  # was 0.90 — flag preserved for diagnostics
+        ],
+    },
 }
 
 
@@ -119,6 +155,11 @@ class CaptainScoreService:
         # Bulk empirical distributions keyed by full_name (player_gameweek_stats
         # uses "Aaron Ramsey" format, so we bridge via bootstrap full_name).
         self._dist_cache: Dict[str, Dict[str, Dict]] = {}
+        # Wave 2 v1 — per-player form history for starter_probability and
+        # per_90_xgi signals. {season: {full_name: [{gw, starts, minutes, xgi}, ...]}}
+        # Same player_gameweek_stats source as empirical distributions, but kept
+        # as a richer per-GW history for as-of computations.
+        self._form_cache: Dict[str, Dict[str, List[Dict]]] = {}
 
     # -------------------------------------------------------------------------
     # Bootstrap helpers
@@ -162,11 +203,68 @@ class CaptainScoreService:
 
     def _get_empirical(self, player: Dict, season: str) -> Optional[Dict]:
         """Resolve a bootstrap player to their empirical distribution via the
-        full-name bridge (first_name + ' ' + second_name → distribution dict)."""
+        full-name bridge. Uses the season-wide cache — DO NOT use in score()
+        for historical GWs because it has future-leak (always pulls last 10
+        of season, regardless of target). Use _get_empirical_as_of instead."""
         full_name = f"{player.get('first_name', '')} {player.get('second_name', '')}".strip()
         if not full_name:
             return None
         return self._get_distributions(season).get(full_name)
+
+    def _get_empirical_as_of(
+        self,
+        player: Dict,
+        gw: int,
+        season: str,
+        n_games: int = 10,
+    ) -> Optional[Dict]:
+        """Compute empirical distribution from points history STRICTLY BEFORE
+        target gw — no future leak. Uses the form cache so no extra DB hit.
+
+        Returns same shape as player_probability.get_player_distribution:
+        {mean, std, floor, ceiling, p_blank, p_5plus, p_10plus, sample_size}.
+        """
+        full_name = f"{player.get('first_name', '')} {player.get('second_name', '')}".strip()
+        if not full_name:
+            return None
+        history = self._get_player_form(season).get(full_name, [])
+        prior = [g for g in history if g['gw'] < gw]
+        if len(prior) < 3:
+            return None
+        recent = prior[-n_games:]
+        pts = [g['pts'] for g in recent]
+        return self._compute_distribution(pts)
+
+    @staticmethod
+    def _compute_distribution(points: List[float]) -> Optional[Dict]:
+        """Match the shape produced by player_probability._compute_distribution
+        so downstream consumers don't have to special-case."""
+        n = len(points)
+        if n == 0:
+            return None
+        sorted_pts = sorted(points)
+        mean = sum(points) / n
+        variance = sum((x - mean) ** 2 for x in points) / n
+        std = variance ** 0.5
+
+        def _percentile(s, p):
+            if not s:
+                return 0.0
+            k = (len(s) - 1) * (p / 100.0)
+            f = int(k)
+            c = min(f + 1, len(s) - 1)
+            return s[f] + (s[c] - s[f]) * (k - f)
+
+        return {
+            'mean': mean,
+            'std': std,
+            'floor': _percentile(sorted_pts, 10),
+            'ceiling': _percentile(sorted_pts, 90),
+            'p_blank': sum(1 for x in points if x <= 2) / n,
+            'p_5plus': sum(1 for x in points if x >= 5) / n,
+            'p_10plus': sum(1 for x in points if x >= 10) / n,
+            'sample_size': n,
+        }
 
     def _get_pk_takers(self, season: str) -> List[tuple]:
         """Cached per (season) for the service instance lifetime. Uses the
@@ -226,6 +324,74 @@ class CaptainScoreService:
             if press_name_matches_element(press_name, player):
                 return sig
         return None
+
+    def _get_player_form(self, season: str) -> Dict[str, List[Dict]]:
+        """Bulk-fetch per-player per-GW form history (starts, minutes, xGI,
+        total_points) for the season, keyed by full player_name. Cached per
+        season. total_points lets us compute empirical distribution as-of
+        any target GW without a separate fetch."""
+        if season in self._form_cache:
+            return self._form_cache[season]
+        index: Dict[str, List[Dict]] = {}
+        try:
+            rows = db_execute(
+                """
+                SELECT player_name, gameweek,
+                       COALESCE(starts, false)::bool AS starts,
+                       COALESCE(minutes, 0)::int    AS minutes,
+                       COALESCE(expected_goal_involvements, 0)::float AS xgi,
+                       COALESCE(total_points, 0)::float AS pts
+                FROM player_gameweek_stats
+                WHERE season = %s
+                ORDER BY player_name, gameweek
+                """,
+                (season,),
+            )
+            for r in rows:
+                index.setdefault(r['player_name'], []).append({
+                    'gw': r['gameweek'],
+                    'starts': r['starts'],
+                    'minutes': r['minutes'],
+                    'xgi': r['xgi'],
+                    'pts': r['pts'],
+                })
+        except Exception as e:
+            logger.warning(f'[captain_score] player form bulk fetch failed: {e}')
+        self._form_cache[season] = index
+        return index
+
+    def _player_form_window(self, player: Dict, gw: int, season: str, lookback: int) -> List[Dict]:
+        """Last `lookback` games STRICTLY BEFORE `gw` for the player. Empty list
+        if nothing matches. Honest as-of computation — no future leak."""
+        full_name = f"{player.get('first_name', '')} {player.get('second_name', '')}".strip()
+        if not full_name:
+            return []
+        history = self._get_player_form(season).get(full_name, [])
+        prior = [g for g in history if g['gw'] < gw]
+        return prior[-lookback:] if lookback > 0 else prior
+
+    def _signal_starter_probability(self, player: Dict, gw: int, season: str) -> Optional[Dict]:
+        """Return {'starts_pct': float, 'sample_size': int} for the player's
+        recent starts ratio, or None if not enough data."""
+        cfg = CAPTAIN_SCORE_CONFIG['starter_probability']
+        window = self._player_form_window(player, gw, season, cfg['lookback_gws'])
+        if len(window) < cfg['min_sample']:
+            return None
+        starts = sum(1 for g in window if g['starts'])
+        return {'starts_pct': starts / len(window), 'sample_size': len(window)}
+
+    def _signal_per_90_xgi(self, player: Dict, gw: int, season: str) -> Optional[Dict]:
+        """Return {'xgi_per_90': float, 'minutes_played': int} for the
+        player's recent expected-goal-involvement rate, or None if minutes
+        sample is too thin to be meaningful."""
+        cfg = CAPTAIN_SCORE_CONFIG['per_90_xgi']
+        window = self._player_form_window(player, gw, season, cfg['lookback_gws'])
+        total_mins = sum(g['minutes'] for g in window)
+        if total_mins < cfg['min_minutes']:
+            return None
+        total_xgi = sum(g['xgi'] for g in window)
+        xgi_per_90 = (total_xgi / total_mins * 90) if total_mins > 0 else 0.0
+        return {'xgi_per_90': xgi_per_90, 'minutes_played': total_mins}
 
     def _get_season_fixtures(self, season: str) -> Dict[int, Dict[int, List[Dict]]]:
         """Bulk-fetch every fixture for the season, indexed [team_id][gw] →
@@ -396,6 +562,48 @@ class CaptainScoreService:
                 'mean_mult': eos_cfg['mean_mult'],
             }
 
+        # Wave 2 v1 — starter probability
+        sp = signals.get('starter_probability')
+        if sp:
+            sp_cfg = cfg['starter_probability']
+            mult = 1.0
+            flag = None
+            for min_pct, band_mult, band_flag in sp_cfg['bands']:
+                if sp['starts_pct'] >= min_pct:
+                    mult = band_mult
+                    flag = band_flag
+                    break
+            if mult != 1.0:
+                adj_mean *= mult
+            if flag:
+                risk_flags.append(flag)
+            used['starter_probability'] = {
+                'starts_pct': round(sp['starts_pct'], 3),
+                'sample_size': sp['sample_size'],
+                'mean_mult': mult,
+            }
+
+        # Wave 2 v1 — per-90 xGI
+        xgi = signals.get('per_90_xgi')
+        if xgi:
+            xgi_cfg = cfg['per_90_xgi']
+            mult = 1.0
+            flag = None
+            for min_rate, band_mult, band_flag in xgi_cfg['bands']:
+                if xgi['xgi_per_90'] >= min_rate:
+                    mult = band_mult
+                    flag = band_flag
+                    break
+            if mult != 1.0:
+                adj_mean *= mult
+            if flag:
+                risk_flags.append(flag)
+            used['per_90_xgi'] = {
+                'xgi_per_90': round(xgi['xgi_per_90'], 3),
+                'minutes_played': xgi['minutes_played'],
+                'mean_mult': mult,
+            }
+
         return {
             'adjusted_mean': round(adj_mean, 3),
             'adjusted_ceiling': round(adj_ceiling, 3),
@@ -483,7 +691,10 @@ class CaptainScoreService:
         if player.get('element_type') not in self.SCOPE_ELEMENT_TYPES:
             return None
 
-        empirical = self._get_empirical(player, season)
+        # Empirical computed AS OF the target GW so no future-leak. Critical
+        # for honest historical backtests; in live scoring it makes no
+        # difference (all data is already prior).
+        empirical = self._get_empirical_as_of(player, gw, season)
         if not empirical:
             return None
 
@@ -492,6 +703,8 @@ class CaptainScoreService:
             'press_conf': self._signal_press_conf(player, gw, season),
             'fixture': self._signal_fixture(player, gw, season),
             'end_of_season': self._signal_end_of_season(player, gw),
+            'starter_probability': self._signal_starter_probability(player, gw, season),
+            'per_90_xgi': self._signal_per_90_xgi(player, gw, season),
         }
         signals = {k: v for k, v in signals.items() if v is not None}
 
