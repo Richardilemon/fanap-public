@@ -128,22 +128,31 @@
 
         <!-- Headline -->
         <h1 class="text-4xl md:text-6xl lg:text-7xl font-condensed font-bold tracking-tight mb-6 max-w-4xl mx-auto uppercase">
-            Your FPL decisions have a fingerprint. <span class="text-primary">Fanap reads it.</span>
+            The only FPL tool that grades its own predictions <span class="text-primary">in public.</span>
         </h1>
 
         <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Most FPL tools tell you <strong class="text-white">what to do</strong>. Fanap tells you <strong class="text-white">how you think</strong> — and whether your decisions are actually good, or just lucky.
+            Every captain pick, every transfer call — <strong class="text-white">scored against what actually happened</strong>, published in the open. No cherry-picking. Then we read <strong class="text-white">your</strong> decisions the same way.
         </p>
 
         <!-- CTAs -->
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <a href="/login" class="w-full sm:w-auto bg-primary text-black px-8 py-4 rounded-lg font-bold text-lg hover:bg-white transition-all flex items-center justify-center gap-2 group">
-                Analyze My Team (Free)
+                Analyze My Team — Free
                 <span class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
             </a>
-            <a href="#how-it-works" class="w-full sm:w-auto bg-card-dark border border-border-dark px-8 py-4 rounded-lg font-bold text-lg hover:bg-white/5 hover:border-primary/30 transition-all flex items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-primary">play_circle</span>
-                See How It Works
+            <a href="{{ url_for('my_team.demo') }}" class="w-full sm:w-auto bg-card-dark border border-border-dark px-8 py-4 rounded-lg font-bold text-lg hover:bg-white/5 hover:border-primary/30 transition-all flex items-center justify-center gap-2">
+                <span class="material-symbols-outlined text-primary">visibility</span>
+                See a Demo
+            </a>
+        </div>
+
+        <!-- Proof link -->
+        <div class="mt-6">
+            <a href="{{ url_for('recap.gw_recap') }}" class="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-primary transition-colors group">
+                <span class="material-symbols-outlined text-primary text-[18px]">fact_check</span>
+                Read the 13-week public scorecard — every call, every verdict
+                <span class="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-1">arrow_forward</span>
             </a>
         </div>
 
