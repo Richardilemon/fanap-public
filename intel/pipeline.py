@@ -7,6 +7,12 @@ import os
 import sys
 from datetime import datetime, timezone
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 import requests
 
 from intel.fetch import fetch_bootstrap_data, fetch_fixtures, fetch_live_gw_data
@@ -208,7 +214,7 @@ def run_post(gw_override=None, quiet=False):
                 _json.dumps(captain_results),
                 _json.dumps(kneejerk_results.get('kneejerk_sells', [])),
                 _json.dumps(post_data['mispricing_results']),
-                _json.dumps(tweets),
+                _json.dumps(post_data['tweet_summaries']),
             )
         )
         print("done")
