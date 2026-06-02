@@ -177,18 +177,33 @@
             </a>
 
             <div class="mt-6 p-4 bg-background-dark/50 rounded-lg border border-border-dark">
-                <h3 class="text-white font-bold text-sm mb-2 flex items-center gap-2">
+                <h3 class="text-white font-bold text-sm mb-3 flex items-center gap-2">
                     <span class="material-symbols-outlined text-primary text-lg">help</span>
                     How to find your Team ID
                 </h3>
-                <ol class="text-gray-400 text-xs space-y-2 list-decimal list-inside">
-                    <li>Go to <a href="https://fantasy.premierleague.com/" target="_blank" class="text-primary hover:underline">fantasy.premierleague.com</a></li>
-                    <li>Log in and click on "Points" tab</li>
-                    <li>Look at the URL - it will be like:<br/>
-                        <code class="text-primary bg-black/30 px-1 py-0.5 rounded">fantasy.premierleague.com/entry/<strong>123456</strong>/event/...</code>
-                    </li>
-                    <li>The number after /entry/ is your Team ID</li>
-                </ol>
+
+                <!-- Visual: browser URL bar with the Team ID highlighted -->
+                <div class="bg-black/40 border border-border-dark rounded-lg overflow-hidden">
+                    <!-- fake browser chrome -->
+                    <div class="flex items-center gap-1.5 px-3 py-2 border-b border-border-dark/60 bg-white/[0.02]">
+                        <span class="w-2.5 h-2.5 rounded-full bg-red-500/60"></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-yellow-500/60"></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-green-500/60"></span>
+                    </div>
+                    <!-- URL row -->
+                    <div class="px-3 py-3 font-mono text-[11px] sm:text-xs leading-relaxed break-all">
+                        <span class="text-gray-500">fantasy.premierleague.com/entry/</span><span class="relative inline-block text-black bg-primary font-bold px-1 rounded">1234567</span><span class="text-gray-500">/event/38</span>
+                    </div>
+                    <!-- pointer + label -->
+                    <div class="px-3 pb-3 -mt-1 flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-primary text-[18px]">arrow_upward</span>
+                        <span class="text-primary text-xs font-semibold">This number is your Team ID</span>
+                    </div>
+                </div>
+
+                <p class="text-gray-400 text-xs mt-3 leading-relaxed">
+                    Log in at <a href="https://fantasy.premierleague.com/" target="_blank" rel="noopener" class="text-primary hover:underline">fantasy.premierleague.com</a>, open the <strong class="text-gray-300">Points</strong> tab, and look at the address bar. The number right after <code class="text-primary bg-black/30 px-1 rounded">/entry/</code> is your Team ID.
+                </p>
             </div>
 
             <div class="mt-4 text-center">
