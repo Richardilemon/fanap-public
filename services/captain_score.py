@@ -87,25 +87,29 @@ CAPTAIN_SCORE_CONFIG = {
         ],
     },
 
-    # Wave 2 v1 — per-90 xGI (FPL xG; FBref's xG model would refine).
-    # Backfill validator showed this signal as-designed double-counts the
-    # empirical distribution (xGI and recent points are highly correlated,
-    # so boosting empirical by xGI multiplier amplifies variance without
-    # adding new information). Multipliers neutralized to 1.0 for v1; the
-    # extractor still runs and the signal is logged for analysis. Wave 2.5
-    # redesign should make this a regression-to-mean signal (gap between
-    # xgi-implied points and actual recent points), which IS independent
-    # information.
-    'per_90_xgi': {
-        'lookback_gws':    6,
-        'min_minutes':     90,
+    # Wave 2.5 — xGI regression-to-mean. Replaces the Wave 2 v1 per-90 xGI
+    # level signal, which double-counted the empirical distribution (xGI and
+    # recent points are correlated, so boosting by level just amplified
+    # variance). This instead measures the GAP between a player's underlying
+    # xGI rate and their actual goal-involvement rate over the window:
+    #     gap = xgi_per_90 - actual_gi_per_90
+    # A positive gap = underperforming (xGI exceeds actual returns), i.e.
+    # finishing variance has been against them → due to regress UP → boost.
+    # A negative gap = overperforming (actual exceeds xGI, hot finishing /
+    # penalties / deflections) → due to regress DOWN → dampen. This is
+    # information orthogonal to the empirical mean, which is built on actuals.
+    # Multipliers are modest: regression is a tendency, and captaincy is a
+    # single-GW call where variance dominates.
+    'xgi_regression': {
+        'lookback_gws': 6,
+        'min_minutes':  270,   # ~3 full games — regression needs a real sample
         'bands': [
-            # (min_xgi_per_90, mean_mult, risk_flag_or_None)
-            (0.60, 1.00, None),    # was 1.07 — neutralized
-            (0.40, 1.00, None),    # was 1.03 — neutralized
-            (0.20, 1.00, None),
-            (0.10, 1.00, None),    # was 0.95 — neutralized
-            (0.00, 1.00, 'low_xgi'),  # was 0.90 — flag preserved for diagnostics
+            # (min_gap_per_90, mean_mult, flag)  gap = xgi/90 - actual_gi/90
+            (0.30,  1.05, 'due_positive_regression'),  # big underperformer → up
+            (0.10,  1.02, None),
+            (-0.10, 1.00, None),                       # roughly in line
+            (-0.30, 0.98, None),
+            (-99.0, 0.95, 'overperforming'),           # big overperformer → down
         ],
     },
 }
@@ -340,6 +344,7 @@ class CaptainScoreService:
                        COALESCE(starts, false)::bool AS starts,
                        COALESCE(minutes, 0)::int    AS minutes,
                        COALESCE(expected_goal_involvements, 0)::float AS xgi,
+                       COALESCE(goals_scored, 0)::int + COALESCE(assists, 0)::int AS gi,
                        COALESCE(total_points, 0)::float AS pts
                 FROM player_gameweek_stats
                 WHERE season = %s
@@ -353,6 +358,7 @@ class CaptainScoreService:
                     'starts': r['starts'],
                     'minutes': r['minutes'],
                     'xgi': r['xgi'],
+                    'gi': r['gi'],
                     'pts': r['pts'],
                 })
         except Exception as e:
@@ -380,18 +386,26 @@ class CaptainScoreService:
         starts = sum(1 for g in window if g['starts'])
         return {'starts_pct': starts / len(window), 'sample_size': len(window)}
 
-    def _signal_per_90_xgi(self, player: Dict, gw: int, season: str) -> Optional[Dict]:
-        """Return {'xgi_per_90': float, 'minutes_played': int} for the
-        player's recent expected-goal-involvement rate, or None if minutes
-        sample is too thin to be meaningful."""
-        cfg = CAPTAIN_SCORE_CONFIG['per_90_xgi']
+    def _signal_xgi_regression(self, player: Dict, gw: int, season: str) -> Optional[Dict]:
+        """Wave 2.5 — return the gap between underlying and actual returns:
+        {'gap_per_90', 'xgi_per_90', 'gi_per_90', 'minutes_played'} or None
+        when the minutes sample is too thin for regression to be meaningful.
+
+        gap = xgi_per_90 - actual_gi_per_90. Positive → underperforming (regress
+        up); negative → overperforming (regress down). Orthogonal to empirical."""
+        cfg = CAPTAIN_SCORE_CONFIG['xgi_regression']
         window = self._player_form_window(player, gw, season, cfg['lookback_gws'])
         total_mins = sum(g['minutes'] for g in window)
         if total_mins < cfg['min_minutes']:
             return None
-        total_xgi = sum(g['xgi'] for g in window)
-        xgi_per_90 = (total_xgi / total_mins * 90) if total_mins > 0 else 0.0
-        return {'xgi_per_90': xgi_per_90, 'minutes_played': total_mins}
+        xgi_per_90 = sum(g['xgi'] for g in window) / total_mins * 90
+        gi_per_90 = sum(g.get('gi', 0) for g in window) / total_mins * 90
+        return {
+            'gap_per_90': xgi_per_90 - gi_per_90,
+            'xgi_per_90': xgi_per_90,
+            'gi_per_90': gi_per_90,
+            'minutes_played': total_mins,
+        }
 
     def _get_season_fixtures(self, season: str) -> Dict[int, Dict[int, List[Dict]]]:
         """Bulk-fetch every fixture for the season, indexed [team_id][gw] →
@@ -583,14 +597,14 @@ class CaptainScoreService:
                 'mean_mult': mult,
             }
 
-        # Wave 2 v1 — per-90 xGI
-        xgi = signals.get('per_90_xgi')
+        # Wave 2.5 — xGI regression-to-mean (gap between underlying & actual)
+        xgi = signals.get('xgi_regression')
         if xgi:
-            xgi_cfg = cfg['per_90_xgi']
+            xgi_cfg = cfg['xgi_regression']
             mult = 1.0
             flag = None
-            for min_rate, band_mult, band_flag in xgi_cfg['bands']:
-                if xgi['xgi_per_90'] >= min_rate:
+            for min_gap, band_mult, band_flag in xgi_cfg['bands']:
+                if xgi['gap_per_90'] >= min_gap:
                     mult = band_mult
                     flag = band_flag
                     break
@@ -598,8 +612,10 @@ class CaptainScoreService:
                 adj_mean *= mult
             if flag:
                 risk_flags.append(flag)
-            used['per_90_xgi'] = {
+            used['xgi_regression'] = {
+                'gap_per_90': round(xgi['gap_per_90'], 3),
                 'xgi_per_90': round(xgi['xgi_per_90'], 3),
+                'gi_per_90': round(xgi['gi_per_90'], 3),
                 'minutes_played': xgi['minutes_played'],
                 'mean_mult': mult,
             }
@@ -704,7 +720,7 @@ class CaptainScoreService:
             'fixture': self._signal_fixture(player, gw, season),
             'end_of_season': self._signal_end_of_season(player, gw),
             'starter_probability': self._signal_starter_probability(player, gw, season),
-            'per_90_xgi': self._signal_per_90_xgi(player, gw, season),
+            'xgi_regression': self._signal_xgi_regression(player, gw, season),
         }
         signals = {k: v for k, v in signals.items() if v is not None}
 
