@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import logging
 import json
+import statistics
 from decimal import Decimal
 
 from dotenv import load_dotenv
@@ -35,6 +36,14 @@ class HerdPressureService:
     """Tracks crowd behavior and ownership trends"""
 
     CURRENT_SEASON = '2025-26'
+
+    # Wave 2c — transfer-out anomaly detection (Priority 6).
+    # Compare a player's current transfers_out to their OWN rolling baseline
+    # so a player who normally sees 5k getting 50k (10× anomaly) is flagged
+    # while a player who normally sees 80k getting 90k (noise) is not.
+    ANOMALY_LOOKBACK = 4        # prior GWs forming the baseline
+    ANOMALY_MIN_BASELINE = 2    # need >= this many prior GWs, else fall back
+    ANOMALY_THRESHOLD = 1.5     # z-score cutoff (~93rd percentile)
 
     def __init__(self):
         self.database_url = os.getenv("DATABASE_URL")
@@ -400,6 +409,83 @@ class HerdPressureService:
         """
         return self.execute_query(query, (self.CURRENT_SEASON, gameweek, limit))
 
+    def compute_transfer_anomalies(
+        self,
+        player_ids: List[int],
+        gameweek: int,
+        season: Optional[str] = None,
+        lookback: Optional[int] = None,
+    ) -> Dict[int, Dict]:
+        """
+        Wave 2c (Priority 6) — per-player transfer-out anomaly z-score.
+
+        For each player_id, compares transfers_out at `gameweek` against the
+        mean/stdev of their own transfers_out across the prior `lookback`
+        gameweeks. Returns {player_id: {anomaly_score, current, baseline_avg,
+        baseline_n}}.
+
+          anomaly_score = (current - baseline_avg) / baseline_stdev
+
+        anomaly_score is None when there isn't enough baseline history
+        (< ANOMALY_MIN_BASELINE prior GWs) — caller should fall back to a flat
+        threshold for those (e.g. first GWs of a season). Only positive
+        anomalies are meaningful here; a large negative delta usually means a
+        previously-sold player being re-bought, which is not a panic signal.
+
+        Uses the latest snapshot per (player, gw) — ownership_snapshots holds
+        multiple cumulative captures per GW, so we take the final one.
+        """
+        season = season or self.CURRENT_SEASON
+        lookback = lookback or self.ANOMALY_LOOKBACK
+        if not player_ids:
+            return {}
+
+        rows = self.execute_query(
+            """
+            SELECT DISTINCT ON (player_id, gameweek)
+                player_id, gameweek, transfers_out
+            FROM ownership_snapshots
+            WHERE season = %s
+              AND gameweek BETWEEN %s AND %s
+              AND player_id = ANY(%s)
+            ORDER BY player_id, gameweek, snapshot_at DESC
+            """,
+            (season, gameweek - lookback, gameweek, list(player_ids)),
+        )
+
+        # Index transfers_out by (player_id, gw)
+        by_player: Dict[int, Dict[int, float]] = {}
+        for r in rows:
+            by_player.setdefault(r['player_id'], {})[r['gameweek']] = float(r['transfers_out'] or 0)
+
+        result: Dict[int, Dict] = {}
+        for pid in player_ids:
+            gw_map = by_player.get(pid, {})
+            current = gw_map.get(gameweek)
+            baseline = [gw_map[g] for g in range(gameweek - lookback, gameweek) if g in gw_map]
+
+            entry = {
+                'anomaly_score': None,
+                'current': current,
+                'baseline_avg': None,
+                'baseline_n': len(baseline),
+            }
+            if current is not None and len(baseline) >= self.ANOMALY_MIN_BASELINE:
+                avg = statistics.mean(baseline)
+                entry['baseline_avg'] = avg
+                stdev = statistics.stdev(baseline) if len(baseline) >= 2 else 0.0
+                if stdev > 0:
+                    entry['anomaly_score'] = (current - avg) / stdev
+                elif current > avg:
+                    # Zero variance but a jump above the flat baseline — treat
+                    # as a strong anomaly rather than dividing by zero.
+                    entry['anomaly_score'] = float(self.ANOMALY_THRESHOLD + 1.0)
+                else:
+                    entry['anomaly_score'] = 0.0
+            result[pid] = entry
+
+        return result
+
     def classify_falling_players(
         self,
         gameweek: int,
@@ -418,11 +504,15 @@ class HerdPressureService:
           template_management  ownership > threshold AND no injury signal
                                (Wave 1d: high-EO sells aren't panic, they're
                                 effective-ownership management)
-          knee_jerk          default — high transfers out, no clear catalyst
+          knee_jerk          high transfers out that ARE an anomaly vs the
+                             player's own baseline (Wave 2c) — or no baseline
+                             yet (flat fallback)
+          routine_churn      high absolute transfers out but NORMAL for this
+                             player (Wave 2c) — not a panic signal
 
         Each result row carries the original falling-player fields plus
-        'category', 'category_reason', and the underlying 'press_conf_signal'
-        (dict or None) for downstream consumers and AI prompts.
+        'category', 'category_reason', 'press_conf_signal' (dict or None),
+        and 'anomaly_score' (float or None) for downstream consumers/AI.
         """
         season = season or self.CURRENT_SEASON
         fallers = self.get_falling_players(gameweek, limit)
@@ -458,11 +548,20 @@ class HerdPressureService:
             except Exception as e:
                 logger.warning(f"bootstrap bridge in classify_falling_players failed: {e}")
 
+        # Wave 2c — anomaly scores for all fallers in one batch query
+        anomalies = self.compute_transfer_anomalies(
+            [p.get('player_id') for p in fallers if p.get('player_id')],
+            gameweek,
+            season,
+        )
+
         classified: List[Dict] = []
         for p in fallers:
             pid = p.get('player_id')
             ownership = float(p.get('overall_ownership') or 0)
             sig = pid_to_signal.get(pid)
+            anomaly = anomalies.get(pid, {})
+            anomaly_score = anomaly.get('anomaly_score')
 
             category = 'knee_jerk'
             reason = 'No clear catalyst'
@@ -482,11 +581,34 @@ class HerdPressureService:
                 category = 'template_management'
                 reason = f"{ownership:.1f}% owned — likely EO management, not panic"
 
+            # Wave 2c — refine the no-catalyst bucket using the player's own
+            # transfer baseline. A big absolute outflow that's NORMAL for this
+            # player is routine churn, not a knee-jerk. A genuine spike vs
+            # baseline stays knee_jerk and gets a quantified reason.
+            if category == 'knee_jerk':
+                if anomaly_score is not None:
+                    if anomaly_score >= self.ANOMALY_THRESHOLD:
+                        ratio = ''
+                        avg = anomaly.get('baseline_avg')
+                        cur = anomaly.get('current')
+                        if avg and avg > 0 and cur is not None:
+                            ratio = f" ({cur / avg:.1f}× normal volume)"
+                        reason = f"Transfer-out spike: {anomaly_score:.1f}σ above baseline{ratio}"
+                    else:
+                        category = 'routine_churn'
+                        reason = (
+                            f"High volume but normal for this player "
+                            f"({anomaly_score:.1f}σ vs baseline)"
+                        )
+                # anomaly_score None → insufficient baseline → keep knee_jerk
+                # (flat fallback, e.g. early-season GWs)
+
             classified.append({
                 **p,
                 'category': category,
                 'category_reason': reason,
                 'press_conf_signal': sig,
+                'anomaly_score': anomaly_score,
             })
 
         return classified
