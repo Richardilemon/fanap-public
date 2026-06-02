@@ -148,7 +148,13 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-background-dark text-gray-100 font-sans overflow-hidden">
-    {% if team_connected and session.get('fpl_auth_failed') %}
+    {% if demo_mode %}
+    <div class="bg-primary/15 border-b border-primary/30 text-primary text-center py-2 text-sm w-full fixed top-0 left-0 z-50 flex items-center justify-center gap-2 px-3">
+      <span class="material-symbols-outlined text-[18px]">visibility</span>
+      <span>You're exploring a <strong>demo team</strong>.</span>
+      <a href="{{ url_for('my_team.connect') }}" class="underline font-bold hover:text-white transition-colors whitespace-nowrap">Connect your own team →</a>
+    </div>
+    {% elif team_connected and session.get('fpl_auth_failed') %}
     <div class="bg-yellow-900/50 border-b border-yellow-700 text-yellow-300 text-center py-2 text-sm w-full fixed top-0 left-0 z-50">
       FPL connection lost —
       <a href="{{ url_for('my_team.connect') }}" class="underline font-medium">reconnect your account</a>

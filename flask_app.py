@@ -505,6 +505,7 @@ def inject_globals():
         'manager_name': manager_name,
         'team_name': team_name,
         'team_connected': 'fpl_team_id' in session,
+        'demo_mode': session.get('demo_mode', False),
         'subscription': user_subscription,
         'is_premium': is_premium,
         'trial_days_remaining': trial_days_remaining,

@@ -1283,6 +1283,7 @@ def connect():
 
         if team_info:
             session['fpl_team_id'] = team_id
+            session.pop('demo_mode', None)  # real connection exits demo mode
             manager = f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}"
 
             # If email provided, create/update user for Manager DNA tracking
@@ -1347,10 +1348,34 @@ def connect():
     return render_template('connect_team.html', active_page='my_team')
 
 
+# Curated demo team — a genuine top-rank public team so Decision Quality,
+# Manager DNA, and Scout surfaces have rich data to show. Overridable via env.
+DEMO_TEAM_ID = int(os.getenv('DEMO_TEAM_ID', '314'))
+
+
+@my_team_bp.route('/demo')
+def demo():
+    """
+    Browse-without-connecting mode (Marketing Phase 2, Fix 1).
+
+    Loads a curated public team into the session and flags it as demo so the
+    whole existing dashboard renders without the visitor having to find their
+    own Team ID. A banner (base.html) offers to connect their real team.
+    """
+    session['fpl_team_id'] = DEMO_TEAM_ID
+    session['demo_mode'] = True
+    # Demo is read-only exploration: no email, no DNA tracking, no trial.
+    session.pop('user_id', None)
+    session.pop('user_email', None)
+    session.pop('fpl_logged_in', None)
+    return redirect(url_for('my_team.my_team'))
+
+
 @my_team_bp.route('/disconnect')
 def disconnect():
     """Disconnect team and logout"""
     session.pop('fpl_team_id', None)
+    session.pop('demo_mode', None)
     from services.jwt_store import delete as _jwt_delete
     _jwt_delete(session.pop('fpl_jwt_ref', None))
     session.pop('fpl_logged_in', None)

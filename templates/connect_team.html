@@ -111,6 +111,20 @@
                 </button>
             </form>
 
+            <div class="mt-4 flex items-center gap-3">
+                <div class="flex-1 h-px bg-border-dark"></div>
+                <span class="text-gray-600 text-xs uppercase tracking-wide">or</span>
+                <div class="flex-1 h-px bg-border-dark"></div>
+            </div>
+
+            <a
+                href="{{ url_for('my_team.demo') }}"
+                class="mt-4 w-full py-3 border border-border-dark text-gray-300 rounded-lg font-medium hover:border-primary hover:text-white transition-colors flex items-center justify-center gap-2"
+            >
+                <span class="material-symbols-outlined text-[20px]">visibility</span>
+                See a demo first — no Team ID needed
+            </a>
+
             <div class="mt-6 p-4 bg-background-dark/50 rounded-lg border border-border-dark">
                 <h3 class="text-white font-bold text-sm mb-2 flex items-center gap-2">
                     <span class="material-symbols-outlined text-primary text-lg">help</span>
