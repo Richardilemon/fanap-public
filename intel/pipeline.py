@@ -197,11 +197,13 @@ def run_post(gw_override=None, quiet=False):
     try:
         import json as _json
         from services.db import execute_write as _db_write
+        from scripts.utils.infer_season import infer_season as _infer_season
+        _season = _infer_season()
         _db_write(
             """
-            INSERT INTO gw_recap (gameweek, generated_at, captain_results, kneejerk_sells, mispricing_results, tweet_summaries)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (gameweek) DO UPDATE SET
+            INSERT INTO gw_recap (season, gameweek, generated_at, captain_results, kneejerk_sells, mispricing_results, tweet_summaries)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (season, gameweek) DO UPDATE SET
                 generated_at       = EXCLUDED.generated_at,
                 captain_results    = EXCLUDED.captain_results,
                 kneejerk_sells     = EXCLUDED.kneejerk_sells,
@@ -209,6 +211,7 @@ def run_post(gw_override=None, quiet=False):
                 tweet_summaries    = EXCLUDED.tweet_summaries
             """,
             (
+                _season,
                 gw,
                 post_data['generated_at'],
                 _json.dumps(captain_results),

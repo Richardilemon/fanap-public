@@ -43,12 +43,16 @@ def backfill():
         mispricing_results = raw.get('mispricing_results', [])
         tweet_summaries    = raw.get('tweet_summaries', [])
         generated_at       = raw.get('generated_at')
+        # Legacy postgw JSON predates the season field; these all belong to
+        # 2025-26. The live pipeline (intel/pipeline.py) stamps season via
+        # infer_season(), so this fallback only affects historical re-imports.
+        season             = raw.get('season', '2025-26')
 
         execute_write(
             """
-            INSERT INTO gw_recap (gameweek, generated_at, captain_results, kneejerk_sells, mispricing_results, tweet_summaries)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (gameweek) DO UPDATE SET
+            INSERT INTO gw_recap (season, gameweek, generated_at, captain_results, kneejerk_sells, mispricing_results, tweet_summaries)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (season, gameweek) DO UPDATE SET
                 generated_at       = EXCLUDED.generated_at,
                 captain_results    = EXCLUDED.captain_results,
                 kneejerk_sells     = EXCLUDED.kneejerk_sells,
@@ -56,6 +60,7 @@ def backfill():
                 tweet_summaries    = EXCLUDED.tweet_summaries
             """,
             (
+                season,
                 gw,
                 generated_at,
                 json.dumps(captain_results),

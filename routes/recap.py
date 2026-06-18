@@ -16,12 +16,18 @@ POSITION_MAP = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
 
 
 def _get_personal_recap(team_id: int, gw: int, user_id: int = None,
-                        captain_results: list = None) -> dict:
+                        captain_results: list = None, season: str = None) -> dict:
     """
     Assemble personalised GW recap data for a connected user.
     Returns a dict ready for the template, or raises on failure (caller catches).
+    `season` scopes the prediction lookups — FPL recycles player_id each season,
+    so a season-blind join would match the wrong player once 2+ seasons exist.
     """
     from scripts.fpl_api_client import FPLAPIClient
+    from scripts.utils.infer_season import infer_season
+
+    if season is None:
+        season = infer_season()
 
     client = FPLAPIClient()
 
@@ -51,8 +57,9 @@ def _get_personal_recap(team_id: int, gw: int, user_id: int = None,
     # --- Prediction snapshots for this GW ---
     element_ids = [p['element'] for p in picks]
     snap_rows = execute(
-        "SELECT player_id, predicted_points FROM prediction_snapshots WHERE gameweek = %s AND player_id = ANY(%s)",
-        (gw, element_ids)
+        "SELECT player_id, predicted_points FROM prediction_snapshots "
+        "WHERE season = %s AND gameweek = %s AND player_id = ANY(%s)",
+        (season, gw, element_ids)
     )
     predictions = {r['player_id']: r['predicted_points'] for r in snap_rows}
 
@@ -142,7 +149,8 @@ def _get_personal_recap(team_id: int, gw: int, user_id: int = None,
 
     # --- Season MAE from prediction_accuracy ---
     season_mae_rows = execute(
-        "SELECT ROUND(AVG(absolute_error)::numeric, 2) as mae FROM prediction_accuracy"
+        "SELECT ROUND(AVG(absolute_error)::numeric, 2) as mae FROM prediction_accuracy WHERE season = %s",
+        (season,)
     )
     season_mae = float(season_mae_rows[0]['mae']) if season_mae_rows and season_mae_rows[0]['mae'] else None
 
@@ -163,10 +171,13 @@ def _get_personal_recap(team_id: int, gw: int, user_id: int = None,
     }
 
 
-def _available_postgw_gws():
-    """Return sorted list of GW numbers that have recap rows in the DB."""
+def _available_postgw_gws(season: str):
+    """Return sorted list of GW numbers that have recap rows for this season."""
     try:
-        rows = execute("SELECT gameweek FROM gw_recap ORDER BY gameweek")
+        rows = execute(
+            "SELECT gameweek FROM gw_recap WHERE season = %s ORDER BY gameweek",
+            (season,)
+        )
         return [r['gameweek'] for r in rows]
     except Exception as e:
         logger.warning(f"[RECAP] Could not query available GWs: {e}")
@@ -175,7 +186,9 @@ def _available_postgw_gws():
 
 @recap_bp.route('/gw-recap')
 def gw_recap():
-    available_gws = _available_postgw_gws()
+    from scripts.utils.infer_season import infer_season
+    season = infer_season()
+    available_gws = _available_postgw_gws(season)
 
     if not available_gws:
         return render_template('gw_recap.html', data=None, gw=None,
@@ -198,9 +211,9 @@ def gw_recap():
             SELECT gameweek, generated_at, captain_results, kneejerk_sells,
                    mispricing_results, tweet_summaries
             FROM gw_recap
-            WHERE gameweek = %s
+            WHERE season = %s AND gameweek = %s
             """,
-            (gw,)
+            (season, gw)
         )
         if rows:
             row = rows[0]
@@ -227,7 +240,8 @@ def gw_recap():
         try:
             captain_results = data['captain_results'] if data else []
             personal = _get_personal_recap(int(team_id), gw, user_id=user_id,
-                                           captain_results=captain_results)
+                                           captain_results=captain_results,
+                                           season=season)
         except Exception as e:
             logger.warning(f"[RECAP] Could not load personal recap for team {team_id} GW{gw}: {e}")
 
