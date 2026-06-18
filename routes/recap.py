@@ -15,7 +15,8 @@ recap_bp = Blueprint('recap', __name__)
 POSITION_MAP = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'}
 
 
-def _get_personal_recap(team_id: int, gw: int, user_id: int = None) -> dict:
+def _get_personal_recap(team_id: int, gw: int, user_id: int = None,
+                        captain_results: list = None) -> dict:
     """
     Assemble personalised GW recap data for a connected user.
     Returns a dict ready for the template, or raises on failure (caller catches).
@@ -84,28 +85,29 @@ def _get_personal_recap(team_id: int, gw: int, user_id: int = None) -> dict:
         })
 
     # --- Captain verdict ---
+    # "Fanap's pick" = the #1 of the captain model (gw_recap.captain_results,
+    # ranked by captain_score), so the header agrees with the Captain Verdicts
+    # panel on the same page. This is the captaincy model, NOT the raw PPG×FDR
+    # projection in prediction_snapshots (which still powers per-player
+    # projections, squad MAE, and the prediction feedback loop).
     captain_verdict = None
     captain_pick = next((p for p in squad if p['is_captain']), None)
-    if captain_pick and predictions:
-        # Top predicted player across the full GW snapshot (not just user's squad)
-        top_snap = execute(
-            "SELECT player_id, player_name, predicted_points FROM prediction_snapshots "
-            "WHERE gameweek = %s ORDER BY predicted_points DESC LIMIT 1",
-            (gw,)
-        )
-        if top_snap:
-            top = top_snap[0]
-            top_actual = live.get(top['player_id'], {}).get('total_points', 0)
-            captain_verdict = {
-                'user_captain_name': captain_pick['web_name'],
-                'user_captain_pts': captain_pick['actual_raw'],
-                'fanap_pick_id': top['player_id'],
-                'fanap_pick_name': top['player_name'],
-                'fanap_pick_predicted': top['predicted_points'],
-                'fanap_pick_actual': top_actual,
-                'matched': captain_pick['element'] == top['player_id'],
-                'diff': captain_pick['actual_raw'] - top_actual,
-            }
+    if captain_pick and captain_results:
+        top = captain_results[0]  # highest captain_score
+        top_id = top.get('id')
+        top_actual = top.get('actual_points')
+        if top_actual is None:
+            top_actual = live.get(top_id, {}).get('total_points', 0)
+        captain_verdict = {
+            'user_captain_name': captain_pick['web_name'],
+            'user_captain_pts': captain_pick['actual_raw'],
+            'fanap_pick_id': top_id,
+            'fanap_pick_name': top.get('name'),
+            'fanap_pick_score': top.get('captain_score'),
+            'fanap_pick_actual': top_actual,
+            'matched': captain_pick['element'] == top_id,
+            'diff': captain_pick['actual_raw'] - top_actual,
+        }
 
     # --- Transfer outcomes ---
     transfers = []
@@ -223,7 +225,9 @@ def gw_recap():
     user_id = session.get('user_id')
     if team_id:
         try:
-            personal = _get_personal_recap(int(team_id), gw, user_id=user_id)
+            captain_results = data['captain_results'] if data else []
+            personal = _get_personal_recap(int(team_id), gw, user_id=user_id,
+                                           captain_results=captain_results)
         except Exception as e:
             logger.warning(f"[RECAP] Could not load personal recap for team {team_id} GW{gw}: {e}")
 
