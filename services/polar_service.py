@@ -87,10 +87,13 @@ class PolarService:
             logger.error("Polar not configured")
             return None
 
+        # Polar validates each metadata value (min_length 1); drop empties so a
+        # blank value can never 422 the whole checkout.
+        metadata = {k: v for k, v in (custom_data or {}).items() if v not in (None, '')}
         payload = {
             'products': [product_id],
             'customer_email': email,
-            'metadata': custom_data or {},
+            'metadata': metadata,
         }
         if success_url:
             payload['success_url'] = success_url

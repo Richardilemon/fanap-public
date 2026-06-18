@@ -96,15 +96,21 @@ def subscribe_polar():
         return jsonify({'error': 'Payment configuration error'}), 500
 
     user_id = session.get('user_id')
+    fpl_team_id = session.get('fpl_team_id')
+
+    # Polar rejects empty-string metadata values (min_length 1), so only
+    # include user_id / fpl_team_id when we actually have them — a logged-out
+    # visitor has neither, and sending '' would 422 the whole checkout.
+    custom_data = {'plan': plan, 'billing_cycle': billing_cycle}
+    if user_id:
+        custom_data['user_id'] = str(user_id)
+    if fpl_team_id:
+        custom_data['fpl_team_id'] = str(fpl_team_id)
+
     checkout_url = polar.create_checkout(
         email=email,
         product_id=product_id,
-        custom_data={
-            'plan': plan,
-            'billing_cycle': billing_cycle,
-            'user_id': str(user_id) if user_id else '',
-            'fpl_team_id': str(session.get('fpl_team_id', '')),
-        },
+        custom_data=custom_data,
         success_url=url_for('dashboard', _external=True),
     )
 

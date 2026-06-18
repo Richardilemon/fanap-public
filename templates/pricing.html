@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <meta name="csrf-token" content="{{ csrf_token() }}"/>
     <title>FANAP | Pricing - FPL Analytics</title>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
     <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
@@ -613,6 +614,8 @@ async function processPayment() {
     btn.disabled = true;
     btn.innerHTML = '<span class="material-symbols-outlined text-base animate-spin">progress_activity</span> Processing...';
 
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+
     const payload = {
         email: email,
         plan: selectedPlan,
@@ -624,7 +627,7 @@ async function processPayment() {
             payload.crypto_currency = selectedCrypto;
             const resp = await fetch('/subscribe/crypto', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
                 body: JSON.stringify(payload),
             });
             const data = await resp.json();
@@ -638,7 +641,7 @@ async function processPayment() {
         } else {
             const resp = await fetch('/subscribe/polar', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
                 body: JSON.stringify(payload),
             });
             const data = await resp.json();
