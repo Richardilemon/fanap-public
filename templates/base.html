@@ -259,6 +259,12 @@
             </div>
             <!-- Bottom section -->
             <div class="flex flex-col gap-2">
+                {% if not is_premium %}
+                <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors shadow-glow {{ 'ring-2 ring-primary/40' if active_page == 'pricing' else '' }}" href="{{ url_for('subscription.pricing') }}">
+                    <span class="material-symbols-outlined">workspace_premium</span>
+                    <p class="text-sm font-bold">Upgrade to Pro</p>
+                </a>
+                {% endif %}
                 <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'settings' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.settings') }}">
                     <span class="material-symbols-outlined {{ 'text-primary' if active_page == 'settings' else 'group-hover:text-primary' }} transition-colors">settings</span>
                     <p class="text-sm font-medium">Settings</p>
@@ -400,6 +406,12 @@
                 </div>
                 <!-- Bottom section -->
                 <div class="flex flex-col gap-2">
+                    {% if not is_premium %}
+                    <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors shadow-glow {{ 'ring-2 ring-primary/40' if active_page == 'pricing' else '' }}" href="{{ url_for('subscription.pricing') }}">
+                        <span class="material-symbols-outlined">workspace_premium</span>
+                        <p class="text-sm font-bold">Upgrade to Pro</p>
+                    </a>
+                    {% endif %}
                     <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'settings' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('settings.settings') }}">
                         <span class="material-symbols-outlined {{ 'text-primary' if active_page == 'settings' else 'group-hover:text-primary' }} transition-colors">settings</span>
                         <p class="text-sm font-medium">Settings</p>
