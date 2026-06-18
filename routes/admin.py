@@ -145,6 +145,7 @@ def predictions():
         latest_gw = service.get_latest_scored_gameweek(season)
         mispredictions = service.get_top_mispredictions(season, latest_gw) if latest_gw else []
         multipliers = service.get_current_multipliers(season)
+        model_comparison = service.get_model_comparison(season)
     except Exception as e:
         logger.error(f"Admin predictions load error: {e}")
         return render_template(
@@ -153,6 +154,7 @@ def predictions():
             summary={}, by_position=[], by_fdr=[], by_price=[],
             mispredictions=[], latest_gw=None, season=season,
             multipliers=[],
+            model_comparison={'overall': {}, 'by_gameweek': []},
             active_page='admin',
         )
 
@@ -166,5 +168,6 @@ def predictions():
         latest_gw=latest_gw,
         season=season,
         multipliers=multipliers,
+        model_comparison=model_comparison,
         active_page='admin',
     )

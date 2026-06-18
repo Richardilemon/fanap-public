@@ -356,6 +356,144 @@ class PredictionFeedbackService:
         """, (season, gameweeks, season))
         return rows[0] if rows else {'sample_size': 0, 'mae': 0, 'rmse': 0, 'bias': 0}
 
+    def get_accuracy_by_gameweek(self, season: str, min_sample: int = 30) -> Dict:
+        """
+        Per-GW predicted vs actual rollup for the user-facing accuracy page.
+
+        Reads prediction_accuracy only (one row per scored player per GW).
+        Returns a dict with:
+          - 'rows': every scored GW (low-n included, flagged via 'is_low_n')
+          - 'summary': headline MAE/RMSE/bias/sample over GWs with >= min_sample
+                       predictions only (so tiny edge GWs like a 2-player GW26
+                       can't skew the headline numbers)
+
+        MAE is AVG(absolute_error), matching score_predictions() and
+        get_accuracy_summary() exactly, so the headline reconciles with a raw
+        AVG(absolute_error) query on the same table.
+        """
+        rows = self.execute_query("""
+            SELECT
+                gameweek,
+                COUNT(*)                                              AS sample_size,
+                ROUND(SUM(predicted_points)::numeric, 1)             AS total_predicted,
+                SUM(actual_points)                                   AS total_actual,
+                ROUND(AVG(predicted_points)::numeric, 2)            AS avg_predicted,
+                ROUND(AVG(actual_points)::numeric, 2)               AS avg_actual,
+                ROUND(AVG(absolute_error)::numeric, 2)             AS mae,
+                ROUND(AVG(signed_error)::numeric, 2)               AS bias,
+                ROUND(SQRT(AVG(signed_error * signed_error))::numeric, 2) AS rmse
+            FROM prediction_accuracy
+            WHERE season = %s
+            GROUP BY gameweek
+            ORDER BY gameweek
+        """, (season,))
+
+        for r in rows:
+            r['is_low_n'] = int(r['sample_size']) < min_sample
+
+        # Headline summary excludes low-n GWs. Computed in one pass over the
+        # same table so it is provably the AVG(absolute_error) of the kept GWs.
+        summary = self.execute_query("""
+            SELECT
+                COUNT(*)                                              AS sample_size,
+                ROUND(AVG(absolute_error)::numeric, 2)             AS mae,
+                ROUND(SQRT(AVG(signed_error * signed_error))::numeric, 2) AS rmse,
+                ROUND(AVG(signed_error)::numeric, 2)               AS bias,
+                MIN(gameweek)                                        AS first_gw,
+                MAX(gameweek)                                        AS last_gw,
+                COUNT(DISTINCT gameweek)                             AS gw_count
+            FROM prediction_accuracy
+            WHERE season = %s
+              AND gameweek IN (
+                  SELECT gameweek FROM prediction_accuracy
+                  WHERE season = %s
+                  GROUP BY gameweek
+                  HAVING COUNT(*) >= %s
+              )
+        """, (season, season, min_sample))
+
+        return {
+            'rows': rows,
+            'summary': summary[0] if summary else {},
+            'min_sample': min_sample,
+        }
+
+    def get_model_comparison(self, season: str) -> Dict:
+        """
+        Head-to-head accuracy of the two independent point-prediction models,
+        scored against identical actuals on the same matched player-rows:
+
+          - Captain model  -> captain_score_log.adjusted_mean / empirical_mean
+          - PPG×FDR model   -> prediction_snapshots.predicted_points
+
+        Joined on (season, gameweek, player_id) across all three tables, so
+        every model is measured on exactly the same population. The pool is the
+        ~50 captain-worthy players logged per GW (where captain_score_log has
+        rows), NOT the full projection pool — so MAE here runs higher than the
+        full-pool figure on get_accuracy_by_gameweek().
+
+        Both feeder tables self-extend each GW, so this needs no new logging.
+        Returns {'overall': {...}, 'by_gameweek': [...]}.
+        """
+        # Common base: one row per matched (gw, player) with all three preds
+        # and the shared actual. Built once as a CTE, aggregated two ways.
+        base = """
+            WITH matched AS (
+                SELECT csl.gameweek,
+                       csl.adjusted_mean::numeric   AS cap_adj,
+                       csl.empirical_mean::numeric  AS cap_emp,
+                       ps.predicted_points::numeric AS ppg_pred,
+                       pa.actual_points::numeric    AS actual
+                FROM captain_score_log csl
+                JOIN prediction_snapshots ps
+                  ON ps.gameweek = csl.gameweek AND ps.player_id = csl.player_id
+                 AND ps.season = csl.season
+                JOIN prediction_accuracy pa
+                  ON pa.gameweek = csl.gameweek AND pa.player_id = csl.player_id
+                 AND pa.season = csl.season
+                WHERE csl.season = %s
+                  AND csl.adjusted_mean IS NOT NULL
+            )
+        """
+
+        overall = self.execute_query(base + """
+            SELECT
+                COUNT(*) AS sample_size,
+                COUNT(DISTINCT gameweek) AS gw_count,
+                ROUND(AVG(ABS(cap_adj  - actual))::numeric, 3) AS cap_adj_mae,
+                ROUND(AVG(cap_adj  - actual)::numeric, 2)      AS cap_adj_bias,
+                ROUND(AVG(ABS(cap_emp  - actual))::numeric, 3) AS cap_emp_mae,
+                ROUND(AVG(ABS(ppg_pred - actual))::numeric, 3) AS ppg_mae,
+                ROUND(AVG(ppg_pred - actual)::numeric, 2)      AS ppg_bias
+            FROM matched
+        """, (season,))
+
+        by_gameweek = self.execute_query(base + """
+            SELECT
+                gameweek,
+                COUNT(*) AS sample_size,
+                ROUND(AVG(ABS(cap_adj  - actual))::numeric, 2) AS cap_adj_mae,
+                ROUND(AVG(ABS(ppg_pred - actual))::numeric, 2) AS ppg_mae
+            FROM matched
+            GROUP BY gameweek
+            ORDER BY gameweek
+        """, (season,))
+
+        result = overall[0] if overall else {}
+        if result and result.get('sample_size'):
+            cap = result.get('cap_adj_mae')
+            ppg = result.get('ppg_mae')
+            if cap is not None and ppg is not None:
+                result['winner'] = 'captain' if float(cap) < float(ppg) else \
+                                   'ppg' if float(ppg) < float(cap) else 'tie'
+        # Flag each GW's winner for the per-GW table
+        for r in by_gameweek:
+            c, p = r.get('cap_adj_mae'), r.get('ppg_mae')
+            r['winner'] = ('captain' if c is not None and p is not None and float(c) < float(p)
+                           else 'ppg' if c is not None and p is not None and float(p) < float(c)
+                           else 'tie')
+        return {'overall': result, 'by_gameweek': by_gameweek}
+
     def get_accuracy_by_position(self, season: str, gameweeks: int = 5) -> List[Dict]:
         """MAE/bias per position over last N scored GWs."""
         return self.execute_query("""

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Predicted vs Actual - Fanap{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+    <!-- Header -->
+    <div>
+        <h1 class="text-2xl font-bold font-condensed uppercase tracking-tight">Predicted vs Actual</h1>
+        <p class="text-sm text-gray-400 mt-1">How Fanap's weekly point projections held up &middot; {{ season }}</p>
+        <p class="text-xs text-gray-500 mt-2 max-w-2xl">
+            Each gameweek we project points for every player with form and a fixture
+            (PPG × fixture difficulty). After the GW we score those projections against
+            real FPL points. <span class="text-gray-400">MAE</span> is the average gap
+            between predicted and actual — lower is better. Figures cover the players we
+            projected that week, not every player in FPL.
+        </p>
+    </div>
+
+    {% if error %}
+    <div class="bg-red-500/10 border border-red-500/20 rounded-lg p-4">
+        <p class="text-red-400 text-sm">{{ error }}</p>
+    </div>
+    {% endif %}
+
+    {% if summary and summary.get('gw_count') %}
+    <!-- Summary Cards (low-n gameweeks excluded) -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Season MAE</p>
+            <p class="text-2xl font-bold mt-1">{{ summary.get('mae', '—') }}</p>
+            <p class="text-xs text-gray-500 mt-1">avg points off per player</p>
+        </div>
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">RMSE</p>
+            <p class="text-2xl font-bold mt-1">{{ summary.get('rmse', '—') }}</p>
+            <p class="text-xs text-gray-500 mt-1">root mean squared error</p>
+        </div>
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Bias</p>
+            {% set bias = summary.get('bias', 0) %}
+            <p class="text-2xl font-bold mt-1 {{ 'text-yellow-400' if bias and bias|float > 0.3 else 'text-blue-400' if bias and bias|float < -0.3 else '' }}">
+                {{ ('+' ~ bias) if bias and bias|float > 0 else bias if bias else '—' }}
+            </p>
+            <p class="text-xs text-gray-500 mt-1">{{ 'overpredicting' if bias and bias|float > 0 else 'underpredicting' if bias and bias|float < 0 else 'avg signed error' }}</p>
+        </div>
+        <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+            <p class="text-xs text-gray-400 uppercase tracking-wider font-medium">Coverage</p>
+            <p class="text-2xl font-bold mt-1">GW{{ summary.get('first_gw') }}–{{ summary.get('last_gw') }}</p>
+            <p class="text-xs text-gray-500 mt-1">{{ summary.get('gw_count') }} GWs &middot; {{ summary.get('sample_size') }} scored</p>
+        </div>
+    </div>
+    <p class="text-[10px] text-gray-600 -mt-2">
+        Headline figures exclude gameweeks with fewer than {{ min_sample }} scored predictions.
+    </p>
+
+    <!-- MAE trend sparkline (only counts meaningful gameweeks) -->
+    {% set trend = rows|rejectattr('is_low_n')|list %}
+    {% if trend|length > 1 %}
+    {% set maxmae = (trend|map(attribute='mae')|map('float')|max) %}
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">MAE by Gameweek</h2>
+        <div class="flex items-end gap-1 h-28">
+            {% for r in trend %}
+            {% set h = (r.mae|float / maxmae * 100) if maxmae else 0 %}
+            <div class="flex-1 flex flex-col items-center justify-end h-full group" title="GW{{ r.gameweek }} · MAE {{ r.mae }} · n={{ r.sample_size }}">
+                <span class="text-[9px] text-gray-500 mb-0.5 opacity-0 group-hover:opacity-100">{{ r.mae }}</span>
+                <div class="w-full bg-emerald-500/40 group-hover:bg-emerald-400/70 rounded-t" style="height: {{ h }}%"></div>
+                <span class="text-[9px] text-gray-600 mt-1">{{ r.gameweek }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <!-- Per-GW table (every gameweek, low-n flagged) -->
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">Gameweek Breakdown</h2>
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-xs text-gray-500 border-b border-border-dark">
+                    <th class="text-left pb-2 font-medium">GW</th>
+                    <th class="text-right pb-2 font-medium">Avg Predicted</th>
+                    <th class="text-right pb-2 font-medium">Avg Actual</th>
+                    <th class="text-right pb-2 font-medium">MAE</th>
+                    <th class="text-right pb-2 font-medium">Bias</th>
+                    <th class="text-right pb-2 font-medium">Sample</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr class="border-b border-border-dark/50 hover:bg-white/5 {{ 'opacity-40' if r.is_low_n else '' }}">
+                    <td class="py-1.5 text-gray-300 font-medium">
+                        GW{{ r.gameweek }}
+                        {% if r.is_low_n %}<span class="ml-1 text-[9px] uppercase tracking-wide text-gray-500 border border-gray-600 rounded px-1">low n</span>{% endif %}
+                    </td>
+                    <td class="py-1.5 text-right text-gray-400">{{ r.avg_predicted }}</td>
+                    <td class="py-1.5 text-right text-gray-300 font-medium">{{ r.avg_actual }}</td>
+                    <td class="py-1.5 text-right text-gray-400">{{ r.mae }}</td>
+                    <td class="py-1.5 text-right {{ 'text-yellow-400' if r.bias|float > 0.3 else 'text-blue-400' if r.bias|float < -0.3 else 'text-gray-400' }}">
+                        {{ ('+' ~ r.bias) if r.bias|float > 0 else r.bias }}
+                    </td>
+                    <td class="py-1.5 text-right text-gray-500">{{ r.sample_size }}</td>
+                </tr>
+                {% endfor %}
+                {% if not rows %}
+                <tr><td colspan="6" class="py-3 text-gray-500 text-center">No scored gameweeks yet for {{ season }}.</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+        <p class="text-[10px] text-gray-600 mt-2">
+            Positive bias = overpredicting, negative = underpredicting. Greyed rows have fewer
+            than {{ min_sample }} scored predictions and are excluded from the headline figures.
+        </p>
+    </div>
+</div>
+{% endblock %}

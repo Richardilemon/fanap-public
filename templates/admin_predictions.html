@@ -154,6 +154,70 @@
         </div>
     </div>
 
+    <!-- Model A/B: Captain model vs PPG×FDR projection -->
+    {% set mc = model_comparison.overall if model_comparison else {} %}
+    {% if mc and mc.get('sample_size') %}
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <div class="flex items-baseline justify-between mb-3">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300">Model A/B — Captain vs Projection</h2>
+            <span class="text-[10px] text-gray-600">{{ mc.sample_size }} matched rows &middot; {{ mc.gw_count }} GWs &middot; captain-worthy pool</span>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <!-- Headline cards -->
+            <div class="lg:col-span-1 grid grid-cols-1 gap-3">
+                <div class="rounded-lg p-3 border {{ 'border-emerald-500/40 bg-emerald-500/5' if mc.winner == 'captain' else 'border-border-dark' }}">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs text-gray-400">Captain model <span class="text-gray-600">(adjusted_mean)</span></p>
+                        {% if mc.winner == 'captain' %}<span class="text-[9px] uppercase tracking-wide text-emerald-400 font-bold">More accurate</span>{% endif %}
+                    </div>
+                    <p class="text-2xl font-bold mt-1">{{ mc.cap_adj_mae }} <span class="text-xs text-gray-500 font-normal">MAE</span></p>
+                    <p class="text-[10px] text-gray-600 mt-0.5">bias {{ ('+' ~ mc.cap_adj_bias) if mc.cap_adj_bias|float > 0 else mc.cap_adj_bias }} &middot; empirical_mean {{ mc.cap_emp_mae }}</p>
+                </div>
+                <div class="rounded-lg p-3 border {{ 'border-emerald-500/40 bg-emerald-500/5' if mc.winner == 'ppg' else 'border-border-dark' }}">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs text-gray-400">PPG×FDR projection <span class="text-gray-600">(predicted_points)</span></p>
+                        {% if mc.winner == 'ppg' %}<span class="text-[9px] uppercase tracking-wide text-emerald-400 font-bold">More accurate</span>{% endif %}
+                    </div>
+                    <p class="text-2xl font-bold mt-1">{{ mc.ppg_mae }} <span class="text-xs text-gray-500 font-normal">MAE</span></p>
+                    <p class="text-[10px] text-gray-600 mt-0.5">bias {{ ('+' ~ mc.ppg_bias) if mc.ppg_bias|float > 0 else mc.ppg_bias }}</p>
+                </div>
+            </div>
+            <!-- Per-GW MAE table -->
+            <div class="lg:col-span-2">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-xs text-gray-500 border-b border-border-dark">
+                            <th class="text-left pb-2 font-medium">GW</th>
+                            <th class="text-right pb-2 font-medium">Captain MAE</th>
+                            <th class="text-right pb-2 font-medium">PPG×FDR MAE</th>
+                            <th class="text-right pb-2 font-medium">Winner</th>
+                            <th class="text-right pb-2 font-medium">N</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in model_comparison.by_gameweek %}
+                        <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                            <td class="py-1.5 text-gray-300 font-medium">GW{{ r.gameweek }}</td>
+                            <td class="py-1.5 text-right {{ 'text-emerald-400' if r.winner == 'captain' else 'text-gray-400' }}">{{ r.cap_adj_mae }}</td>
+                            <td class="py-1.5 text-right {{ 'text-emerald-400' if r.winner == 'ppg' else 'text-gray-400' }}">{{ r.ppg_mae }}</td>
+                            <td class="py-1.5 text-right text-xs {{ 'text-emerald-400' if r.winner == 'captain' else 'text-blue-400' if r.winner == 'ppg' else 'text-gray-500' }}">
+                                {{ 'Captain' if r.winner == 'captain' else 'PPG×FDR' if r.winner == 'ppg' else 'Tie' }}
+                            </td>
+                            <td class="py-1.5 text-right text-gray-500">{{ r.sample_size }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <p class="text-[10px] text-gray-600 mt-3">
+            Lower MAE = more accurate. Both models scored against identical actuals on the same matched rows
+            (<code>captain_score_log</code> ⋈ <code>prediction_snapshots</code> ⋈ <code>prediction_accuracy</code>).
+            Pool is the ~50 captain-worthy players logged per GW, so MAE runs higher than the full-pool figure.
+        </p>
+    </div>
+    {% endif %}
+
     <!-- Top Mispredictions -->
     {% if mispredictions %}
     <div class="bg-card-dark border border-border-dark rounded-lg p-4">

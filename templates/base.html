@@ -227,6 +227,9 @@
                             <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'player' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.player_research') }}">
                                 <p class="text-sm {{ 'font-bold' if active_sub == 'player' else 'font-medium' }}">Player Research</p>
                             </a>
+                            <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'accuracy' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.accuracy') }}">
+                                <p class="text-sm {{ 'font-bold' if active_sub == 'accuracy' else 'font-medium' }}">Predicted vs Actual</p>
+                            </a>
                         </div>
                         {% endif %}
                     </div>
@@ -364,6 +367,9 @@
                                 </a>
                                 <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'player' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.player_research') }}">
                                     <p class="text-sm {{ 'font-bold' if active_sub == 'player' else 'font-medium' }}">Player Research</p>
+                                </a>
+                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'accuracy' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.accuracy') }}">
+                                    <p class="text-sm {{ 'font-bold' if active_sub == 'accuracy' else 'font-medium' }}">Predicted vs Actual</p>
                                 </a>
                             </div>
                             {% endif %}

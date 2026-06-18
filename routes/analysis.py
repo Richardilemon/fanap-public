@@ -244,3 +244,39 @@ def player_research():
         active_page='analysis',
         active_sub='player'
     )
+
+
+@analysis_bp.route('/accuracy')
+def accuracy():
+    """
+    Public 'Predicted vs Actual' view — per-GW predicted points vs actual
+    points and the resulting MAE, read straight from prediction_accuracy.
+    Headline summary excludes low-n gameweeks; the table keeps every GW with
+    sample size shown and low-n rows flagged.
+    """
+    from services.prediction_feedback import get_prediction_feedback_service
+    from scripts.utils.infer_season import infer_season
+
+    season = infer_season()
+    try:
+        service = get_prediction_feedback_service()
+        data = service.get_accuracy_by_gameweek(season)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Accuracy page load error: {e}")
+        return render_template(
+            'prediction_accuracy.html',
+            error='Unable to load prediction accuracy.',
+            rows=[], summary={}, min_sample=30, season=season,
+            active_page='analysis', active_sub='accuracy',
+        )
+
+    return render_template(
+        'prediction_accuracy.html',
+        rows=data['rows'],
+        summary=data['summary'],
+        min_sample=data['min_sample'],
+        season=season,
+        active_page='analysis',
+        active_sub='accuracy',
+    )
