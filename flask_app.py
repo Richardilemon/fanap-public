@@ -18,6 +18,26 @@ app = Flask(__name__)
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
+# Canonical host: send the Render default domain to the real domain so the
+# *.onrender.com URL can't shadow it (SEO duplication, and url_for(_external=True)
+# payment success URLs then use the right host). Env-gated so it never fires
+# locally; only the *.onrender.com host is redirected, so there is no loop risk on
+# the canonical domain or localhost. GET/HEAD only, so provider webhooks (POST to
+# onrender.com, if any are still pointed there) are never broken.
+CANONICAL_HOST = os.getenv('CANONICAL_HOST')  # set to "fanap.sbs" in Render env
+
+
+@app.before_request
+def _enforce_canonical_host():
+    if not CANONICAL_HOST or request.method not in ('GET', 'HEAD'):
+        return
+    host = request.host.split(':')[0]
+    if host and host != CANONICAL_HOST and host.endswith('onrender.com'):
+        target = f"https://{CANONICAL_HOST}{request.path}"
+        if request.query_string:
+            target += '?' + request.query_string.decode()
+        return redirect(target, code=301)
+
 if os.getenv('SENTRY_DSN'):
     import sentry_sdk
     from sentry_sdk.integrations.flask import FlaskIntegration

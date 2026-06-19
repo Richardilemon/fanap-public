@@ -49,10 +49,24 @@ class PolarService:
             and all(self._product_ids.values())
         )
         if not self.is_configured:
+            # Name the exact vars that are missing/blank so Render (or any deploy)
+            # logs point straight at the culprit — a single mis-keyed var (e.g. a
+            # bulk .env paste leaving trailing spaces in the key) disables the
+            # whole card path.
+            required = {
+                'POLAR_ACCESS_TOKEN': self.access_token,
+                'POLAR_ORGANIZATION_ID': self.organization_id,
+                'POLAR_WEBHOOK_SECRET': self.webhook_secret,
+            }
+            required.update({
+                env_name: self._product_ids[key]
+                for key, env_name in _PRODUCT_ENV.items()
+            })
+            missing = sorted(name for name, val in required.items() if not val)
             logger.warning(
-                "Polar not configured — "
-                "POLAR_ACCESS_TOKEN / POLAR_ORGANIZATION_ID / "
-                "POLAR_WEBHOOK_SECRET / POLAR_PRODUCT_* missing"
+                "Polar not configured — card payments disabled. "
+                "Missing/blank env vars: %s",
+                ", ".join(missing),
             )
 
     def _headers(self) -> Dict:

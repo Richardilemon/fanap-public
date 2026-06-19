@@ -18,6 +18,7 @@ redundant/
 
 
 notes.txt
+scripts/research/.cache/
 
 # Generated data / runtime output
 data/

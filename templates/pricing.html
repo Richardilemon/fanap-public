@@ -214,10 +214,17 @@
                     <p class="text-gray-500 text-xs mt-1">Perfect for deadline decisions</p>
                 </div>
 
+                {% if has_polar or has_crypto %}
                 <button onclick="openPayment('gw_pass', 'once', 100)" class="w-full py-2.5 bg-yellow-500 text-black rounded-lg font-bold text-sm hover:bg-yellow-400 transition-colors flex items-center justify-center gap-2 mb-6">
                     <span class="material-symbols-outlined text-base">bolt</span>
                     Get GW Pass
                 </button>
+                {% else %}
+                <button disabled class="w-full py-2.5 bg-white/5 text-gray-500 rounded-lg font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2 mb-6">
+                    <span class="material-symbols-outlined text-base">lock</span>
+                    Payments temporarily unavailable
+                </button>
+                {% endif %}
 
                 <div class="flex-1">
                     <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold mb-3">Full Premium access for 48h</p>
@@ -293,10 +300,17 @@
                     <button id="btn-yearly" onclick="setBilling('yearly')" class="px-3 py-1 rounded-full text-xs font-bold transition-colors bg-white/5 text-gray-400 border border-border-dark">Yearly</button>
                 </div>
 
+                {% if has_polar or has_crypto %}
                 <button id="premium-buy-btn" onclick="openPaymentCurrent()" class="w-full py-2.5 bg-primary text-black rounded-lg font-bold text-sm hover:bg-white transition-colors flex items-center justify-center gap-2 mb-6">
                     <span class="material-symbols-outlined text-base">workspace_premium</span>
                     Upgrade to Premium
                 </button>
+                {% else %}
+                <button disabled class="w-full py-2.5 bg-white/5 text-gray-500 rounded-lg font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2 mb-6">
+                    <span class="material-symbols-outlined text-base">lock</span>
+                    Payments temporarily unavailable
+                </button>
+                {% endif %}
 
                 <div class="flex-1">
                     <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold mb-3">Everything, always</p>
@@ -595,6 +609,10 @@ function selectCrypto(code) {
 function updatePayLabel() {
     const label = document.getElementById('modal-pay-label');
     const amountStr = '$' + (selectedAmount / 100).toFixed(selectedAmount % 100 === 0 ? 0 : 2);
+    if (!paymentMethod) {
+        label.textContent = 'Payments unavailable';
+        return;
+    }
     label.textContent = paymentMethod === 'crypto' ? `Pay ${amountStr} with Crypto` : `Pay ${amountStr} with Card`;
 }
 
