@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from scripts.fpl_api_client import FPLAPIClient
 from services.fpl_data import get_fpl_service
+from services.season import get_current_season, resolve_current_gameweek
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,7 @@ class TeamScoringService:
     # Premium threshold (in millions)
     PREMIUM_THRESHOLD = 10.0
 
-    CURRENT_SEASON = '2025-26'
+    CURRENT_SEASON = get_current_season()
 
     def __init__(self):
         self.fpl_client = FPLAPIClient()
@@ -878,16 +879,9 @@ class TeamScoringService:
         return self._bootstrap_cache
 
     def _get_current_gameweek(self, bootstrap: Dict) -> int:
-        """Get current gameweek from bootstrap"""
-        events = bootstrap.get('events', [])
-        for event in events:
-            if event.get('is_current'):
-                return event.get('id', 1)
-        # Fallback: find first unfinished
-        for event in events:
-            if not event.get('finished'):
-                return event.get('id', 1)
-        return 1
+        """Get current gameweek from bootstrap via the shared resolver."""
+        gw, _ = resolve_current_gameweek(bootstrap)
+        return gw if gw is not None else 1
 
     def _fetch_squad_data(
         self,

@@ -20,11 +20,39 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 from fpl_api_client import FPLAPIClient
 
+from services.season import get_current_season
+
+
+# Presentation metadata for each archetype, used by the dashboard DNA card.
+# Keys MUST stay in sync with ManagerDNAService.ARCHETYPES — guarded by
+# tests/test_manager_dna_display.py so the two can't silently drift again.
+ARCHETYPE_DISPLAY = {
+    'template_follower': {'icon': 'groups',          'name': 'Template Follower', 'tagline': 'Owns the must-haves',   'color': 'green'},
+    'contrarian':        {'icon': 'trending_up',     'name': 'Contrarian',        'tagline': 'Zig when others zag',   'color': 'red'},
+    'form_chaser':       {'icon': 'whatshot',        'name': 'Form Chaser',       'tagline': 'Rides the hot hand',    'color': 'orange'},
+    'fixture_trader':    {'icon': 'calendar_month',  'name': 'Fixture Trader',    'tagline': 'Plans around the run',  'color': 'blue'},
+    'reactive_manager':  {'icon': 'bolt',            'name': 'Reactive Manager',  'tagline': 'Reacts to last week',   'color': 'yellow'},
+    'aggressive_trader': {'icon': 'swords',          'name': 'Aggressive Trader', 'tagline': 'Takes the hits',        'color': 'purple'},
+    'set_and_forget':    {'icon': 'lock',            'name': 'Set & Forget',      'tagline': 'Trusts the team',       'color': 'gray'},
+    'balanced':          {'icon': 'balance',         'name': 'Balanced',          'tagline': 'No single pattern',     'color': 'teal'},
+}
+
+
+def get_archetype_display(archetype: str) -> dict:
+    """Return display metadata for an archetype, falling back to a generic
+    treatment for unknown keys (keeps the dashboard card from breaking)."""
+    return ARCHETYPE_DISPLAY.get(archetype, {
+        'icon': 'fingerprint',
+        'name': (archetype or 'Unknown').replace('_', ' ').title(),
+        'tagline': '',
+        'color': 'gray',
+    })
+
 
 class ManagerDNAService:
     """Tracks and analyzes user FPL decisions to build behavioral profiles"""
 
-    CURRENT_SEASON = '2025-26'
+    CURRENT_SEASON = get_current_season()
 
     # Manager archetypes
     ARCHETYPES = {
@@ -153,18 +181,25 @@ class ManagerDNAService:
     # WATCHLIST PERSISTENCE
     # =========================================================================
 
-    def get_watchlist(self, user_id: int) -> List[int]:
-        """Read watchlist from users.settings JSONB column"""
+    def get_watchlist(self, user_id: int) -> list:
+        """Read the stored watchlist from users.settings JSONB.
+
+        Returns the list exactly as stored — either durable records
+        ``[{'code': int, 'name': str}, ...]`` (current format, survives FPL's
+        per-season element-id recycling) or legacy element ids ``[int, ...]``.
+        Callers resolve these to current-season ids via the live bootstrap;
+        see routes.my_team._records_to_session_ids.
+        """
         query = "SELECT settings->'watchlist' AS watchlist FROM users WHERE id = %s"
         results = self.execute_query(query, (user_id,))
         if results and results[0].get('watchlist'):
             wl = results[0]['watchlist']
             if isinstance(wl, str):
                 wl = json.loads(wl)
-            return [int(pid) for pid in wl] if isinstance(wl, list) else []
+            return wl if isinstance(wl, list) else []
         return []
 
-    def save_watchlist(self, user_id: int, watchlist: List[int]) -> None:
+    def save_watchlist(self, user_id: int, watchlist: list) -> None:
         """Write watchlist to users.settings JSONB column via jsonb_set"""
         query = """
             UPDATE users

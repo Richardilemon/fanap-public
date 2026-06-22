@@ -9,6 +9,7 @@ actual points.
 import logging
 from flask import Blueprint, render_template, request, jsonify, session
 from services.fpl_data import get_fpl_service
+from services.season import get_current_season
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,8 @@ DEFAULT_CANDIDATE_POOL_SIZE = 30
 @captain_bp.route('/captain-compare')
 def captain_compare():
     service = get_fpl_service()
+    teams_by_id = {}
+    bootstrap = None
     try:
         from scripts.fpl_api_client import FPLAPIClient
         client = FPLAPIClient()
@@ -38,6 +41,9 @@ def captain_compare():
         if bootstrap:
             players = bootstrap.get('elements', [])
             teams_map = {t['id']: t for t in bootstrap.get('teams', [])}
+            # player_id -> team short name, for enriching model rankings below
+            teams_by_id = {p['id']: teams_map.get(p.get('team'), {}).get('short_name', '???')
+                           for p in players}
             sorted_players = sorted(players, key=lambda x: float(x.get('form', 0) or 0), reverse=True)
             for p in sorted_players[:10]:
                 team = teams_map.get(p.get('team'), {})
@@ -52,9 +58,36 @@ def captain_compare():
         logger.warning(f"[captain] Error fetching candidates: {e}")
         top_candidates = []
 
+    # Wave 1b — surface the model's adjusted captain ranking (penalty-taker,
+    # press-conf, fixture FDR, DGW, rotation signals on top of the empirical
+    # distribution). Mirrors /api/captain-rankings; computed server-side so the
+    # shortlist renders on page load.
+    ranked_candidates = []
+    try:
+        from services.captain_score import get_captain_score_service
+
+        gw = service.get_current_gameweek() or 1
+        season = get_current_season()
+        elements = (bootstrap or {}).get('elements', [])
+        scope = [e for e in elements if e.get('element_type') in (3, 4)]
+        scope.sort(key=lambda e: float(e.get('form') or 0), reverse=True)
+        candidate_ids = [e['id'] for e in scope[:DEFAULT_CANDIDATE_POOL_SIZE]]
+
+        scored = get_captain_score_service().rank_candidates(
+            candidate_ids, gw=gw, season=season, sort_by='adjusted_mean'
+        )
+        for s in scored[:8]:
+            d = s.to_dict()
+            d['team'] = teams_by_id.get(d.get('player_id'), '???')
+            ranked_candidates.append(d)
+    except Exception as e:
+        logger.warning(f"[captain] Error building model rankings: {e}")
+        ranked_candidates = []
+
     return render_template(
         'captain.html',
         top_candidates=top_candidates,
+        ranked_candidates=ranked_candidates,
         active_page='captain',
     )
 
@@ -97,7 +130,7 @@ def captain_rankings_api():
 
     Query params:
       gw         int    Target gameweek. Defaults to current.
-      season     str    Season string. Defaults to '2025-26'.
+      season     str    Season string. Defaults to the current season.
       limit      int    Max candidates returned. Default 10, max 50.
       pool       int    Candidate pool size (top-N by FPL form) to score.
                         Default 30, max 100.
@@ -116,7 +149,7 @@ def captain_rankings_api():
     try:
         from services.captain_score import get_captain_score_service
 
-        season = request.args.get('season') or '2025-26'
+        season = request.args.get('season') or get_current_season()
         try:
             gw = int(request.args.get('gw') or 0)
         except ValueError:

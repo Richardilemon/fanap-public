@@ -10,6 +10,51 @@
     </div>
 </div>
 
+<!-- Model-ranked captain shortlist (Wave 1b adjusted score) -->
+{% if ranked_candidates %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6">
+    <div class="flex items-center gap-2 mb-1">
+        <span class="material-symbols-outlined text-primary text-lg">smart_toy</span>
+        <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider">Top Captains by Fanap Model</p>
+    </div>
+    <p class="text-gray-500 text-xs mb-4">Adjusted for penalties, team news, fixtures &amp; rotation — not just raw form.</p>
+    <div class="space-y-2">
+        {% for c in ranked_candidates %}
+        <div class="flex items-center justify-between gap-3 bg-white/5 border border-border-dark rounded-lg px-4 py-3">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-white font-medium truncate">{{ c.player_name }}</span>
+                    <span class="text-gray-500 text-xs">{{ c.team }}</span>
+                    {% for flag in c.risk_flags %}
+                    <span class="px-1.5 py-0.5 rounded-full bg-fdr-4/20 text-fdr-4 text-[10px] font-medium uppercase tracking-wide">{{ flag | replace('_', ' ') }}</span>
+                    {% endfor %}
+                </div>
+                <div class="text-gray-500 text-xs mt-0.5">
+                    Range {{ '%.1f' % c.adjusted_floor }}–{{ '%.1f' % c.adjusted_ceiling }} pts
+                    {% if c.delta_pct %}
+                    <span class="{{ 'text-primary' if c.delta_pct > 0 else 'text-fdr-4' }}">
+                        ({{ '+' if c.delta_pct > 0 else '' }}{{ '%.0f' % c.delta_pct }}% vs form)
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+                <div class="text-right">
+                    <p class="text-white font-mono font-bold leading-none">{{ '%.1f' % c.adjusted_mean }}</p>
+                    <p class="text-gray-500 text-[10px] uppercase tracking-wider">xP</p>
+                </div>
+                <button onclick="selectPlayer({{ c.player_id }}, '{{ c.player_name }} ({{ c.team }})')"
+                        class="px-3 py-1.5 bg-white/5 hover:bg-primary/20 hover:text-primary border border-border-dark hover:border-primary/30 rounded-full text-xs text-gray-300 transition-colors whitespace-nowrap">
+                    Compare
+                </button>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <p class="text-[10px] text-gray-600 mt-3 text-right">fanap.sbs · adjusted captain model</p>
+</div>
+{% endif %}
+
 <!-- Quick-select top candidates -->
 {% if top_candidates %}
 <div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6">
@@ -108,6 +153,14 @@
         <p class="text-xs text-gray-400 font-condensed uppercase tracking-wider mb-1">Verdict</p>
         <p id="verdict" class="text-white font-medium"></p>
     </div>
+    <div class="flex items-center justify-between mt-3">
+        <button type="button" onclick="shareCaptainCard()"
+                class="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-black rounded-lg text-xs font-bold font-condensed uppercase tracking-wide hover:bg-primary/90 transition-colors"
+                title="Share to X">
+            <span class="material-symbols-outlined text-[16px]">share</span>Share result
+        </button>
+        <p class="text-[10px] text-gray-600 text-right">fanap.sbs · Monte Carlo · 10,000 sims</p>
+    </div>
 </div>
 
 <!-- Loading -->
@@ -175,6 +228,13 @@ document.addEventListener('click', (e) => {
         }
     });
 });
+
+function shareCaptainCard() {
+    const p1 = document.getElementById('p1-id').value;
+    const p2 = document.getElementById('p2-id').value;
+    if (!p1 || !p2) { alert('Run a simulation first'); return; }
+    fanapShareCard('captain', {p1: p1, p2: p2}, 'Fanap ran 10,000 sims on my FPL captain call.');
+}
 
 async function runSimulation() {
     const p1 = document.getElementById('p1-id').value;

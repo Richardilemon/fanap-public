@@ -46,6 +46,22 @@ function dismissConnectBanner() {
     </div>
 </div>
 
+<!-- Track record / trust strip -->
+{% if accuracy_summary %}
+<a href="{{ url_for('analysis.accuracy') }}" class="flex items-center justify-between gap-4 bg-card-dark border border-border-dark rounded-xl px-5 py-3 mb-6 hover:border-primary/50 transition-colors group">
+    <div class="flex items-center gap-3 min-w-0">
+        <span class="material-symbols-outlined text-primary text-xl shrink-0">verified</span>
+        <p class="text-sm text-gray-300 truncate">
+            <span class="text-white font-bold">Track record:</span>
+            last {{ accuracy_summary.sample_size }} predictions scored, avg miss
+            <span class="text-white font-mono">{{ accuracy_summary.mae }}</span> pts.
+            <span class="hidden sm:inline text-gray-400">We publish every call — including the wrong ones.</span>
+        </p>
+    </div>
+    <span class="material-symbols-outlined text-gray-500 group-hover:text-primary transition-colors shrink-0">arrow_forward</span>
+</a>
+{% endif %}
+
 <!-- Stats Cards -->
 {% if team_connected and summary %}
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
@@ -115,7 +131,7 @@ function dismissConnectBanner() {
         </div>
         <div>
             <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-0.5">Manager DNA</p>
-            <p class="text-white font-bold font-condensed text-lg uppercase">{{ dna_archetype.name }}</p>
+            <p class="text-white font-bold font-condensed text-lg uppercase">You are a {{ dna_archetype.name }}</p>
             <p class="text-gray-400 text-sm">{{ dna_archetype.tagline }}</p>
         </div>
     </div>
@@ -124,6 +140,12 @@ function dismissConnectBanner() {
             <p class="text-xs text-gray-500">Confidence</p>
             <p class="text-white font-mono font-bold">{{ (dna_archetype.confidence * 100) | int }}%</p>
         </div>
+        <button type="button"
+                onclick="fanapShareCard('dna', null, 'My Manager DNA is {{ dna_archetype.name }} — what\'s yours?')"
+                class="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-black rounded-lg text-xs font-bold font-condensed uppercase tracking-wide hover:bg-primary/90 transition-colors"
+                title="Share to X">
+            <span class="material-symbols-outlined text-[16px]">share</span>Share
+        </button>
         <a href="{{ url_for('settings.manager_dna') }}" class="text-primary hover:text-white transition-colors">
             <span class="material-symbols-outlined">arrow_forward</span>
         </a>

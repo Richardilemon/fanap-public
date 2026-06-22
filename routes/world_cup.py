@@ -23,7 +23,9 @@ logger = logging.getLogger(__name__)
 world_cup_bp = Blueprint('world_cup', __name__)
 
 # Season whose stats we surface ("last season" relative to FPL 26/27 planning).
-_STATS_SEASON = '2025-26'
+# Intentionally pinned, NOT the live season — this page is a curated 25-26
+# snapshot, so it does not use services.season.get_current_season().
+_STATS_SEASON = '2025-26'  # season-pinned
 # Set to '2026-27' once 26/27 fixtures are loaded to enable the fixtures column.
 _FIXTURES_SEASON = None
 

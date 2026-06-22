@@ -206,6 +206,10 @@
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'captain' else '' }} group-hover:text-primary transition-colors">casino</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'captain' else 'font-medium' }}">Captain</p>
                     </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'accuracy' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.accuracy') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'accuracy' else '' }} group-hover:text-primary transition-colors">verified</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'accuracy' else 'font-medium' }}">Track Record</p>
+                    </a>
                     <div class="flex flex-col gap-1">
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
                             <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
@@ -226,9 +230,6 @@
                             </a>
                             <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'player' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.player_research') }}">
                                 <p class="text-sm {{ 'font-bold' if active_sub == 'player' else 'font-medium' }}">Player Research</p>
-                            </a>
-                            <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'accuracy' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.accuracy') }}">
-                                <p class="text-sm {{ 'font-bold' if active_sub == 'accuracy' else 'font-medium' }}">Predicted vs Actual</p>
                             </a>
                         </div>
                         {% endif %}
@@ -353,6 +354,10 @@
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'captain' else '' }} group-hover:text-primary transition-colors">casino</span>
                             <p class="text-sm {{ 'font-bold' if active_page == 'captain' else 'font-medium' }}">Captain</p>
                         </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'accuracy' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.accuracy') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'accuracy' else '' }} group-hover:text-primary transition-colors">verified</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'accuracy' else 'font-medium' }}">Track Record</p>
+                        </a>
                         <div class="flex flex-col gap-1">
                             <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
                                 <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
@@ -373,9 +378,6 @@
                                 </a>
                                 <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'player' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.player_research') }}">
                                     <p class="text-sm {{ 'font-bold' if active_sub == 'player' else 'font-medium' }}">Player Research</p>
-                                </a>
-                                <a class="flex items-center gap-2 px-3 py-1.5 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20' if active_sub == 'accuracy' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors" href="{{ url_for('analysis.accuracy') }}">
-                                    <p class="text-sm {{ 'font-bold' if active_sub == 'accuracy' else 'font-medium' }}">Predicted vs Actual</p>
                                 </a>
                             </div>
                             {% endif %}
@@ -796,6 +798,23 @@
                 return origFetch(input, init);
             };
         })();
+    </script>
+
+    <script>
+    // Shareable card helper: mints a signed card for the current user, then
+    // opens the X intent with the share link (the card unfurls via OG meta).
+    window.fanapShareCard = async function(type, params, tweetText) {
+        const qs = new URLSearchParams(Object.assign({type: type}, params || {})).toString();
+        try {
+            const res = await fetch('/share/mint?' + qs);
+            const data = await res.json().catch(function(){ return {}; });
+            if (!res.ok) { alert(data.error || 'Share card not available yet.'); return; }
+            const intent = 'https://twitter.com/intent/tweet?text='
+                + encodeURIComponent(tweetText || 'My FPL card from Fanap')
+                + '&url=' + encodeURIComponent(data.share_url);
+            window.open(intent, '_blank', 'noopener');
+        } catch (e) { alert('Could not generate share card.'); }
+    };
     </script>
 
     {% block scripts %}{% endblock %}

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Predicted vs Actual - Fanap{% endblock %}
+{% block title %}Track Record: We show you when we're wrong - Fanap{% endblock %}
 
 {% block content %}
 <div class="flex flex-col gap-6">
     <!-- Header -->
     <div>
-        <h1 class="text-2xl font-bold font-condensed uppercase tracking-tight">Predicted vs Actual</h1>
-        <p class="text-sm text-gray-400 mt-1">How Fanap's weekly point projections held up &middot; {{ season }}</p>
+        <h1 class="text-2xl font-bold font-condensed uppercase tracking-tight">We show you when we're wrong</h1>
+        <p class="text-sm text-gray-400 mt-1">Every prediction, scored against what actually happened &middot; {{ season }}</p>
         <p class="text-xs text-gray-500 mt-2 max-w-2xl">
             Each gameweek we project points for every player with form and a fixture
             (PPG × fixture difficulty). After the GW we score those projections against
@@ -76,7 +76,8 @@
     <!-- Per-GW table (every gameweek, low-n flagged) -->
     <div class="bg-card-dark border border-border-dark rounded-lg p-4">
         <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300 mb-3">Gameweek Breakdown</h2>
-        <table class="w-full text-sm">
+        <div class="overflow-x-auto">
+        <table class="w-full text-sm min-w-[480px]">
             <thead>
                 <tr class="text-xs text-gray-500 border-b border-border-dark">
                     <th class="text-left pb-2 font-medium">GW</th>
@@ -108,6 +109,7 @@
                 {% endif %}
             </tbody>
         </table>
+        </div>
         <p class="text-[10px] text-gray-600 mt-2">
             Positive bias = overpredicting, negative = underpredicting. Greyed rows have fewer
             than {{ min_sample }} scored predictions and are excluded from the headline figures.

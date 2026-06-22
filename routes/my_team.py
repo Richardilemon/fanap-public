@@ -4,6 +4,7 @@ My Team routes - view FPL team by Team ID
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, make_response
 from services.fpl_data import get_fpl_service
 from services.prediction_feedback import get_fdr_multiplier
+from services.season import get_current_season, is_offseason
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 import sys
@@ -22,38 +23,109 @@ my_team_bp = Blueprint('my_team', __name__)
 _fpl_client = None
 
 
+# ---------------------------------------------------------------------------
+# Watchlist identity
+#
+# The in-session watchlist is a flat list of *current-season* FPL element ids
+# (the form every membership check across the app expects). FPL recycles those
+# element ids each season, so the DB persists durable records keyed by the
+# player's permanent `code` instead — converted at the persist/sync boundary.
+# ---------------------------------------------------------------------------
+
+def _watchlist_maps(bootstrap):
+    """Return (by_id, by_code) lookups over the bootstrap elements."""
+    elements = (bootstrap or {}).get('elements', []) or []
+    by_id = {e['id']: e for e in elements if 'id' in e}
+    by_code = {e['code']: e for e in elements if 'code' in e}
+    return by_id, by_code
+
+
+def _session_ids_to_records(ids, by_id):
+    """Convert current-season element ids to durable {code, name} records."""
+    records = []
+    for pid in ids or []:
+        el = by_id.get(pid)
+        if not el:
+            continue
+        records.append({'code': el['code'], 'name': el.get('web_name', '')})
+    return records
+
+
+def _records_to_session_ids(stored, by_id, by_code):
+    """Convert stored watchlist entries to current-season element ids.
+
+    Handles both formats: durable ``{'code': ...}`` records (re-resolved to the
+    element holding that permanent code this season) and legacy bare element
+    ids (kept only if still present in the current bootstrap). Entries whose
+    player is no longer in the bootstrap are dropped; order is preserved and
+    duplicates removed.
+    """
+    ids = []
+    for item in stored or []:
+        if isinstance(item, dict):
+            el = by_code.get(item.get('code'))
+            if el:
+                ids.append(el['id'])
+        else:
+            try:
+                pid = int(item)
+            except (TypeError, ValueError):
+                continue
+            if pid in by_id:
+                ids.append(pid)
+    seen, out = set(), []
+    for pid in ids:
+        if pid not in seen:
+            seen.add(pid)
+            out.append(pid)
+    return out
+
+
 def _persist_watchlist():
-    """Save session watchlist to DB if user_id is available"""
+    """Save session watchlist to DB (as durable code-keyed records)."""
     user_id = session.get('user_id')
     if not user_id:
         return
     try:
         from services.manager_dna import get_dna_service
-        dna_service = get_dna_service()
-        dna_service.save_watchlist(user_id, session.get('watchlist', []))
+        bootstrap = get_fpl_client().get_bootstrap_static()
+        by_id, _ = _watchlist_maps(bootstrap)
+        if not by_id:
+            # Bootstrap unavailable — don't overwrite the stored watchlist with
+            # an empty/partial list we can't resolve.
+            return
+        records = _session_ids_to_records(session.get('watchlist', []), by_id)
+        get_dna_service().save_watchlist(user_id, records)
     except Exception as e:
         logger.error(f"Error persisting watchlist: {e}")
 
 
 def _sync_watchlist_from_db():
-    """On login/connect, merge DB watchlist with session watchlist"""
+    """On login/connect, merge the stored watchlist into the session.
+
+    Re-resolves durable records to current-season ids and migrates any legacy
+    id-only watchlist to the durable format on the way back out.
+    """
     user_id = session.get('user_id')
     if not user_id:
         return
     try:
         from services.manager_dna import get_dna_service
         dna_service = get_dna_service()
-        db_watchlist = dna_service.get_watchlist(user_id)
-        session_watchlist = session.get('watchlist', [])
+        bootstrap = get_fpl_client().get_bootstrap_static()
+        by_id, by_code = _watchlist_maps(bootstrap)
+        if not by_id:
+            return  # can't resolve safely without a bootstrap
+        db_ids = _records_to_session_ids(dna_service.get_watchlist(user_id), by_id, by_code)
         # Union, preserving order (session first, then DB additions)
-        merged = list(session_watchlist)
-        for pid in db_watchlist:
+        merged = list(session.get('watchlist', []))
+        for pid in db_ids:
             if pid not in merged:
                 merged.append(pid)
         session['watchlist'] = merged
         session.modified = True
-        # Save merged result back to DB
-        dna_service.save_watchlist(user_id, merged)
+        # Save merged result back in durable record form.
+        dna_service.save_watchlist(user_id, _session_ids_to_records(merged, by_id))
     except Exception as e:
         logger.error(f"Error syncing watchlist from DB: {e}")
 
@@ -658,7 +730,7 @@ def my_team():
     if _user_id and dna_service:
         # Patience scoring
         try:
-            patience_data = dna_service.compute_patience_score(_user_id, '2025-26')
+            patience_data = dna_service.compute_patience_score(_user_id, get_current_season())
             if manager_dna_status is None:
                 manager_dna_status = {}
             manager_dna_status['patience'] = patience_data
@@ -678,7 +750,7 @@ def my_team():
                         t_out = t_outs[i]
                         if t_in.get('player_id') and t_out.get('player_id'):
                             dq_svc.record_decision(
-                                user_id=_user_id, season='2025-26',
+                                user_id=_user_id, season=get_current_season(),
                                 gameweek=decision['gameweek'],
                                 player_in_id=t_in['player_id'], player_in_name=t_in.get('name', ''),
                                 player_out_id=t_out['player_id'], player_out_name=t_out.get('name', ''),
@@ -688,6 +760,13 @@ def my_team():
             logger.warning(f"DQ sync error: {e}")
 
     if not my_team_data or not team_info:
+        # During the season rollover gap, FPL has no picks for the upcoming
+        # season until team selection opens. Don't treat that as a bad Team ID
+        # (which would wrongly disconnect the user) — show a friendly state.
+        if is_offseason(bootstrap):
+            flash("The new FPL season hasn't kicked off yet — your squad and "
+                  "analysis return once FPL opens team selection.", 'info')
+            return render_template('connect_team.html', active_page='my_team')
         flash('Could not fetch team data. Please check your Team ID.', 'error')
         session.pop('fpl_team_id', None)
         return redirect(url_for('my_team.connect'))
@@ -759,7 +838,7 @@ def my_team():
         from services.herd_pressure import get_herd_service
         herd = get_herd_service()
         all_ids = [p.get('id') for p in (gk + defs + mids + fwds + subs) if p.get('id')]
-        eo_data = herd.classify_squad_eo_exposure(all_ids, current_gw, '2025-26')
+        eo_data = herd.classify_squad_eo_exposure(all_ids, current_gw, get_current_season())
     except Exception as e:
         logger.warning(f"EO classification error: {e}")
 
@@ -975,7 +1054,7 @@ def decisions():
     try:
         from services.decision_quality import get_decision_quality_service
         dq_svc = get_decision_quality_service()
-        season = '2025-26'
+        season = get_current_season()
         decision_matrix = dq_svc.get_decision_matrix(user_id, season)
         dqa = dq_svc.compute_decision_quality_average(user_id, season)
         decisions_list = dq_svc.get_decisions_for_user(user_id, season, limit=30)
@@ -1080,7 +1159,10 @@ def team_analysis():
     executor.shutdown(wait=False)
 
     if not my_team_data or not team_info_data:
-        flash('Could not fetch team data.', 'error')
+        # In the rollover gap, defer to my_team's friendly offseason state
+        # rather than showing a generic error.
+        if not is_offseason(bootstrap):
+            flash('Could not fetch team data.', 'error')
         return redirect(url_for('my_team.my_team'))
 
     # Build lookups

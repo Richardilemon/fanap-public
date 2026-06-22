@@ -7,6 +7,8 @@ import time
 import logging
 from typing import Dict, Optional
 
+from services.season import get_current_season
+
 logger = logging.getLogger(__name__)
 
 # Module-level cache (5-min TTL)
@@ -30,7 +32,7 @@ def _resolve_name(player_id: int) -> Optional[str]:
     return None
 
 
-def get_player_distribution(player_id: int, n_games: int = 10, season: str = '2025-26') -> Optional[dict]:
+def get_player_distribution(player_id: int, n_games: int = 10, season: Optional[str] = None) -> Optional[dict]:
     """
     Compute an empirical point distribution for a player from their last N games.
 
@@ -55,8 +57,9 @@ def get_player_distribution(player_id: int, n_games: int = 10, season: str = '20
     return get_player_distribution_by_name(web_name, n_games, season)
 
 
-def get_player_distribution_by_name(web_name: str, n_games: int = 10, season: str = '2025-26') -> Optional[dict]:
+def get_player_distribution_by_name(web_name: str, n_games: int = 10, season: Optional[str] = None) -> Optional[dict]:
     """Query historical points for a player by their web_name (the key in player_gameweek_stats)."""
+    season = season or get_current_season()
     try:
         from services.db import execute
         rows = execute(
@@ -91,11 +94,12 @@ def get_player_distribution_by_name(web_name: str, n_games: int = 10, season: st
         return None
 
 
-def get_all_distributions(season: str = '2025-26', n_games: int = 10) -> Dict[str, dict]:
+def get_all_distributions(season: Optional[str] = None, n_games: int = 10) -> Dict[str, dict]:
     """
     Bulk fetch distributions for all players with at least 3 recorded games.
     Returns {player_name: distribution_dict}. Results are cached for 5 minutes.
     """
+    season = season or get_current_season()
     global _dist_cache, _dist_cache_time
 
     now = time.time()

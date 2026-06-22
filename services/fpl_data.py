@@ -13,6 +13,8 @@ import logging
 import requests
 from datetime import datetime, timedelta
 
+from services.season import get_current_season
+
 load_dotenv()
 
 # Set up logging
@@ -118,7 +120,7 @@ def get_connection_pool(force_new=False, max_retries=3):
 class FPLDataService:
     """Service class for FPL database operations"""
 
-    CURRENT_SEASON = '2025-26'
+    CURRENT_SEASON = get_current_season()
 
     def __init__(self):
         self.database_url = os.getenv("DATABASE_URL")

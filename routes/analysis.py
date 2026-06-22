@@ -268,7 +268,7 @@ def accuracy():
             'prediction_accuracy.html',
             error='Unable to load prediction accuracy.',
             rows=[], summary={}, min_sample=30, season=season,
-            active_page='analysis', active_sub='accuracy',
+            active_page='accuracy', active_sub='accuracy',
         )
 
     return render_template(
@@ -277,6 +277,6 @@ def accuracy():
         summary=data['summary'],
         min_sample=data['min_sample'],
         season=season,
-        active_page='analysis',
+        active_page='accuracy',
         active_sub='accuracy',
     )

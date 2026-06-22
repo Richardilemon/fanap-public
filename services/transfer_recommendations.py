@@ -10,6 +10,7 @@ from datetime import datetime
 
 from services.fpl_data import get_fpl_service
 from services.manager_dna import get_dna_service
+from services.season import get_current_season
 from scripts.fpl_api_client import FPLAPIClient
 
 
@@ -227,7 +228,8 @@ class TransferRecommendationService:
                 conn_pk = psycopg2.connect(os.environ.get("DATABASE_URL"), sslmode="require")
                 with conn_pk.cursor() as cur:
                     cur.execute(
-                        "SELECT player_name, priority FROM penalty_takers WHERE season = '2025-26'"
+                        "SELECT player_name, priority FROM penalty_takers WHERE season = %s",
+                        (get_current_season(),),
                     )
                     for name, priority in cur.fetchall():
                         penalty_takers[name.lower()] = priority
@@ -279,7 +281,7 @@ class TransferRecommendationService:
                     dna_svc = get_dna_service()
                     for candidate in out_candidates:
                         risk = dna_svc.check_knee_jerk_risk(
-                            user_id, candidate.player_id, current_gw, '2025-26'
+                            user_id, candidate.player_id, current_gw, get_current_season()
                         )
                         if risk.get('warning'):
                             candidate.news = (risk['warning'] + ' ' + candidate.news).strip()

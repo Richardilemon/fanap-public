@@ -103,6 +103,7 @@ from routes.recap import recap_bp
 from routes.intel_api import intel_api_bp
 from routes.telegram_webhook import telegram_webhook_bp
 from routes.world_cup import world_cup_bp
+from routes.share import share_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -122,6 +123,7 @@ app.register_blueprint(recap_bp)
 app.register_blueprint(intel_api_bp)
 app.register_blueprint(telegram_webhook_bp)
 app.register_blueprint(world_cup_bp)
+app.register_blueprint(share_bp)
 
 # Exempt webhook endpoints from CSRF — these are verified by HMAC signature
 # and must be callable by Polar / NOWPayments without any session cookie.
@@ -194,7 +196,17 @@ def _analytics_track(response):
 @app.route('/')
 def index():
     """Home page - landing page"""
-    return render_template('landing.html')
+    # Public track record for the credibility band; hidden if unavailable.
+    accuracy_summary = None
+    try:
+        from services.prediction_feedback import get_prediction_feedback_service
+        from services.season import get_current_season
+        accuracy_summary = get_prediction_feedback_service().get_accuracy_summary(get_current_season())
+        if not accuracy_summary or not accuracy_summary.get('sample_size'):
+            accuracy_summary = None
+    except Exception:
+        accuracy_summary = None
+    return render_template('landing.html', accuracy_summary=accuracy_summary)
 
 
 @app.route('/dashboard')
@@ -296,18 +308,30 @@ def dashboard():
                 from services.manager_dna import get_dna_service
                 profile = get_dna_service().get_profile(user_id)
             if profile and profile.get('manager_archetype'):
-                arch = profile['manager_archetype']
-                _ARCH_DISPLAY = {
-                    'data_driven': {'icon': 'analytics', 'name': 'Data Driven', 'tagline': 'Stats over sentiment', 'color': 'blue'},
-                    'instinct_player': {'icon': 'bolt', 'name': 'Instinct Player', 'tagline': 'Trust your gut', 'color': 'yellow'},
-                    'herd_follower': {'icon': 'groups', 'name': 'Herd Follower', 'tagline': 'Safety in numbers', 'color': 'purple'},
-                    'contrarian': {'icon': 'trending_up', 'name': 'Contrarian', 'tagline': 'Zig when others zag', 'color': 'red'},
-                    'template_builder': {'icon': 'grid_view', 'name': 'Template Builder', 'tagline': 'Own the must-haves', 'color': 'green'},
-                }
-                display = _ARCH_DISPLAY.get(arch, {'icon': 'fingerprint', 'name': arch.replace('_', ' ').title(), 'tagline': '', 'color': 'gray'})
-                dna_archetype = {**display, 'confidence': profile.get('confidence_score', 0)}
+                from services.manager_dna import get_archetype_display
+                display = get_archetype_display(profile['manager_archetype'])
+                # confidence_score may be a Decimal (live) or a string (the
+                # computed_insights fast-path JSON-stringifies Decimals) — coerce
+                # so the template's (confidence * 100) maths doesn't fall to 0.
+                try:
+                    confidence = float(profile.get('confidence_score') or 0)
+                except (TypeError, ValueError):
+                    confidence = 0.0
+                dna_archetype = {**display, 'confidence': confidence}
         except Exception:
             pass
+
+    # Public track record — last-N scored predictions (trust/credibility strip).
+    # Hidden in the template when None/empty.
+    accuracy_summary = None
+    try:
+        from services.prediction_feedback import get_prediction_feedback_service
+        from services.season import get_current_season
+        accuracy_summary = get_prediction_feedback_service().get_accuracy_summary(get_current_season())
+        if not accuracy_summary or not accuracy_summary.get('sample_size'):
+            accuracy_summary = None
+    except Exception:
+        accuracy_summary = None
 
     # If team is connected, get user data
     if 'fpl_team_id' in session:
@@ -385,6 +409,7 @@ def dashboard():
         leagues=leagues,
         deadline_countdown=deadline_countdown,
         dna_archetype=dna_archetype,
+        accuracy_summary=accuracy_summary,
         active_page='dashboard'
     )
 

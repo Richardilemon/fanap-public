@@ -2,12 +2,9 @@ services:
   # Web Service - Flask App
   - type: web
     name: fanap
-    runtime: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn flask_app:app -c gunicorn_config.py
+    runtime: docker
+    dockerfilePath: ./Dockerfile
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.11"
       - key: DATABASE_URL
         sync: false
       - key: FLASK_ENV

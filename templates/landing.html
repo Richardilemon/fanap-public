@@ -171,6 +171,19 @@
             <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">lock</span> No password needed</span>
             <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">credit_card_off</span> No credit card</span>
         </div>
+
+        <!-- Live track-record band: real number behind the "in public" claim -->
+        {% if accuracy_summary %}
+        <a href="{{ url_for('analysis.accuracy') }}" class="mt-8 inline-flex items-center gap-3 bg-card-dark border border-border-dark rounded-full px-5 py-2.5 hover:border-primary/40 transition-colors group">
+            <span class="material-symbols-outlined text-primary text-[18px]">verified</span>
+            <span class="text-sm text-gray-300">
+                <span class="text-white font-bold">We show you when we're wrong.</span>
+                Last {{ accuracy_summary.sample_size }} predictions: avg miss
+                <span class="text-white font-mono">{{ accuracy_summary.mae }}</span> pts
+            </span>
+            <span class="material-symbols-outlined text-[16px] text-gray-500 group-hover:text-primary transition-transform group-hover:translate-x-1">arrow_forward</span>
+        </a>
+        {% endif %}
     </div>
 </header>
 

@@ -25,7 +25,17 @@
                     <span class="material-symbols-outlined text-primary">insights</span>
                     Decision Quality Average
                 </h2>
-                <span class="text-gray-500 text-xs">{{ dqa.total_decisions }} transfer{{ 's' if dqa.total_decisions != 1 }} scored</span>
+                <div class="flex items-center gap-3">
+                    {% if dqa.total_decisions > 0 %}
+                    <button type="button"
+                            onclick="fanapShareCard('decision-quality', null, 'My FPL decision-quality grade on Fanap: {{ dqa.avg_score|round|int }}/100.')"
+                            class="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-black rounded-lg text-xs font-bold font-condensed uppercase tracking-wide hover:bg-primary/90 transition-colors"
+                            title="Share to X">
+                        <span class="material-symbols-outlined text-[16px]">share</span>Share
+                    </button>
+                    {% endif %}
+                    <span class="text-gray-500 text-xs">{{ dqa.total_decisions }} transfer{{ 's' if dqa.total_decisions != 1 }} scored</span>
+                </div>
             </div>
 
             {% if dqa.total_decisions > 0 %}

@@ -31,11 +31,13 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 from fpl_api_client import FPLAPIClient
 
+from services.season import get_current_season
+
 
 class HerdPressureService:
     """Tracks crowd behavior and ownership trends"""
 
-    CURRENT_SEASON = '2025-26'
+    CURRENT_SEASON = get_current_season()
 
     # Wave 2c — transfer-out anomaly detection (Priority 6).
     # Compare a player's current transfers_out to their OWN rolling baseline

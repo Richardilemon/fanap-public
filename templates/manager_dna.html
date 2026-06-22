@@ -63,6 +63,12 @@
                 <p class="text-{{ archetype.color }}-400 text-sm font-medium">{{ archetype.tagline }}</p>
                 <p class="text-gray-400 text-sm mt-1">{{ archetype.description }}</p>
             </div>
+            <button type="button"
+                    onclick="fanapShareCard('dna', null, 'My Manager DNA is {{ archetype.name }} — what\'s yours?')"
+                    class="ml-auto self-start flex items-center gap-1.5 px-3 py-1.5 bg-primary text-black rounded-lg text-xs font-bold font-condensed uppercase tracking-wide hover:bg-primary/90 transition-colors shrink-0"
+                    title="Share to X">
+                <span class="material-symbols-outlined text-[16px]">share</span>Share
+            </button>
         </div>
 
         <!-- Confidence bar -->

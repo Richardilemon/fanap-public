@@ -4,6 +4,7 @@ Transfer Market routes - player analysis and transfer suggestions
 from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
 from services.prediction_feedback import get_fdr_multiplier
+from services.season import get_current_season
 from scripts.fpl_api_client import FPLAPIClient
 from concurrent.futures import ThreadPoolExecutor
 from services.cache import cached as _shared_cached
@@ -240,8 +241,8 @@ def transfers():
     try:
         from services.mispricing import get_mispricing_service
         mp_svc = get_mispricing_service()
-        mispriced_player_ids = mp_svc.get_mispriced_player_ids(current_gw, '2025-26')
-        mispriced_players = mp_svc.get_mispriced_players(current_gw, '2025-26', limit=8)
+        mispriced_player_ids = mp_svc.get_mispriced_player_ids(current_gw, get_current_season())
+        mispriced_players = mp_svc.get_mispriced_players(current_gw, get_current_season(), limit=8)
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning(f"Mispricing error: {e}")
@@ -526,8 +527,8 @@ def transfer_results_partial():
             from services.mispricing import get_mispricing_service
             current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
             mp_svc = get_mispricing_service()
-            mispriced_player_ids = mp_svc.get_mispriced_player_ids(current_gw, '2025-26')
-            players = mp_svc.get_mispriced_players(current_gw, '2025-26', limit=15)
+            mispriced_player_ids = mp_svc.get_mispriced_player_ids(current_gw, get_current_season())
+            players = mp_svc.get_mispriced_players(current_gw, get_current_season(), limit=15)
         except Exception:
             players = []
     else:
@@ -536,7 +537,7 @@ def transfer_results_partial():
         try:
             from services.mispricing import get_mispricing_service
             current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
-            mispriced_player_ids = get_mispricing_service().get_mispriced_player_ids(current_gw, '2025-26')
+            mispriced_player_ids = get_mispricing_service().get_mispriced_player_ids(current_gw, get_current_season())
         except Exception:
             pass
 

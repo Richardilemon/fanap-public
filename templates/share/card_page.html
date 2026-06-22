@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>{{ title }} — Fanap</title>
+
+    <!-- OpenGraph -->
+    <meta property="og:type" content="website"/>
+    <meta property="og:site_name" content="Fanap"/>
+    <meta property="og:title" content="{{ title }} — Fanap"/>
+    <meta property="og:description" content="{{ description }}"/>
+    <meta property="og:url" content="{{ page_url }}"/>
+    <meta property="og:image" content="{{ image_url }}"/>
+    <meta property="og:image:width" content="1200"/>
+    <meta property="og:image:height" content="630"/>
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image"/>
+    <meta name="twitter:title" content="{{ title }} — Fanap"/>
+    <meta name="twitter:description" content="{{ description }}"/>
+    <meta name="twitter:image" content="{{ image_url }}"/>
+
+    <style>
+        :root { --bg:#0a0f0e; --card:#121918; --border:#1e2a28; --primary:#22756c; --text:#f0f4f3; --mute:#9ca8a6; }
+        * { box-sizing:border-box; margin:0; }
+        body { background:var(--bg); color:var(--text); font-family:Inter,system-ui,sans-serif;
+               min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+        .wrap { width:100%; max-width:680px; text-align:center; }
+        img.card { width:100%; height:auto; border-radius:16px; border:1px solid var(--border); display:block; }
+        h1 { font-size:1.4rem; margin:20px 0 6px; }
+        p.desc { color:var(--mute); margin-bottom:20px; }
+        .actions { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+        a.btn { text-decoration:none; font-weight:700; padding:12px 22px; border-radius:10px;
+                text-transform:uppercase; letter-spacing:.5px; font-size:.9rem; }
+        a.x { background:var(--text); color:#000; }
+        a.home { background:var(--card); color:var(--text); border:1px solid var(--border); }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <img class="card" src="{{ image_url }}" alt="{{ title }}"/>
+        <h1>{{ title }}</h1>
+        <p class="desc">{{ description }}</p>
+        <div class="actions">
+            <a class="btn x"
+               href="https://twitter.com/intent/tweet?text={{ (description ~ ' fanap.sbs') | urlencode }}&url={{ page_url | urlencode }}"
+               target="_blank" rel="noopener">Share to X</a>
+            <a class="btn home" href="https://fanap.sbs">Try Fanap free</a>
+        </div>
+    </div>
+</body>
+</html>

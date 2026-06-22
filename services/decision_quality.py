@@ -10,6 +10,8 @@ from typing import Dict, List, Optional
 
 from dotenv import load_dotenv
 
+from services.season import get_current_season
+
 load_dotenv()
 logger = logging.getLogger(__name__)
 
@@ -18,7 +20,7 @@ _dq_cache: Dict = {}
 _dq_cache_time: Dict = {}
 DQ_CACHE_TTL = 300  # 5 minutes
 
-CURRENT_SEASON = '2025-26'
+CURRENT_SEASON = get_current_season()
 
 FDR_SCORE_MAP = {1: 95, 2: 85, 3: 60, 4: 35, 5: 10}
 

@@ -349,7 +349,15 @@
                         <span class="material-symbols-outlined text-primary">speed</span>
                         Fanap Score
                     </h3>
-                    <span class="text-xs text-gray-500">Next {{ team_score.horizon_gws }} GWs</span>
+                    <div class="flex items-center gap-3">
+                        <button type="button"
+                                onclick="fanapShareCard('fanap-score', null, 'My squad scored {{ team_score.grade }} on Fanap.')"
+                                class="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-black rounded-lg text-xs font-bold font-condensed uppercase tracking-wide hover:bg-primary/90 transition-colors"
+                                title="Share to X">
+                            <span class="material-symbols-outlined text-[16px]">share</span>Share
+                        </button>
+                        <span class="text-xs text-gray-500">Next {{ team_score.horizon_gws }} GWs</span>
+                    </div>
                 </div>
 
                 <div class="flex items-center gap-4 mb-4">
