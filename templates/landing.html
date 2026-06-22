@@ -62,7 +62,10 @@
             <div class="hidden md:flex items-center space-x-8">
                 <!-- Live GW Status in Nav -->
                 <div id="nav-gw-status" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider border border-primary/20">
-                    {% if gw_finished and next_gameweek and deadline_iso %}
+                    {% if is_offseason %}
+                    <span class="material-symbols-outlined text-sm">event_available</span>
+                    <span>Off-season</span>
+                    {% elif gw_finished and next_gameweek and deadline_iso %}
                     <span class="material-symbols-outlined text-sm">schedule</span>
                     <span>GW{{ next_gameweek }}</span>
                     <span id="nav-countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>
@@ -107,7 +110,10 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
         <!-- Badge with Live Countdown -->
         <div id="gw-status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider mb-8 border border-primary/20">
-            {% if gw_finished and next_gameweek and deadline_iso %}
+            {% if is_offseason %}
+            <span class="material-symbols-outlined text-sm">event_available</span>
+            <span>2025/26 wrapped · 26/27 soon</span>
+            {% elif gw_finished and next_gameweek and deadline_iso %}
             <span class="material-symbols-outlined text-sm">schedule</span>
             <span>GW{{ next_gameweek }} in</span>
             <span id="countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>

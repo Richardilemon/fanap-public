@@ -422,6 +422,7 @@ def _get_cached_gw_context():
         from datetime import datetime
         from services.fpl_data import get_fpl_service
         from scripts.fpl_api_client import FPLAPIClient
+        from services.season import is_offseason as _is_offseason
 
         service = get_fpl_service()
         current_gw = service.get_current_gameweek()
@@ -430,11 +431,17 @@ def _get_cached_gw_context():
         next_gw = None
         deadline_countdown = None
         deadline_iso = None
+        is_off = False
 
         try:
             client = FPLAPIClient()
             bootstrap = client.get_bootstrap_static()
             if bootstrap:
+                # Offseason gap: season finished (every event done, no 'next')
+                # or preseason before fixtures publish. FPL leaves the final GW
+                # flagged is_current=True through the gap, so without this the
+                # UI shows "GW38 live" for months.
+                is_off = _is_offseason(bootstrap)
                 for event in bootstrap.get('events', []):
                     if event['id'] == current_gw:
                         # FPL sets finished=True only after bonus points are allocated
@@ -483,6 +490,7 @@ def _get_cached_gw_context():
             'next_gameweek': next_gw,
             'deadline_countdown': deadline_countdown,
             'deadline_iso': deadline_iso,
+            'is_offseason': is_off,
             'season': service.CURRENT_SEASON,
         }
 

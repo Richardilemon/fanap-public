@@ -33,7 +33,7 @@ function dismissConnectBanner() {
     <div>
         <h1 class="text-white text-3xl md:text-4xl font-bold font-condensed tracking-tight uppercase mb-1">Manager Dashboard</h1>
         {% if team_connected and manager_name %}
-        <p class="text-gray-400 text-sm">Welcome back, {{ manager_name.split()[0] }}. {% if next_gameweek and deadline_iso %}Gameweek {{ next_gameweek }} deadline in <span id="dash-countdown" class="text-white font-mono" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>.{% else %}Gameweek {{ current_gameweek }} in progress.{% endif %}</p>
+        <p class="text-gray-400 text-sm">Welcome back, {{ manager_name.split()[0] }}. {% if is_offseason %}The 2025/26 season is over — see you for 2026/27.{% elif next_gameweek and deadline_iso %}Gameweek {{ next_gameweek }} deadline in <span id="dash-countdown" class="text-white font-mono" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>.{% else %}Gameweek {{ current_gameweek }} in progress.{% endif %}</p>
         {% else %}
         <p class="text-gray-400 text-sm">Connect your FPL team to see personalized insights.</p>
         {% endif %}
