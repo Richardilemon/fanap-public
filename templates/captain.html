@@ -18,6 +18,21 @@
         <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider">Top Captains by Fanap Model</p>
     </div>
     <p class="text-gray-500 text-xs mb-4">Adjusted for penalties, team news, fixtures &amp; rotation — not just raw form.</p>
+    {# Flag valence: green = model boosts, red = genuine availability negative,
+       amber (default) = caution / regression risk. Keeps positive signals from
+       looking like alarms. #}
+    {% set _flag_green = ['due_positive_regression', 'penalty_taker'] %}
+    {% set _flag_red = ['availability_critical', 'availability_doubt'] %}
+    {% set _flag_labels = {
+        'overperforming': 'running hot',
+        'due_positive_regression': 'due a bounce',
+        'availability_critical': 'major doubt',
+        'availability_doubt': 'fitness doubt',
+        'returning_uncertain': 'returning',
+        'rotation_risk_starts': 'rotation risk',
+        'eos_rotation': 'rotation risk',
+        'blank_gw': 'blank GW'
+    } %}
     <div class="space-y-2">
         {% for c in ranked_candidates %}
         <div class="flex items-center justify-between gap-3 bg-white/5 border border-border-dark rounded-lg px-4 py-3">
@@ -26,7 +41,8 @@
                     <span class="text-white font-medium truncate">{{ c.player_name }}</span>
                     <span class="text-gray-500 text-xs">{{ c.team }}</span>
                     {% for flag in c.risk_flags %}
-                    <span class="px-1.5 py-0.5 rounded-full bg-fdr-4/20 text-fdr-4 text-[10px] font-medium uppercase tracking-wide">{{ flag | replace('_', ' ') }}</span>
+                    {% set _cls = 'bg-emerald-500/20 text-emerald-400' if flag in _flag_green else ('bg-fdr-4/20 text-fdr-4' if flag in _flag_red else 'bg-yellow-500/20 text-yellow-400') %}
+                    <span class="px-1.5 py-0.5 rounded-full {{ _cls }} text-[10px] font-medium uppercase tracking-wide">{{ _flag_labels.get(flag, flag | replace('_', ' ')) }}</span>
                     {% endfor %}
                 </div>
                 <div class="text-gray-500 text-xs mt-0.5">
