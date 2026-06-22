@@ -11,6 +11,7 @@ import logging
 # Add scripts to path for FPL API client
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from scripts.fpl_api_client import FPLAPIClient
+from services.subscription_service import premium_required
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ def get_fpl_client() -> FPLAPIClient:
 
 
 @rival_bp.route('/rival')
+@premium_required()
 def rival():
     """Rival analysis page - enter opponent ID or select from list"""
     # Check if user has connected their team
@@ -71,6 +73,7 @@ def rival():
 
 
 @rival_bp.route('/rival/compare/<int:opponent_id>')
+@premium_required()
 def compare(opponent_id):
     """Side-by-side comparison with specific opponent"""
     team_id = session.get('fpl_team_id')
@@ -124,6 +127,7 @@ def compare(opponent_id):
 
 
 @rival_bp.route('/rival/compare', methods=['POST'])
+@premium_required()
 def compare_post():
     """Handle form submission to compare with opponent"""
     opponent_id = request.form.get('opponent_id')
@@ -141,6 +145,7 @@ def compare_post():
 
 
 @rival_bp.route('/api/rival/leagues')
+@premium_required()
 def api_get_leagues():
     """API: Get user's mini-leagues with standings"""
     team_id = session.get('fpl_team_id')
@@ -160,6 +165,7 @@ def api_get_leagues():
 
 
 @rival_bp.route('/api/rival/league/<int:league_id>/rivals')
+@premium_required()
 def api_get_league_rivals(league_id):
     """API: Get rivals from a specific league"""
     team_id = session.get('fpl_team_id')
@@ -176,6 +182,7 @@ def api_get_league_rivals(league_id):
 
 
 @rival_bp.route('/api/rival/cup')
+@premium_required()
 def api_get_cup():
     """API: Get FPL Cup opponent"""
     team_id = session.get('fpl_team_id')
@@ -198,6 +205,7 @@ def api_get_cup():
 
 
 @rival_bp.route('/api/rival/compare/<int:opponent_id>')
+@premium_required()
 def api_compare(opponent_id):
     """API: Get comparison data for opponent"""
     team_id = session.get('fpl_team_id')

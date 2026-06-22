@@ -14,6 +14,7 @@ import logging
 # Add scripts to path for FPL API client
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from scripts.fpl_api_client import FPLAPIClient, clear_team_cache
+from services.subscription_service import premium_required
 
 logger = logging.getLogger(__name__)
 
@@ -1074,6 +1075,7 @@ def decisions():
 
 
 @my_team_bp.route('/team-analysis')
+@premium_required()
 def team_analysis():
     """Team Analysis page - suggested lineup, chip planner, score, fixtures"""
     if 'fpl_team_id' not in session and 'fpl_logged_in' not in session:

@@ -515,18 +515,19 @@ def inject_globals():
     user_subscription = None
     is_premium = False
     trial_days_remaining = None
+    is_admin = session.get('is_admin', False)
     user_id = session.get('user_id')
-    if user_id:
-        try:
-            from services.subscription_service import get_subscription_service, PREMIUM_PLANS
-            sub_svc = get_subscription_service()
+    try:
+        from services.subscription_service import get_subscription_service, session_has_premium_access
+        sub_svc = get_subscription_service()
+        # Admins and comp-email owners count as premium even without a subscription row.
+        is_premium = session_has_premium_access()
+        if user_id:
             user_subscription = sub_svc.get_user_subscription(user_id)
-            if user_subscription and user_subscription.get('plan') in PREMIUM_PLANS:
-                is_premium = True
             if user_subscription and user_subscription.get('plan') == 'free_trial':
                 trial_days_remaining = sub_svc.get_trial_days_remaining(user_id)
-        except Exception:
-            pass
+    except Exception:
+        pass
 
     # Experience level (for progressive stats + adaptive Scout)
     experience_level = session.get('experience_level', 'intermediate')
@@ -555,6 +556,7 @@ def inject_globals():
         'demo_mode': session.get('demo_mode', False),
         'subscription': user_subscription,
         'is_premium': is_premium,
+        'is_admin': is_admin,
         'trial_days_remaining': trial_days_remaining,
         'experience_level': experience_level,
         'tooltip_json': tooltip_json,

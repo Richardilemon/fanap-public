@@ -3,6 +3,7 @@ Settings routes - App preferences and configuration
 """
 import logging
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
+from services.subscription_service import premium_required
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,7 @@ def _get_archetype_display(archetype_key):
 
 
 @settings_bp.route('/manager-dna')
+@premium_required(allow_gw_pass=False)
 def manager_dna():
     """Manager DNA — behavioral profile page"""
     from services.manager_dna import get_dna_service

@@ -32,6 +32,13 @@ PLAN_PRICES = {
 }
 
 PREMIUM_PLANS = ('premium_early', 'premium_regular', 'gw_pass', 'free_trial')
+# Premium plans that exclude the one-off GW Pass -- used to gate
+# Premium-only features (Manager DNA, Anti-Template) that the GW Pass does not include.
+FULL_PREMIUM_PLANS = ('premium_early', 'premium_regular', 'free_trial')
+
+# Emails granted permanent full access without paying (owner / comps).
+# Set COMP_EMAILS in the environment, comma-separated.
+COMP_EMAILS = {e.strip().lower() for e in os.getenv('COMP_EMAILS', '').split(',') if e.strip()}
 
 
 class SubscriptionService:
@@ -97,11 +104,12 @@ class SubscriptionService:
             return None
         return sub
 
-    def has_active_premium(self, user_id: int) -> bool:
+    def has_active_premium(self, user_id: int, allow_gw_pass: bool = True) -> bool:
         sub = self.get_user_subscription(user_id)
         if not sub:
             return False
-        return sub['plan'] in PREMIUM_PLANS and sub['status'] == 'active'
+        allowed = PREMIUM_PLANS if allow_gw_pass else FULL_PREMIUM_PLANS
+        return sub['plan'] in allowed and sub['status'] == 'active'
 
     def _expire_subscription(self, subscription_id: int):
         self.execute_write(
@@ -355,25 +363,54 @@ class SubscriptionService:
 
 
 # =========================================================================
-# DECORATOR
+# ACCESS HELPER + DECORATOR
 # =========================================================================
-def premium_required(feature=None):
-    """Decorator to gate routes behind premium subscription."""
+def session_has_premium_access(allow_gw_pass: bool = True) -> bool:
+    """Single source of truth for premium access, used by the decorator and the
+    template context. Honors admin sessions and the COMP_EMAILS allowlist before
+    falling back to the user's subscription.
+
+    allow_gw_pass=False gates Premium-only features (excludes the one-off GW Pass).
+    """
+    from flask import session
+    if session.get('is_admin'):
+        return True
+    email = (session.get('user_email') or '').strip().lower()
+    if email and email in COMP_EMAILS:
+        return True
+    user_id = session.get('user_id')
+    if not user_id:
+        return False
+    try:
+        return get_subscription_service().has_active_premium(user_id, allow_gw_pass)
+    except Exception as e:
+        logger.error(f"Error checking premium status: {e}")
+        return True  # fail-open on DB errors -- don't block paying users on an outage
+
+
+def premium_required(feature=None, allow_gw_pass: bool = True):
+    """Decorator to gate routes behind premium subscription.
+
+    Returns a 402 JSON payload for AJAX/API requests and a redirect to /pricing
+    for full-page requests.
+    """
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
-            from flask import session, redirect, url_for, flash
-            user_id = session.get('user_id')
-            if not user_id:
-                return redirect(url_for('subscription.pricing'))
-            try:
-                svc = get_subscription_service()
-                if not svc.has_active_premium(user_id):
-                    return redirect(url_for('subscription.pricing'))
-            except Exception as e:
-                logger.error(f"Error checking premium status: {e}")
-                # Don't block on subscription check failures
-            return f(*args, **kwargs)
+            from flask import request, redirect, url_for, jsonify
+            if session_has_premium_access(allow_gw_pass):
+                return f(*args, **kwargs)
+            wants_json = (
+                request.path.startswith('/api') or '/api/' in request.path
+                or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+                or 'application/json' in (request.headers.get('Accept') or '')
+            )
+            if wants_json:
+                return jsonify({
+                    'error': 'premium_required',
+                    'upgrade_url': url_for('subscription.pricing'),
+                }), 402
+            return redirect(url_for('subscription.pricing'))
         return decorated_function
     return decorator
 

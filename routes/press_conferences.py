@@ -2,6 +2,7 @@ import os
 import psycopg2
 from flask import Blueprint, render_template, request, session, redirect, url_for
 from services.press_conferences import get_press_conference_service
+from services.subscription_service import premium_required
 from scripts.utils.infer_season import infer_season
 
 press_conferences_bp = Blueprint('press_conferences', __name__)
@@ -19,19 +20,6 @@ def _get_current_gw(season):
         return row[0] if row and row[0] else 30
     except Exception:
         return 30
-
-
-def _is_premium_user() -> bool:
-    """Check if the current session has an active premium or free trial subscription."""
-    try:
-        from services.subscription_service import get_subscription_service, PREMIUM_PLANS
-        user_id = session.get('user_id')
-        if not user_id:
-            return False
-        sub = get_subscription_service().get_user_subscription(user_id)
-        return bool(sub and sub.get('plan') in PREMIUM_PLANS)
-    except Exception:
-        return False
 
 
 def _get_active_player_names() -> list:
@@ -52,10 +40,8 @@ def _get_active_player_names() -> list:
 
 
 @press_conferences_bp.route('/press-conferences')
+@premium_required(allow_gw_pass=False)
 def press_conferences():
-    if not session.get('is_admin') and not _is_premium_user():
-        return redirect(url_for('subscription.pricing'))
-
     season = infer_season()
     current_gw = _get_current_gw(season)
 

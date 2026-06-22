@@ -9,6 +9,7 @@ from scripts.fpl_api_client import FPLAPIClient
 from concurrent.futures import ThreadPoolExecutor
 from services.cache import cached as _shared_cached
 from services.jwt_store import retrieve as _jwt_retrieve
+from services.subscription_service import premium_required
 
 transfers_bp = Blueprint('transfers', __name__)
 
@@ -354,6 +355,7 @@ def transfers():
 
 
 @transfers_bp.route('/transfers/api/transfer-dna')
+@premium_required(allow_gw_pass=False)
 def api_transfer_dna():
     """AJAX endpoint: returns rendered Transfer DNA HTML"""
     if 'fpl_team_id' not in session:
@@ -370,6 +372,7 @@ def api_transfer_dna():
 
 
 @transfers_bp.route('/transfers/api/anti-template')
+@premium_required(allow_gw_pass=False)
 def api_anti_template():
     """AJAX endpoint: returns rendered Anti-Template HTML"""
     if 'fpl_team_id' not in session:
@@ -402,6 +405,7 @@ def api_anti_template():
 
 
 @transfers_bp.route('/transfers/api/timing-intel')
+@premium_required(allow_gw_pass=False)
 def api_timing_intel():
     """AJAX endpoint: returns rendered Timing Intelligence HTML"""
     if 'fpl_team_id' not in session:
@@ -418,6 +422,7 @@ def api_timing_intel():
 
 
 @transfers_bp.route('/transfers/recommendations')
+@premium_required()
 def transfer_recommendations():
     """AI Transfer Recommendations - personalized by Manager DNA"""
     from flask import redirect, url_for
