@@ -38,17 +38,33 @@ Team ID is invalid and disconnected.
    - `python scripts/load_teams_live.py`
    - `python scripts/sync_players.py`
    - the gameweek/fixture loaders invoked by `weekly_update_auto.py`
-4. **Verify** the DB has new-season rows:
-   ```sql
-   SELECT DISTINCT season FROM teams;
-   SELECT DISTINCT season FROM players;
-   SELECT season, COUNT(*) FROM game_weeks GROUP BY season;
+4. **Verify** the DB has new-season rows. Run the preflight check — it reads the
+   season-scoped tables and the live bootstrap and gives a READY / NOT READY
+   verdict (read-only, safe to run anytime):
+   ```bash
+   python scripts/rollover_preflight.py 2026-27
    ```
+   It exits 0 only when `game_weeks`, `teams`, `fixtures`, and
+   `player_gameweek_stats` all have rows for the target season. (Equivalent
+   manual check: `SELECT season, COUNT(*) FROM game_weeks GROUP BY season;` etc.)
 5. **Flip the read side:** set `FPL_SEASON=2026-27` in the Render env and
    redeploy. (Or, if the DB was ready before August, just unset `FPL_SEASON` and
    let `infer_season()` handle it.)
 6. **Confirm** pages now query the new season; the My Team offseason banner
    clears automatically once FPL flags the first gameweek as `is_next`/current.
+
+## Off-season cron behaviour (verified)
+
+- The Render crons (`sync_players`, `scrape_press_conferences`,
+  `snapshot_predictions`, `score_predictions`, `referrer_alert`) no-op gracefully
+  in the off-season and auto-resume at GW1 — no action needed.
+- `weekly_update_auto.py` detects the off-season via `is_offseason(bootstrap)`:
+  it loads the season masters (teams, players, fixtures) and skips live per-GW
+  work (player stats, herd, scoring), exiting 0 instead of crashing. So running
+  it during the gap is safe and helps pre-load the new season.
+- Changing `FPL_SEASON` in the Render dashboard **triggers a redeploy**, which
+  re-imports the services that capture the season at import time — so the env
+  flip is picked up without any separate restart step.
 
 ## Notes
 

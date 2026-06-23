@@ -50,6 +50,9 @@ FINISHED_AWAITING_NEXT = {'events': [
 ]}
 END_OF_SEASON = {'events': [{'id': 38, 'is_current': True, 'finished': True}]}
 PRESEASON = {'events': [{'id': 1, 'is_next': True, 'finished': False}]}
+# New season has kicked off: GW1 is live. Rollover must resolve to 1, not stick
+# on the old season's GW38.
+NEW_SEASON_GW1_LIVE = {'events': [{'id': 1, 'is_current': True, 'finished': False}]}
 EMPTY = {'events': []}
 
 
@@ -72,6 +75,13 @@ def test_preseason_is_live():
     # Once GW1 is flagged is_next, team selection is open — not offseason.
     assert resolve_current_gameweek(PRESEASON) == (1, True)
     assert is_offseason(PRESEASON) is False
+
+
+def test_new_season_gw1_live_picks_up_cleanly():
+    # Rollover guard: once 2026/27 GW1 goes live, the resolver must return 1 and
+    # is_offseason must clear — no sticking on the prior season's final GW.
+    assert resolve_current_gameweek(NEW_SEASON_GW1_LIVE) == (1, True)
+    assert is_offseason(NEW_SEASON_GW1_LIVE) is False
 
 
 def test_empty_bootstrap_is_offseason():

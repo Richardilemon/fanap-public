@@ -20,6 +20,7 @@ from scripts.load_players import fetch_players_data, load_players
 from scripts.load_fixtures import parse_fixtures, load_fixtures
 from scripts.utils.infer_season import infer_season
 from scripts.utils.fetch_api_data import fetch_data_from_api
+from services.season import resolve_current_gameweek, is_offseason
 import subprocess
 
 # Import FPL API client and loader
@@ -34,9 +35,39 @@ print(f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 print(f"Season: {infer_season()}")
 print("=" * 70)
 
-# Get current gameweek
+# Determine the working gameweek + off-season state from one bootstrap read,
+# using the same resolver the rest of the app uses (services.season).
 client = FPLAPIClient()
-current_gw = client.get_current_gameweek()
+bootstrap = client.get_bootstrap_static()
+current_gw, _ = resolve_current_gameweek(bootstrap)
+
+if is_offseason(bootstrap):
+    # Off-season gap (season finished, or pre-season before fixtures publish):
+    # there is no live gameweek. Load the season-master tables — they reflect
+    # the new season once FPL publishes its bootstrap — and skip all live
+    # per-GW work (player stats, herd pressure, prediction scoring) instead of
+    # crashing or re-ingesting a stale gameweek.
+    print("\n🟡 Off-season: no live gameweek. Loading season masters only.")
+    try:
+        teams_data = fetch_teams_data()
+        if teams_data:
+            load_teams(teams_data, infer_season())
+            print("✅ Teams loaded")
+        players_data = fetch_players_data()
+        if players_data:
+            load_players(players_data)
+            print("✅ Players loaded")
+        fixtures_data = client.get_fixtures()
+        if fixtures_data:
+            fixtures_parsed = parse_fpl_fixtures(fixtures_data)
+            if fixtures_parsed:
+                load_fixtures([fixtures_parsed])
+                print("✅ Fixtures loaded")
+    except Exception as e:
+        print(f"❌ Off-season master load failed: {e}")
+        sys.exit(1)
+    print("\n✅ Off-season update complete (live GW work skipped).")
+    sys.exit(0)
 
 if not current_gw:
     print("❌ Could not determine current gameweek")
