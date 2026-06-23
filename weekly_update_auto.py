@@ -240,38 +240,11 @@ except Exception as e:
     traceback.print_exc()
     results['herd_pressure'] = False
 
-# 7. Score Prediction Accuracy
-print("\n" + "=" * 70)
-print(f"7️⃣ SCORING PREDICTION ACCURACY FOR GW{current_gw}")
-print("=" * 70)
-try:
-    from services.prediction_feedback import get_prediction_feedback_service
-    pf_service = get_prediction_feedback_service()
-    scored = pf_service.score_predictions(current_gw, infer_season())
-    print(f"✅ Scored {scored} predictions for GW{current_gw}")
-    results['prediction_scoring'] = True
-except Exception as e:
-    print(f"⚠️ Prediction scoring failed (non-blocking): {e}")
-    results['prediction_scoring'] = False
-
-# 8. Recalibrate FDR Multipliers
-print("\n" + "=" * 70)
-print(f"8️⃣ RECALIBRATING FDR MULTIPLIERS")
-print("=" * 70)
-try:
-    from services.prediction_feedback import get_prediction_feedback_service
-    pf_service = get_prediction_feedback_service()
-    multiplier_changes = pf_service.recalibrate_multipliers(infer_season())
-    if multiplier_changes:
-        for bracket, change in multiplier_changes.items():
-            print(f"  {bracket}: {change['previous']} → {change['new']} (bias={change['bias']}, n={change['sample_size']})")
-        print(f"✅ Recalibrated {len(multiplier_changes)} FDR multiplier(s)")
-    else:
-        print("ℹ️ No multiplier adjustments needed (insufficient data or no bias)")
-    results['fdr_recalibration'] = True
-except Exception as e:
-    print(f"⚠️ FDR recalibration failed (non-blocking): {e}")
-    results['fdr_recalibration'] = False
+# Prediction scoring + FDR recalibration are intentionally NOT done here.
+# They are owned by the dedicated score_predictions.py cron (Render, Tue 06:00),
+# which scores the most-recently-FINISHED gameweek — the correct target. This
+# ETL pipeline runs against the upcoming gameweek, so scoring here would score
+# the wrong GW. Keep this script to pure data ingestion.
 
 # Summary
 duration = (datetime.now() - start_time).total_seconds()

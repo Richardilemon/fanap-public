@@ -80,8 +80,25 @@ def trigger():
     run_type = body.get('run_type')
     gw = body.get('gw')
 
-    if run_type not in ('pre', 'post'):
-        return jsonify({'error': 'run_type must be "pre" or "post"'}), 400
+    if run_type not in ('pre', 'post', 'audit'):
+        return jsonify({'error': 'run_type must be "pre", "post" or "audit"'}), 400
+
+    if run_type == 'audit':
+        try:
+            from intel.audit_thread import compose_audit_thread
+            from services.season import get_current_season
+            season = get_current_season()
+            tweet_content = compose_audit_thread(season)
+            if not tweet_content:
+                return jsonify({'status': 'no_data', 'run_type': 'audit', 'season': season}), 200
+            audit_gw = (tweet_content.get('card') or {}).get('payload', {}).get('last_gw') or 0
+            draft_id = _save_draft(audit_gw, 'audit', tweet_content)
+            _notify_and_schedule(draft_id, tweet_content, audit_gw, 'audit')
+            return jsonify({'status': 'ok', 'run_type': 'audit', 'season': season,
+                            'draft_id': draft_id}), 200
+        except Exception as e:
+            logger.exception('audit thread failed')
+            return jsonify({'error': str(e)}), 500
 
     if gw is not None:
         try:
@@ -127,8 +144,12 @@ def trigger():
 
     try:
         from intel.pipeline import run_post
+        from intel.cards import build_card_for_run
         actual_gw, _, post_data = run_post(gw_override=gw, quiet=True)
         tweet_content = post_data.get('tweet_content') or {}
+        card = build_card_for_run('post', post_data)
+        if card:
+            tweet_content['card'] = card  # recap card, rendered to PNG at post time
         draft_id = _save_draft(actual_gw, 'post', tweet_content)
         _notify_and_schedule(draft_id, tweet_content, actual_gw, 'post')
         path = _os.path.join(DATA_DIR, f'gw{actual_gw}_postgw.json')

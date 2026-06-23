@@ -34,6 +34,10 @@ CAPTAIN = {'a_name': 'Salah', 'b_name': 'Haaland', 'a_win_pct': 58.0, 'b_win_pct
            'winner_haul': 0.31}
 DQ = {'avg_score': 59, 'total_decisions': 19, 'patience_class': 'Patient',
       'quick_sells_pct': 37.0}
+TRACK_RECORD = {'sample_size': 4316, 'mae': 2.0, 'bias': 0.1,
+                'first_gw': 26, 'last_gw': 38, 'gw_count': 13}
+RECAP = {'gameweek': 30, 'captain_name': 'Salah', 'actual_points': 13,
+         'verdict': 'Good Decision + Good Outcome', 'season_mae': 2.1}
 
 
 @pytest.mark.parametrize('ctype,payload,hero', [
@@ -41,6 +45,8 @@ DQ = {'avg_score': 59, 'total_decisions': 19, 'patience_class': 'Patient',
     ('dna', DNA, 'Contrarian'),
     ('captain', CAPTAIN, 'Salah'),
     ('decision-quality', DQ, '59'),
+    ('track-record', TRACK_RECORD, '2.0'),
+    ('recap', RECAP, 'Salah'),
 ])
 def test_builder_includes_hero_wordmark_and_url(ctype, payload, hero):
     svg = share_cards.build_svg(ctype, payload)

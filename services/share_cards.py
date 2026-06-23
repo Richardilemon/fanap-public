@@ -290,11 +290,61 @@ def decision_quality_card(p: Dict) -> str:
     return _wrap(b)
 
 
+def track_record_card(p: Dict) -> str:
+    """Public audit hero — season prediction accuracy ('we show you when we're wrong')."""
+    mae = float(p.get("mae", 0) or 0)
+    bias = float(p.get("bias", 0) or 0)
+    first_gw, last_gw = p.get("first_gw"), p.get("last_gw")
+    gw_range = f'{first_gw}–{last_gw}' if first_gw and last_gw else str(p.get("gw_count", "—"))
+    if bias > 0.3:
+        bias_label = f'+{bias:.1f} over'
+    elif bias < -0.3:
+        bias_label = f'{bias:.1f} under'
+    else:
+        bias_label = 'balanced'
+    b = _tag("TRACK RECORD")
+    b += _icon("target", 120, 200, 150, GREEN)
+    b += (f'<text x="320" y="250" font-family="{FH}" font-size="40" '
+          f'fill="{MUTE}">Our prediction accuracy</text>')
+    b += (f'<text x="320" y="356" font-family="{FH}" font-weight="bold" font-size="120" '
+          f'fill="{GREEN}">{mae:.1f}<tspan font-size="48" fill="{MUTE}"> pts avg miss</tspan></text>')
+    b += _stat_row([
+        ("Predictions", f'{int(p.get("sample_size", 0)):,}'),
+        ("Gameweeks", f'GW{gw_range}'),
+        ("Bias", bias_label),
+    ])
+    b += _footer("We show you when we're wrong")
+    return _wrap(b)
+
+
+def recap_card(p: Dict) -> str:
+    """Post-GW recap — how the model's captain call actually did."""
+    gw = p.get("gameweek", "")
+    name = str(p.get("captain_name", "—"))
+    pts = int(round(float(p.get("actual_points", 0) or 0)))
+    good = "good outcome" in str(p.get("verdict", "")).lower()
+    col = GREEN if good else RED
+    b = _tag(f"GW{gw} RECAP")
+    b += (f'<text x="64" y="250" font-family="{FH}" font-size="40" '
+          f'fill="{MUTE}">Our GW{gw} captain call</text>')
+    b += (f'<text x="64" y="350" font-family="{FH}" font-weight="bold" font-size="104" '
+          f'fill="{col}">{_esc(name)} · {pts} pts</text>')
+    b += _stat_row([
+        ("Verdict", "Hit" if good else "Miss"),
+        ("Returned", f'{pts} pts'),
+        ("Season MAE", f'{float(p.get("season_mae", 0) or 0):.1f}'),
+    ])
+    b += _footer("Graded, not cherry-picked")
+    return _wrap(b)
+
+
 CARD_BUILDERS = {
     "fanap-score": fanap_score_card,
     "dna": dna_card,
     "captain": captain_card,
     "decision-quality": decision_quality_card,
+    "track-record": track_record_card,
+    "recap": recap_card,
 }
 
 
