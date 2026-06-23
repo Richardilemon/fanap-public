@@ -48,6 +48,20 @@ def _notify_and_schedule(draft_id: int, tweet_content: dict, gw: int, run_type: 
     except Exception:
         logger.exception('Telegram notification failed for draft %d', draft_id)
 
+    # Preview the branded card alongside the text so the reviewer sees exactly
+    # what will post. Best-effort: a render/send failure must not block approval.
+    card = (tweet_content or {}).get('card')
+    if card:
+        try:
+            from services.share_cards import build_svg, render_png
+            from intel.telegram_client import send_photo
+            png = render_png(build_svg(card['type'], card['payload']))
+            singles = tweet_content.get('single_tweets') or []
+            caption = (singles[0] if singles else f'GW{gw} {run_type}-GW card')
+            send_photo(png, caption)
+        except Exception:
+            logger.exception('Card preview failed for draft %d', draft_id)
+
 
 def _check_bearer() -> bool:
     auth = request.headers.get('Authorization', '')
@@ -86,8 +100,12 @@ def trigger():
         try:
             from intel.pipeline import run_pre
             from intel.tweet_agent import generate_tweets
+            from intel.cards import build_card_for_run
             actual_gw, gw_data = run_pre(gw_override=gw, quiet=True)
             tweet_content = generate_tweets('pre', gw_data)
+            card = build_card_for_run('pre', gw_data)
+            if card:
+                tweet_content['card'] = card  # rendered to PNG at post time
             draft_id = _save_draft(actual_gw, 'pre', tweet_content)
             _notify_and_schedule(draft_id, tweet_content, actual_gw, 'pre')
             path = _os.path.join(DATA_DIR, f'gw{actual_gw}_pregw.json')
