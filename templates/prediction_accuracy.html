@@ -115,5 +115,50 @@
             than {{ min_sample }} scored predictions and are excluded from the headline figures.
         </p>
     </div>
+
+    <!-- Captain calls — every call, every verdict -->
+    {% if captain_scorecard and captain_scorecard.calls %}
+    <div class="bg-card-dark border border-border-dark rounded-lg p-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-300">Captain calls — every call, every verdict</h2>
+            {% if captain_scorecard.hit_rate is not none %}
+            <span class="text-xs text-gray-400">
+                Captain hit rate
+                <span class="text-white font-bold">{{ captain_scorecard.hit_rate }}%</span>
+                — {{ captain_scorecard.good }}/{{ captain_scorecard.total }} GWs a good outcome
+            </span>
+            {% endif %}
+        </div>
+        <div class="overflow-x-auto">
+        <table class="w-full text-sm min-w-[420px]">
+            <thead>
+                <tr class="text-xs text-gray-500 border-b border-border-dark">
+                    <th class="text-left pb-2 font-medium">GW</th>
+                    <th class="text-left pb-2 font-medium">Fanap's pick</th>
+                    <th class="text-right pb-2 font-medium">Returned</th>
+                    <th class="text-right pb-2 font-medium">Verdict</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in captain_scorecard.calls %}
+                <tr class="border-b border-border-dark/50 hover:bg-white/5">
+                    <td class="py-1.5 text-gray-300 font-medium">GW{{ c.gameweek }}</td>
+                    <td class="py-1.5 text-white">{{ c.name }}</td>
+                    <td class="py-1.5 text-right text-gray-300 font-medium">{{ c.actual_points }} pts</td>
+                    <td class="py-1.5 text-right">
+                        <span class="text-xs font-medium {{ 'text-green-400' if c.good_outcome else 'text-red-400' }}">
+                            {{ 'Hit' if c.good_outcome else 'Miss' }}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        <p class="text-[10px] text-gray-600 mt-2">
+            "Fanap's pick" is the #1 of our captain model each gameweek — the same call shown on the GW recap. "Hit" = the pick returned a good captaincy haul.
+        </p>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}

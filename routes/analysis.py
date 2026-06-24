@@ -268,8 +268,18 @@ def accuracy():
             'prediction_accuracy.html',
             error='Unable to load prediction accuracy.',
             rows=[], summary={}, min_sample=30, season=season,
+            captain_scorecard=None,
             active_page='accuracy', active_sub='accuracy',
         )
+
+    # "Every call, every verdict" — Fanap's captain pick per GW. Best-effort:
+    # a failure here must not break the accuracy page.
+    captain_scorecard = None
+    try:
+        captain_scorecard = service.get_captain_call_scorecard(season)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("Captain scorecard load failed", exc_info=True)
 
     return render_template(
         'prediction_accuracy.html',
@@ -277,6 +287,7 @@ def accuracy():
         summary=data['summary'],
         min_sample=data['min_sample'],
         season=season,
+        captain_scorecard=captain_scorecard,
         active_page='accuracy',
         active_sub='accuracy',
     )

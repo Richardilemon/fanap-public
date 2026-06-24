@@ -356,6 +356,51 @@ class PredictionFeedbackService:
         """, (season, gameweeks, season))
         return rows[0] if rows else {'sample_size': 0, 'mae': 0, 'rmse': 0, 'bias': 0}
 
+    def get_captain_call_scorecard(self, season: str) -> Dict:
+        """Fanap's captain call + verdict for every scored GW this season.
+
+        Pulls the #1 of each GW's captain model (gw_recap.captain_results[0],
+        ranked by captain_score) — the same "Fanap's pick" used on /gw-recap.
+        Returns {'calls': [...], 'hit_rate', 'good', 'total'} where hit_rate is
+        the % of GWs whose pick had a good outcome.
+        """
+        import json as _json
+        rows = self.execute_query(
+            "SELECT gameweek, captain_results FROM gw_recap WHERE season = %s ORDER BY gameweek",
+            (season,),
+        )
+        calls = []
+        good = 0
+        for r in rows or []:
+            cr = r.get('captain_results')
+            if isinstance(cr, str):
+                try:
+                    cr = _json.loads(cr)
+                except Exception:
+                    cr = []
+            if not cr:
+                continue
+            top = cr[0]
+            verdict = top.get('verdict', '') or ''
+            is_good = 'good outcome' in verdict.lower()
+            if is_good:
+                good += 1
+            calls.append({
+                'gameweek': r.get('gameweek'),
+                'name': top.get('name', '—'),
+                'actual_points': top.get('actual_points', 0),
+                'verdict': verdict,
+                'captain_score': top.get('captain_score'),
+                'good_outcome': is_good,
+            })
+        total = len(calls)
+        return {
+            'calls': calls,
+            'good': good,
+            'total': total,
+            'hit_rate': round(100 * good / total) if total else None,
+        }
+
     def get_accuracy_by_gameweek(self, season: str, min_sample: int = 30) -> Dict:
         """
         Per-GW predicted vs actual rollup for the user-facing accuracy page.
