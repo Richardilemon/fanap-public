@@ -37,3 +37,7 @@ tweepy>=4.14.0
 # Shareable card rendering (SVG -> PNG). Needs the system Cairo lib at runtime
 # (Debian/Render: libcairo2; macOS dev: `brew install cairo`).
 cairosvg>=2.7.0
+
+# GW1 squad optimiser (integer program). Pure-Python; bundles the CBC solver
+# (no system libraries needed).
+pulp>=2.7.0

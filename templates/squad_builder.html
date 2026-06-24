@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Fanap: Build Your GW1 Squad{% endblock %}
+
+{% block content %}
+{% set POS = {1: 'GK', 2: 'DEF', 3: 'MID', 4: 'FWD'} %}
+
+<div class="flex flex-wrap justify-between items-end gap-4 mb-6">
+    <div>
+        <h1 class="text-white text-3xl md:text-4xl font-bold font-condensed tracking-tight uppercase mb-1">Build Your GW1 Squad</h1>
+        <p class="text-gray-400 text-sm">The optimal £100m squad by predicted points — no login needed.</p>
+    </div>
+    <a href="{{ url_for('my_team.connect') }}" class="px-4 py-2 bg-primary text-black rounded-lg text-sm font-bold font-condensed uppercase tracking-wide hover:bg-primary/90 transition-colors">
+        Get picks for your team
+    </a>
+</div>
+
+{% if offseason %}
+<div class="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-4 mb-6 flex items-center gap-3">
+    <span class="material-symbols-outlined text-yellow-400">event_available</span>
+    <p class="text-yellow-300 text-sm">Pre-season preview — FPL hasn't published 26/27 prices &amp; fixtures yet, so this builds from the latest available data. It sharpens into the real GW1 squad once the new season drops.</p>
+</div>
+{% endif %}
+
+<!-- Template / Differential toggle -->
+<div class="inline-flex rounded-lg border border-border-dark overflow-hidden mb-6">
+    {% for m, label in [('template', 'Template'), ('differential', 'Differential')] %}
+    <a href="{{ url_for('squad_builder.gw1_squad', mode=m) }}"
+       class="px-5 py-2 text-sm font-bold font-condensed uppercase tracking-wide transition-colors
+              {{ 'bg-primary text-black' if mode == m else 'text-gray-400 hover:text-white hover:bg-white/5' }}">
+        {{ label }}
+    </a>
+    {% endfor %}
+</div>
+
+{% if not squad %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-8 text-center">
+    <p class="text-gray-400">Couldn't build a squad right now — the player data may be unavailable. Try again shortly.</p>
+</div>
+{% else %}
+
+<!-- Summary -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    {% for label, value in [
+        ('Formation', squad.formation), ('Predicted pts', squad.total_xp),
+        ('Spent', '£%.1fm' % squad.total_cost), ('Avg owned', '%.0f%%' % squad.avg_ownership)] %}
+    <div class="bg-card-dark border border-border-dark rounded-xl p-4">
+        <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-1">{{ label }}</p>
+        <p class="text-2xl font-bold text-white font-mono">{{ value }}</p>
+    </div>
+    {% endfor %}
+</div>
+
+{% if image_url %}
+<div class="mb-6">
+    <img src="{{ image_url }}" alt="GW1 squad card" class="w-full max-w-xl rounded-xl border border-border-dark"/>
+    <div class="flex flex-wrap gap-3 mt-3">
+        <a href="https://twitter.com/intent/tweet?text={{ ('My optimal £100m GW1 squad (' ~ squad.formation ~ ', ' ~ squad.total_xp ~ ' pts) — built free on Fanap.') | urlencode }}&url={{ share_url | urlencode }}"
+           target="_blank" rel="noopener"
+           class="flex items-center gap-2 px-4 py-2 bg-primary text-black rounded-lg text-sm font-bold font-condensed uppercase tracking-wide hover:bg-primary/90 transition-colors">
+            <span class="material-symbols-outlined text-[18px]">share</span>Share to X
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<!-- Starting XI + bench -->
+{% for group, players in [('Starting XI', squad.starters), ('Bench', squad.bench)] %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-5 mb-6">
+    <p class="text-gray-400 text-xs font-bold font-condensed uppercase tracking-wider mb-3">{{ group }}</p>
+    <div class="space-y-2">
+        {% for p in players %}
+        <div class="flex items-center justify-between gap-3 bg-white/5 border border-border-dark rounded-lg px-4 py-2.5">
+            <div class="flex items-center gap-3 min-w-0">
+                <span class="text-[10px] font-bold text-gray-500 w-9">{{ POS[p.element_type] }}</span>
+                <span class="text-white font-medium truncate">{{ p.name }}</span>
+                <span class="text-gray-500 text-xs">{{ p.team_short }}</span>
+                {% if p.name == squad.captain_name and group == 'Starting XI' %}
+                <span class="px-1.5 py-0.5 rounded-full bg-primary/20 text-primary text-[10px] font-bold uppercase">C</span>
+                {% endif %}
+            </div>
+            <div class="flex items-center gap-4 shrink-0 text-sm">
+                <span class="text-gray-400 font-mono">£{{ '%.1f' % p.price }}m</span>
+                <span class="text-white font-mono font-bold w-10 text-right">{{ p.pred }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endfor %}
+
+<p class="text-gray-500 text-xs text-center mb-2">Predicted points = form × fixture difficulty × value — the same model Fanap grades in public.</p>
+{% endif %}
+{% endblock %}

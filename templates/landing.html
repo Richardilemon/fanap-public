@@ -153,8 +153,17 @@
             </a>
         </div>
 
-        <!-- World Cup topical banner -->
+        <!-- GW1 squad builder topical banner -->
         <div class="mt-6">
+            <a href="{{ url_for('squad_builder.gw1_squad') }}" class="inline-flex items-center gap-2 bg-primary/10 border border-primary/30 rounded-full px-4 py-2 text-sm font-medium text-white hover:bg-primary/20 transition-colors group">
+                <span class="material-symbols-outlined text-primary text-[18px]">stadium</span>
+                Build your optimal GW1 squad — free, no login
+                <span class="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-1">arrow_forward</span>
+            </a>
+        </div>
+
+        <!-- World Cup topical banner -->
+        <div class="mt-3">
             <a href="{{ url_for('world_cup.world_cup') }}" class="inline-flex items-center gap-2 bg-primary/10 border border-primary/30 rounded-full px-4 py-2 text-sm font-medium text-white hover:bg-primary/20 transition-colors group">
                 <span class="material-symbols-outlined text-primary text-[18px]">public</span>
                 World Cup 2026 — which PL stars to target for FPL 26/27

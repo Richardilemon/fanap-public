@@ -38,6 +38,8 @@ TRACK_RECORD = {'sample_size': 4316, 'mae': 2.0, 'bias': 0.1,
                 'first_gw': 26, 'last_gw': 38, 'gw_count': 13}
 RECAP = {'gameweek': 30, 'captain_name': 'Salah', 'actual_points': 13,
          'verdict': 'Good Decision + Good Outcome', 'season_mae': 2.1}
+SQUAD = {'formation': '3-4-3', 'total_xp': 71.2, 'total_cost': 99.5,
+         'mode': 'template', 'captain_name': 'Haaland', 'avg_ownership': 28.0}
 
 
 @pytest.mark.parametrize('ctype,payload,hero', [
@@ -47,6 +49,7 @@ RECAP = {'gameweek': 30, 'captain_name': 'Salah', 'actual_points': 13,
     ('decision-quality', DQ, '59'),
     ('track-record', TRACK_RECORD, '2.0'),
     ('recap', RECAP, 'Salah'),
+    ('squad', SQUAD, '3-4-3'),
 ])
 def test_builder_includes_hero_wordmark_and_url(ctype, payload, hero):
     svg = share_cards.build_svg(ctype, payload)

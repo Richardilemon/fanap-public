@@ -46,7 +46,7 @@
             <a class="btn x"
                href="https://twitter.com/intent/tweet?text={{ (description ~ ' fanap.sbs') | urlencode }}&url={{ page_url | urlencode }}"
                target="_blank" rel="noopener">Share to X</a>
-            <a class="btn home" href="https://fanap.sbs">Try Fanap free</a>
+            <a class="btn home" href="{{ cta_url | default('https://fanap.sbs', true) }}">{{ cta_label | default('Try Fanap free', true) }}</a>
         </div>
     </div>
 </body>

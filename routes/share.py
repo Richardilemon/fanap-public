@@ -25,6 +25,7 @@ _SHARE_META = {
     'dna': ("My Manager DNA", "Fanap read my FPL decision-making style. Here's my Manager DNA."),
     'captain': ("Captain Pick", "Fanap ran 10,000 simulations on my captain call."),
     'decision-quality': ("My Decision Quality", "Fanap grades my transfers on process, not luck."),
+    'squad': ("My GW1 Squad", "I built my optimal £100m GW1 squad on Fanap — build yours free."),
 }
 
 
@@ -154,10 +155,17 @@ def share_page(ctype):
     if load_token(token) is None:
         abort(404)
     title, description = _SHARE_META[ctype]
+    # Squad cards drive viewers into the builder itself; others to the homepage.
+    if ctype == 'squad':
+        cta_url, cta_label = url_for('squad_builder.gw1_squad', _external=True), 'Build your GW1 squad free'
+    else:
+        cta_url, cta_label = 'https://fanap.sbs', 'Try Fanap free'
     return render_template(
         'share/card_page.html',
         title=title,
         description=description,
         image_url=url_for('share.card_png', ctype=ctype, t=token, _external=True),
         page_url=url_for('share.share_page', ctype=ctype, t=token, _external=True),
+        cta_url=cta_url,
+        cta_label=cta_label,
     )

@@ -210,6 +210,10 @@
                         <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'accuracy' else '' }} group-hover:text-primary transition-colors">verified</span>
                         <p class="text-sm {{ 'font-bold' if active_page == 'accuracy' else 'font-medium' }}">Track Record</p>
                     </a>
+                    <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'gw1_squad' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('squad_builder.gw1_squad') }}">
+                        <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'gw1_squad' else '' }} group-hover:text-primary transition-colors">stadium</span>
+                        <p class="text-sm {{ 'font-bold' if active_page == 'gw1_squad' else 'font-medium' }}">GW1 Squad</p>
+                    </a>
                     <div class="flex flex-col gap-1">
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">
                             <span class="material-symbols-outlined {{ 'fill-1 text-primary' if active_page == 'analysis' else '' }} group-hover:text-primary transition-colors">analytics</span>
@@ -357,6 +361,10 @@
                         <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'accuracy' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.accuracy') }}">
                             <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'accuracy' else '' }} group-hover:text-primary transition-colors">verified</span>
                             <p class="text-sm {{ 'font-bold' if active_page == 'accuracy' else 'font-medium' }}">Track Record</p>
+                        </a>
+                        <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(34,117,108,0.15)]' if active_page == 'gw1_squad' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('squad_builder.gw1_squad') }}">
+                            <span class="material-symbols-outlined {{ 'fill-1' if active_page == 'gw1_squad' else '' }} group-hover:text-primary transition-colors">stadium</span>
+                            <p class="text-sm {{ 'font-bold' if active_page == 'gw1_squad' else 'font-medium' }}">GW1 Squad</p>
                         </a>
                         <div class="flex flex-col gap-1">
                             <a class="flex items-center gap-3 px-3 py-2 rounded-lg {{ 'bg-white/5 text-white' if active_page == 'analysis' else 'text-gray-400 hover:text-white hover:bg-white/5' }} transition-colors group" href="{{ url_for('analysis.discovery') }}">

@@ -338,6 +338,25 @@ def recap_card(p: Dict) -> str:
     return _wrap(b)
 
 
+def squad_card(p: Dict) -> str:
+    """GW1 squad builder — formation + total xP hero, key picks as stats."""
+    formation = str(p.get("formation", "—"))
+    total_xp = float(p.get("total_xp", 0) or 0)
+    mode = str(p.get("mode", "template")).title()
+    b = _tag("GW1 SQUAD")
+    b += (f'<text x="64" y="230" font-family="{FH}" font-size="40" '
+          f'fill="{MUTE}">My optimal GW1 squad ({mode})</text>')
+    b += (f'<text x="64" y="340" font-family="{FH}" font-weight="bold" font-size="100" '
+          f'fill="{GREEN}">{_esc(formation)} <tspan fill="{TEXT}">· {total_xp:.1f} pts</tspan></text>')
+    b += _stat_row([
+        ("Spent", f'£{float(p.get("total_cost", 0) or 0):.1f}m'),
+        ("Captain", p.get("captain_name", "—")),
+        ("Avg owned", f'{float(p.get("avg_ownership", 0) or 0):.0f}%'),
+    ])
+    b += _footer("Build yours free")
+    return _wrap(b)
+
+
 CARD_BUILDERS = {
     "fanap-score": fanap_score_card,
     "dna": dna_card,
@@ -345,6 +364,7 @@ CARD_BUILDERS = {
     "decision-quality": decision_quality_card,
     "track-record": track_record_card,
     "recap": recap_card,
+    "squad": squad_card,
 }
 
 

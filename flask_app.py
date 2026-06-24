@@ -104,6 +104,7 @@ from routes.intel_api import intel_api_bp
 from routes.telegram_webhook import telegram_webhook_bp
 from routes.world_cup import world_cup_bp
 from routes.share import share_bp
+from routes.squad_builder import squad_builder_bp
 
 app.register_blueprint(league_bp)
 app.register_blueprint(fixtures_bp)
@@ -124,6 +125,7 @@ app.register_blueprint(intel_api_bp)
 app.register_blueprint(telegram_webhook_bp)
 app.register_blueprint(world_cup_bp)
 app.register_blueprint(share_bp)
+app.register_blueprint(squad_builder_bp)
 
 # Exempt webhook endpoints from CSRF — these are verified by HMAC signature
 # and must be callable by Polar / NOWPayments without any session cookie.
