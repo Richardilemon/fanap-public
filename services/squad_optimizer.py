@@ -46,11 +46,16 @@ def build_player_pool(bootstrap: dict, fdr_matrix=None) -> list:
 
         price = (e.get('now_cost', 0) or 0) / 10.0
         form = float(e.get('form', 0) or 0)
-        # Objective base is current form; in the off-season form is 0 for everyone,
-        # so fall back to last season's points-per-game to keep the preview useful.
-        ppg = form or float(e.get('points_per_game', 0) or 0)
+        # Objective base, with fallbacks so the builder always has signal:
+        #   form        — live, in-season;
+        #   ep_next     — FPL's pre-season projection (form AND PPG reset to 0 when
+        #                 the new-season bootstrap publishes, before any games);
+        #   PPG         — last season's points-per-game (deep off-season).
+        base = (form
+                or float(e.get('ep_next', 0) or 0)
+                or float(e.get('points_per_game', 0) or 0))
         fdr = next_fdr.get(e.get('team'), 3)   # neutral in the off-season (no fixtures)
-        pred = ppg * get_fdr_multiplier(fdr) * get_price_tier_multiplier(price) * avail
+        pred = base * get_fdr_multiplier(fdr) * get_price_tier_multiplier(price) * avail
 
         pool.append({
             'id': e['id'],

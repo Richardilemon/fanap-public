@@ -11,7 +11,26 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 pytest.importorskip("pulp")
-from services.squad_optimizer import SQUAD_COMP, START_BOUNDS, optimise_gw1_squad
+from services.squad_optimizer import SQUAD_COMP, START_BOUNDS, build_player_pool, optimise_gw1_squad
+
+
+def test_objective_fallback_chain(monkeypatch):
+    """form -> ep_next -> points_per_game, so the builder always has signal
+    (the new-season bootstrap resets form AND PPG to 0 — ep_next must carry it)."""
+    monkeypatch.setattr('services.squad_optimizer.get_fdr_multiplier', lambda f: 1.0)
+    monkeypatch.setattr('services.squad_optimizer.get_price_tier_multiplier', lambda p: 1.0)
+    bs = {'teams': [{'id': 1, 'short_name': 'AAA'}], 'elements': [
+        {'id': 1, 'web_name': 'InSeason',  'team': 1, 'element_type': 3, 'now_cost': 70,
+         'form': '5.0', 'ep_next': '9.0', 'points_per_game': '4.0', 'selected_by_percent': '10'},
+        {'id': 2, 'web_name': 'PreSeason', 'team': 1, 'element_type': 3, 'now_cost': 70,
+         'form': '0.0', 'ep_next': '7.5', 'points_per_game': '0.0', 'selected_by_percent': '10'},
+        {'id': 3, 'web_name': 'DeepOff',   'team': 1, 'element_type': 3, 'now_cost': 70,
+         'form': '0.0', 'ep_next': '0.0', 'points_per_game': '6.0', 'selected_by_percent': '10'},
+    ]}
+    pool = {p['id']: p for p in build_player_pool(bs, None)}
+    assert pool[1]['pred'] == 5.0    # in-season: form wins
+    assert pool[2]['pred'] == 7.5    # pre-season (form & PPG = 0): ep_next carries it
+    assert pool[3]['pred'] == 6.0    # deep off-season: last-season PPG
 
 
 def _pool():
