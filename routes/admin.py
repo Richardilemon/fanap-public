@@ -42,9 +42,11 @@ def admin_required(view):
 
 @admin_bp.after_request
 def _harden_admin_response(response):
-    # Do not leak admin URLs via Referer when the admin page loads external
-    # assets, and prevent caching of admin content on shared infra.
-    response.headers['Referrer-Policy'] = 'no-referrer'
+    # Don't leak admin URLs to external/cross-origin destinations, but DO send
+    # the Referer on same-origin requests — Flask-WTF's WTF_CSRF_SSL_STRICT
+    # rejects secure POSTs with a missing Referer, so 'no-referrer' here broke
+    # the admin login form. 'same-origin' keeps the no-leak intent and fixes it.
+    response.headers['Referrer-Policy'] = 'same-origin'
     response.headers['Cache-Control'] = 'no-store, max-age=0'
     response.headers['X-Frame-Options'] = 'DENY'
     return response
