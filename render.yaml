@@ -49,6 +49,9 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Press-conference SERP source (same key as the penalty-taker harvester).
+      - key: SERP_API_KEY
+        sync: false
 
   # Cron Job - Snapshot Predictions (Friday 09:00 UTC, before 11:00 BST deadline)
   - type: cron

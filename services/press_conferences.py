@@ -183,6 +183,45 @@ class PressConferenceService:
                 continue
         return texts
 
+    def _fetch_press_serp(self, team_names: List[str]) -> List[str]:
+        """SERP-sourced press-conference snippets per PL team.
+
+        Targets press conferences specifically (where managers actually voice
+        rotation/return/fitness nuance) rather than generic injury headlines.
+        Google's result snippets routinely quote the manager. Uses the same
+        SERP_API_KEY as the penalty-taker harvester; returns [] if it's unset so
+        the rest of the pipeline still runs.
+        """
+        key = os.getenv('SERP_API_KEY')
+        if not key:
+            logger.info("SERP_API_KEY not set — skipping press-conference SERP source")
+            return []
+        texts: List[str] = []
+        for team in team_names:
+            try:
+                resp = requests.get(
+                    "https://serpapi.com/search",
+                    params={
+                        "engine": "google",
+                        "q": f"{team} press conference team news injury",
+                        "tbs": "qdr:w",        # past week — keep to the latest presser
+                        "num": 5,
+                        "api_key": key,
+                    },
+                    timeout=15,
+                )
+                resp.raise_for_status()
+                for r in resp.json().get("organic_results", [])[:5]:
+                    title = (r.get("title") or "").strip()
+                    snippet = (r.get("snippet") or "").strip()
+                    if snippet:
+                        # Team prefix helps Claude attribute players to the club.
+                        texts.append(f"[{team}] {title}: {snippet}")
+            except Exception as e:
+                logger.warning(f"press SERP failed for {team}: {e}")
+                continue
+        return texts
+
     def _batch_extract(self, texts: List[str], batch_size: int = 50) -> List[Dict]:
         """Split large text lists into batches before sending to Claude."""
         if not texts:
@@ -290,6 +329,23 @@ class PressConferenceService:
             print(f"  BBC team RSS: {len(bbc_team_texts)} items")
             stored = self.store_signals(gameweek, season, self._extract_with_claude(bbc_team_texts), 'bbc_team_rss')
             print(f"  BBC team signals stored: {stored}"); total += stored
+
+        # Press-conference SERP source — the manager-quote layer (rotation/return
+        # nuance) the RSS/FPL sources miss. PL team names come from the bootstrap
+        # so the set tracks promoted/relegated clubs automatically.
+        try:
+            from scripts.fpl_api_client import FPLAPIClient
+            bootstrap = FPLAPIClient().get_bootstrap_static() or {}
+            team_names = [t.get('name') for t in bootstrap.get('teams', []) if t.get('name')]
+        except Exception as e:
+            logger.warning(f"Could not load team names for SERP source: {e}")
+            team_names = []
+        if team_names:
+            serp_texts = self._fetch_press_serp(team_names)
+            if serp_texts:
+                print(f"  Press SERP: {len(serp_texts)} snippets across {len(team_names)} teams")
+                stored = self.store_signals(gameweek, season, self._batch_extract(serp_texts), 'press_serp')
+                print(f"  Press SERP signals stored: {stored}"); total += stored
 
         return total
 
