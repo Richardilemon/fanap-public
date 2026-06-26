@@ -518,6 +518,12 @@ def detect_query_type(message: str) -> str:
     if message_lower.strip() == 'watchlist':
         return 'watchlist_show'
 
+    # Single-player info queries ("how good is X", "tell me about X") — answer
+    # from the DB rather than burning an AI call. Checked before the broader
+    # captain/transfer buckets so a clear player question wins.
+    if any(phrase in message_lower for phrase in _PLAYER_QUERY_PHRASES):
+        return 'player'
+
     # H2H / Rival queries
     if any(word in message_lower for word in ['rival', 'h2h', 'head to head', 'beat', 'opponent', 'versus', 'vs']):
         return 'h2h'
@@ -788,6 +794,80 @@ def handle_watchlist_command(query_type: str, message: str) -> str:
     return None
 
 
+_PLAYER_QUERY_PHRASES = (
+    'how good is', 'tell me about', 'thoughts on', 'what about', 'how is ',
+    'stats for', 'worth getting', 'worth buying', 'is he worth',
+)
+
+
+def _extract_player_query_name(message: str) -> str:
+    """Pull the likely player name out of an info-seeking question."""
+    import re
+    m = message.lower().strip().rstrip('?').rstrip('.')
+    for phrase in _PLAYER_QUERY_PHRASES:
+        m = m.replace(phrase, ' ')
+    for w in (' this week', ' right now', ' currently', ' please', ' for me', ' tbh'):
+        m = m.replace(w, ' ')
+    return re.sub(r'\s+', ' ', m).strip()
+
+
+def _format_player_card(player_id: int) -> str:
+    """Templated, DB-only player stat card (no AI). None if player not found."""
+    try:
+        bootstrap = cached_data('bootstrap', lambda: get_fpl_client().get_bootstrap_static()) or {}
+        el = next((p for p in bootstrap.get('elements', []) if p['id'] == player_id), None)
+        if not el:
+            return None
+        teams_map = {t['id']: t.get('short_name', '???') for t in bootstrap.get('teams', [])}
+        pos_map = {p['id']: p.get('singular_name_short', '?') for p in bootstrap.get('element_types', [])}
+        name = el.get('web_name', 'Player')
+        team = teams_map.get(el.get('team'), '???')
+        lines = [f"**{name}** ({team}, {pos_map.get(el.get('element_type'), '?')}) — £{el.get('now_cost', 0) / 10}m"]
+        lines.append(f"- Form: {el.get('form', '0.0')} | Total: {el.get('total_points', 0)} pts | PPG: {el.get('points_per_game', '0.0')}")
+        lines.append(f"- Ownership: {el.get('selected_by_percent', '0')}% | FPL xPts next: {el.get('ep_next', '—')}")
+
+        chance = el.get('chance_of_playing_next_round')
+        if el.get('status', 'a') != 'a' or (chance is not None and chance < 100):
+            note = el.get('news') or 'fitness/availability concern'
+            pct = f" ({chance}% chance)" if chance is not None else ""
+            lines.append(f"- ⚠️ Availability: {note}{pct}")
+
+        try:
+            fdr = cached_data('fdr_matrix', lambda: get_fpl_service().get_fixture_difficulty_matrix(5))
+            tinfo = next((t for t in fdr.get('teams', []) if t.get('short_name') == team), None)
+            if tinfo:
+                lines.append(f"- Next: {_format_fixtures_context(tinfo.get('fixtures', []))}")
+        except Exception:
+            pass
+
+        try:
+            from services.player_probability import get_player_distribution
+            d = get_player_distribution(player_id) or {}
+            if d.get('mean') is not None:
+                haul = f", haul chance: {d['p_haul'] * 100:.0f}%" if d.get('p_haul') is not None else ""
+                lines.append(f"- Last-10 GW avg: {d['mean']:.1f} pts{haul}")
+        except Exception:
+            pass
+
+        lines.append("\n*Stats from the Fanap database. Ask a follow-up for captaincy or transfer advice.*")
+        return "\n".join(lines)
+    except Exception as e:
+        logger.error(f"Player card error: {e}")
+        return None
+
+
+def _offseason_message() -> str:
+    """Canned reply used instead of an AI call when there's no live season data."""
+    return (
+        "**The season isn't running right now.** The 2025-26 campaign has finished and FPL "
+        "hasn't published 2026-27 data yet, so I don't have live player or fixture data to analyse.\n\n"
+        "What I can still help with:\n"
+        "- **Plan your opening squad** → the GW1 squad builder (/gw1-squad)\n"
+        "- **Manage your watchlist** — add or remove players to track\n\n"
+        "I'll be back with full scouting once the new season's data drops."
+    )
+
+
 def generate_algorithmic_response(query_type: str, user_message: str) -> str:
     """
     Generate response using algorithms and database - NO AI NEEDED
@@ -883,6 +963,44 @@ def generate_algorithmic_response(query_type: str, user_message: str) -> str:
                 response += f"- **{g['player_name']}** ({g['team']}) - £{g['current_price']}m, only {g['ownership']}% owned, {g['points_last_5']} pts last 5, Gem Score: {g.get('gem_score', 'N/A')}\n"
             return response
 
+    # Single-player info - templated DB stat card
+    if query_type == 'player':
+        name = _extract_player_query_name(user_message)
+        player = find_player_by_name(name) if name else None
+        if player:
+            card = _format_player_card(player['id'])
+            if card:
+                return card
+        # no confident player match → let AI handle the free-text question
+
+    # Fixture / FDR outlook - straight from the FDR model
+    if query_type == 'fixture':
+        try:
+            fdr = cached_data('fdr_matrix', lambda: service.get_fixture_difficulty_matrix(5))
+            teams = fdr.get('teams', [])
+
+            def _avg_diff(t):
+                fs = [f for f in t.get('fixtures', []) if not f.get('is_bgw')]
+                return sum(f.get('difficulty', 3) for f in fs) / len(fs) if fs else 99
+
+            rated = [(t, _avg_diff(t)) for t in teams if _avg_diff(t) < 99]
+            if rated:
+                rated.sort(key=lambda x: x[1])
+                n = len(rated[0][0].get('fixtures', []))
+                response = f"**Fixture outlook (next {n} GWs, from the FDR model):**\n\n"
+                response += "**Best fixtures (easiest run):**\n"
+                for t, avg in rated[:5]:
+                    response += f"- {t['short_name']}: {_format_fixtures_context(t.get('fixtures', []))} (avg {avg:.1f})\n"
+                response += "\n**Toughest fixtures:**\n"
+                for t, avg in reversed(rated[-5:]):
+                    response += f"- {t['short_name']}: {_format_fixtures_context(t.get('fixtures', []))} (avg {avg:.1f})\n"
+                dgw = [t['short_name'] for t in teams if any(f.get('is_dgw') for f in t.get('fixtures', []))]
+                if dgw:
+                    response += f"\n**Double Gameweek teams:** {', '.join(dgw)}\n"
+                return response
+        except Exception as e:
+            logger.error(f"Fixture algo error: {e}")
+
     return None  # Need AI for this query
 
 
@@ -941,6 +1059,17 @@ def generate_ai_response(user_message: str, conversation_history: list) -> str:
     algo_response = generate_algorithmic_response(query_type, user_message)
     if algo_response:
         return algo_response
+
+    # Step 2b: Off-season guard — don't spend an AI call (or hallucinate) on
+    # empty context when there's no live season data. Watchlist + any DB answers
+    # above still work; only the AI fallback is short-circuited.
+    try:
+        from services.season import is_offseason
+        _bs = cached_data('bootstrap', lambda: get_fpl_client().get_bootstrap_static())
+        if is_offseason(_bs or {}):
+            return _offseason_message()
+    except Exception:
+        pass
 
     # Step 3: Need AI - build minimal context
     fpl_context = get_fpl_context()
