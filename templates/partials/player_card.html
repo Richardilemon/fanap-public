@@ -13,8 +13,21 @@
             {% elif player.is_vice_captain %}
             <div class="absolute -top-2 -right-2 bg-gray-200 text-black text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border border-black shadow">V</div>
             {% endif %}
-            {# Injury/news indicator #}
-            {% if player.chance_playing is not none and player.chance_playing < 100 %}
+            {# Availability indicator — clickable chip (FPL status + chance %, enriched by press-conf). #}
+            {% if player.availability and player.availability.show %}
+            <span class="availability-chip absolute -top-2 -left-2 inline-flex items-center gap-0.5 {{ player.availability.chip_class }} text-[8px] font-bold px-1 py-0.5 rounded border shadow cursor-pointer"
+                  title="{{ player.availability.label }} — tap for details"
+                  data-name="{{ player.name }}"
+                  data-label="{{ player.availability.label }}"
+                  data-pct="{{ player.availability.pct if player.availability.pct is not none else '' }}"
+                  data-news="{{ player.news }}"
+                  data-signal="{{ player.pc_signal or '' }}"
+                  data-quote="{{ player.pc_quote }}"
+                  data-confidence="{{ (player.pc_confidence * 100) | round | int if player.pc_confidence else '' }}"
+                  onclick="event.preventDefault();event.stopPropagation();fanapShowAvailability(this);">
+                <span class="material-symbols-outlined text-[10px] leading-none">{{ player.availability.icon }}</span>{{ player.availability.short }}
+            </span>
+            {% elif player.chance_playing is not none and player.chance_playing < 100 %}
             <div class="absolute -top-2 -left-2 bg-yellow-400 text-black text-[8px] font-bold px-1 py-0.5 rounded border border-black shadow" title="{{ player.news }}">{{ player.chance_playing }}%</div>
             {% endif %}
         </div>

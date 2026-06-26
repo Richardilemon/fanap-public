@@ -799,12 +799,29 @@ def my_team():
     starting_xi = []
     subs = []
 
+    # Press-conference signals keyed by element id (best-effort: a press-conf
+    # failure must never break My Team). Leads with FPL's official status/chance,
+    # enriched with the manager-quote signal when one exists.
+    signal_by_id = {}
+    try:
+        from scripts.utils.infer_season import infer_season
+        from services.player_availability import signals_by_element_id
+        from services.press_conferences import get_press_conference_service
+        _signals = get_press_conference_service().get_signals(
+            current_gw, infer_season(), min_confidence=0.0)
+        signal_by_id = signals_by_element_id(_signals, bootstrap.get('elements', []))
+    except Exception:
+        logger.warning("Press-conference signals unavailable for My Team", exc_info=True)
+
+    from services.player_availability import summarize_availability
+
     for pick in picks:
         player_id = pick['element']
         player_info = players_map.get(player_id, {})
         team_info_player = teams_map.get(player_info.get('team'), {})
         position_info = positions_map.get(player_info.get('element_type'), {})
 
+        sig = signal_by_id.get(player_id)
         player_data = {
             'id': player_id,
             'name': player_info.get('web_name', 'Unknown'),
@@ -820,6 +837,14 @@ def my_team():
             'multiplier': pick.get('multiplier', 1),
             'news': player_info.get('news', ''),
             'chance_playing': player_info.get('chance_of_playing_next_round'),
+            'status': player_info.get('status', 'a'),
+            'availability': summarize_availability(
+                player_info.get('status', 'a'),
+                player_info.get('chance_of_playing_next_round'),
+                sig),
+            'pc_signal': (sig or {}).get('signal'),
+            'pc_quote': (sig or {}).get('quote') or '',
+            'pc_confidence': (sig or {}).get('confidence'),
         }
 
         if pick['position'] <= 11:

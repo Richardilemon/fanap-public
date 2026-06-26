@@ -555,4 +555,71 @@
         </div>
     </div>
 </div>
+
+<!-- Player availability detail modal -->
+<div id="availability-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4">
+    <div class="bg-card-dark border border-border-dark rounded-xl w-full max-w-sm p-5 relative">
+        <button id="availability-close" class="absolute top-3 right-3 text-gray-500 hover:text-white" aria-label="Close">
+            <span class="material-symbols-outlined">close</span>
+        </button>
+        <h3 id="av-name" class="text-white font-bold text-lg font-condensed pr-6"></h3>
+        <span id="av-state" class="inline-block mt-1 text-xs font-bold px-2 py-0.5 rounded border"></span>
+
+        <div class="mt-4">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1">Official FPL status</p>
+            <p id="av-fpl" class="text-sm text-gray-300"></p>
+        </div>
+
+        <div class="mt-4">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1">Press conference</p>
+            <p id="av-pc" class="text-sm text-gray-300"></p>
+        </div>
+        <p class="mt-4 text-[10px] text-gray-600">Chance % is FPL's official figure. Press-conference notes are added pre-deadline when managers speak.</p>
+    </div>
+</div>
+<script>
+(function() {
+    var modal = document.getElementById('availability-modal');
+    var SIGNAL_LABEL = {
+        injured: 'Injured', suspended: 'Suspended', doubt: 'Doubt',
+        rotation_risk: 'Rotation risk', returning: 'Returning', available: 'Available'
+    };
+    var TONE_CLASS = {
+        out: 'bg-red-500/20 text-red-400 border-red-500/40',
+        warn: 'bg-yellow-400/20 text-yellow-300 border-yellow-500/40',
+        returning: 'bg-primary/20 text-primary border-primary/40'
+    };
+    window.fanapShowAvailability = function(el) {
+        var d = el.dataset;
+        document.getElementById('av-name').textContent = d.name || 'Player';
+        var stateEl = document.getElementById('av-state');
+        stateEl.textContent = d.label || '';
+        // Derive tone from the chip's own colour classes so the badge matches.
+        var tone = el.className.indexOf('text-red-400') > -1 ? 'out'
+                 : el.className.indexOf('text-primary') > -1 ? 'returning' : 'warn';
+        stateEl.className = 'inline-block mt-1 text-xs font-bold px-2 py-0.5 rounded border ' + TONE_CLASS[tone];
+
+        var fpl = [];
+        if (d.pct !== '') fpl.push(d.pct + '% chance of playing the next match (FPL).');
+        if (d.news) fpl.push(d.news);
+        if (!fpl.length) fpl.push('No official FPL note — status flagged as ' + (d.label || '') + '.');
+        document.getElementById('av-fpl').textContent = fpl.join(' ');
+
+        var pc = document.getElementById('av-pc');
+        if (d.signal && d.quote) {
+            pc.textContent = '“' + d.quote + '”' + (d.confidence ? '  (' + (SIGNAL_LABEL[d.signal] || d.signal) + ', ' + d.confidence + '% confidence)' : '');
+        } else if (d.signal) {
+            pc.textContent = (SIGNAL_LABEL[d.signal] || d.signal) + ' signal from team news.';
+        } else {
+            pc.textContent = 'No press-conference note this week.';
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    };
+    function close() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    document.getElementById('availability-close').addEventListener('click', close);
+    modal.addEventListener('click', function(e) { if (e.target === modal) close(); });
+})();
+</script>
 {% endblock %}
