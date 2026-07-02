@@ -33,7 +33,7 @@ def test_display_entries_are_complete():
 
 def test_known_archetype_resolves_to_curated_entry():
     display = get_archetype_display('contrarian')
-    assert display['name'] == 'Contrarian'
+    assert display['name'] == 'The Maverick'
     assert display['icon'] != 'fingerprint'
 
 

@@ -27,14 +27,14 @@ from services.season import get_current_season
 # Keys MUST stay in sync with ManagerDNAService.ARCHETYPES — guarded by
 # tests/test_manager_dna_display.py so the two can't silently drift again.
 ARCHETYPE_DISPLAY = {
-    'template_follower': {'icon': 'groups',          'name': 'Template Follower', 'tagline': 'Owns the must-haves',   'color': 'green'},
-    'contrarian':        {'icon': 'trending_up',     'name': 'Contrarian',        'tagline': 'Zig when others zag',   'color': 'red'},
-    'form_chaser':       {'icon': 'whatshot',        'name': 'Form Chaser',       'tagline': 'Rides the hot hand',    'color': 'orange'},
-    'fixture_trader':    {'icon': 'calendar_month',  'name': 'Fixture Trader',    'tagline': 'Plans around the run',  'color': 'blue'},
-    'reactive_manager':  {'icon': 'bolt',            'name': 'Reactive Manager',  'tagline': 'Reacts to last week',   'color': 'yellow'},
-    'aggressive_trader': {'icon': 'swords',          'name': 'Aggressive Trader', 'tagline': 'Takes the hits',        'color': 'purple'},
-    'set_and_forget':    {'icon': 'lock',            'name': 'Set & Forget',      'tagline': 'Trusts the team',       'color': 'gray'},
-    'balanced':          {'icon': 'balance',         'name': 'Balanced',          'tagline': 'No single pattern',     'color': 'teal'},
+    'template_follower': {'icon': 'groups',          'name': 'The Loyalist',          'tagline': 'Trusts the crowd, hates regret',     'color': 'green'},
+    'contrarian':        {'icon': 'trending_up',     'name': 'The Maverick',          'tagline': 'Zig when others zag',                'color': 'red'},
+    'form_chaser':       {'icon': 'whatshot',        'name': 'The Heat-Seeker',       'tagline': 'Rides the hot hand',                 'color': 'orange'},
+    'fixture_trader':    {'icon': 'calendar_month',  'name': 'The Strategist',        'tagline': 'Plays the fixture ticker',           'color': 'blue'},
+    'reactive_manager':  {'icon': 'bolt',            'name': 'The Knee-Jerk',         'tagline': 'Reacts to last week',                'color': 'yellow'},
+    'aggressive_trader': {'icon': 'swords',          'name': 'The Tinkerman',         'tagline': 'Three transfers and a -8 by Friday', 'color': 'purple'},
+    'set_and_forget':    {'icon': 'lock',            'name': 'The Set-and-Forgetter', 'tagline': 'Sets it once, somehow thrives',      'color': 'gray'},
+    'balanced':          {'icon': 'balance',         'name': 'The All-Rounder',       'tagline': 'No single tell, no single weakness', 'color': 'teal'},
 }
 
 
@@ -56,14 +56,14 @@ class ManagerDNAService:
 
     # Manager archetypes
     ARCHETYPES = {
-        'template_follower': 'Follows the crowd, picks popular players and captains',
-        'contrarian': 'Goes against the crowd, picks differentials',
-        'form_chaser': 'Transfers in players based on recent form',
-        'fixture_trader': 'Plans transfers around fixture difficulty',
-        'reactive_manager': 'Makes impulsive transfers after bad gameweeks',
-        'aggressive_trader': 'Takes lots of hits for transfers',
-        'set_and_forget': 'Rarely makes transfers, trusts the team',
-        'balanced': 'Mix of strategies, no dominant pattern'
+        'template_follower': 'The Loyalist — owns every must-have and rides the popular captain. Safe, steady, and never the one who misses the haul.',
+        'contrarian': 'The Maverick — zigs when the crowd zags, backing differentials and brave captains to climb fast (or fall hard).',
+        'form_chaser': 'The Heat-Seeker — buys whoever hauled last week, chasing the hot hand from gameweek to gameweek.',
+        'fixture_trader': 'The Strategist — plays the fixture ticker, rotating the squad around the green runs three gameweeks ahead.',
+        'reactive_manager': 'The Knee-Jerk — red arrow on Saturday, panic transfer on Sunday. Decisions ruled by last week.',
+        'aggressive_trader': 'The Tinkerman — can\'t leave the team alone, taking hit after hit in search of the perfect XI.',
+        'set_and_forget': 'The Set-and-Forgetter — picks a squad, disappears, and somehow still finishes near the top.',
+        'balanced': 'The All-Rounder — a measured mix of every style, with no single tell and no single weakness.'
     }
 
     def __init__(self):
@@ -1176,6 +1176,7 @@ class ManagerDNAService:
             return "--- MANAGER DNA ---\nNo behavioral profile available yet. We need more gameweeks of data.\n---"
 
         archetype = profile.get('manager_archetype', 'unknown')
+        archetype_name = get_archetype_display(archetype)['name']
         archetype_desc = self.ARCHETYPES.get(archetype, 'Unknown play style')
 
         # Get streak info
@@ -1210,7 +1211,7 @@ class ManagerDNAService:
             timing_style = "Deadline day trader"
 
         context = f"""--- MANAGER DNA (Behavioral Profile) ---
-Archetype: {archetype.replace('_', ' ').title()}
+Archetype: {archetype_name}
 Description: {archetype_desc}
 Confidence: {float(profile.get('confidence_score', 0))*100:.0f}% (based on {int(profile.get('confidence_score', 0)*10)} gameweeks)
 

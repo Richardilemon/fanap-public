@@ -10,7 +10,7 @@
             <span class="text-primary text-xs font-bold uppercase tracking-widest">AI Recommendations</span>
             {% if dna_archetype %}
             <span class="bg-purple-500/20 text-purple-400 text-xs px-2 py-0.5 rounded-full border border-purple-500/30">
-                {{ dna_archetype|replace('_', ' ')|title }}
+                {{ dna_archetype_name }}
             </span>
             {% endif %}
         </div>
@@ -59,7 +59,7 @@
     </div>
     <div class="bg-card-dark border border-border-dark rounded-xl p-4">
         <p class="text-[10px] text-gray-500 uppercase tracking-wider font-medium mb-1">Strategy</p>
-        <p class="text-xl font-bold text-white">{{ dna_archetype|replace('_', ' ')|title if dna_archetype else 'Balanced' }}</p>
+        <p class="text-xl font-bold text-white">{{ dna_archetype_name if dna_archetype_name else 'The All-Rounder' }}</p>
         <p class="text-[10px] text-gray-600">Your play style</p>
     </div>
 </div>

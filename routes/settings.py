@@ -67,72 +67,22 @@ def clear_cache():
 
 
 def _get_archetype_display(archetype_key):
-    """Return display info for a manager archetype"""
-    archetypes = {
-        'template_follower': {
-            'name': 'Template Follower',
-            'icon': 'groups',
-            'color': 'blue',
-            'tagline': 'Safety in numbers',
-            'description': 'You follow the crowd — popular captains, high-ownership players, and proven template picks. Consistency is your strength.',
-        },
-        'contrarian': {
-            'name': 'Contrarian',
-            'icon': 'trending_flat',
-            'color': 'purple',
-            'tagline': 'Zig when they zag',
-            'description': 'You thrive on differentials and unpopular picks. When the herd goes left, you go right — and it often pays off.',
-        },
-        'form_chaser': {
-            'name': 'Form Chaser',
-            'icon': 'local_fire_department',
-            'color': 'orange',
-            'tagline': 'Riding the hot streak',
-            'description': 'You chase the latest in-form players, always looking for the next bandwagon. Your transfers follow the momentum.',
-        },
-        'fixture_trader': {
-            'name': 'Fixture Trader',
-            'icon': 'calendar_month',
-            'color': 'green',
-            'tagline': 'Planning three moves ahead',
-            'description': 'You plan transfers around fixture swings — selling into tough runs and buying into green patches. Strategic and patient.',
-        },
-        'reactive_manager': {
-            'name': 'Reactive Manager',
-            'icon': 'bolt',
-            'color': 'red',
-            'tagline': 'Gut instinct over data',
-            'description': 'You react quickly to bad results with multiple transfers. Your instinct drives decisions — sometimes brilliant, sometimes costly.',
-        },
-        'aggressive_trader': {
-            'name': 'Aggressive Trader',
-            'icon': 'swap_horiz',
-            'color': 'yellow',
-            'tagline': 'No risk, no reward',
-            'description': 'You take hits freely, always chasing the optimal squad. You believe the right transfers pay for themselves.',
-        },
-        'set_and_forget': {
-            'name': 'Set & Forget',
-            'icon': 'lock',
-            'color': 'teal',
-            'tagline': 'Trust the process',
-            'description': 'You rarely tinker. You trust your squad and let the points come. Patience is your superpower.',
-        },
-        'balanced': {
-            'name': 'Balanced Manager',
-            'icon': 'balance',
-            'color': 'teal',
-            'tagline': 'Jack of all trades',
-            'description': 'You blend multiple strategies — a bit of template, a touch of differential, some form chasing. Versatile and adaptable.',
-        },
-    }
-    return archetypes.get(archetype_key, {
-        'name': archetype_key.replace('_', ' ').title() if archetype_key else 'Unknown',
-        'icon': 'fingerprint',
-        'color': 'gray',
-        'tagline': 'Still reading your data...',
-        'description': 'We need more gameweek data to classify your play style.',
-    })
+    """Return display info for a manager archetype.
+
+    Single source of truth lives in services.manager_dna (ARCHETYPE_DISPLAY for
+    icon/name/tagline/color, ARCHETYPES for the long description). This wrapper
+    just merges the two so the DNA page and the dashboard card can't drift —
+    see tests/test_manager_dna_display.py.
+    """
+    from services.manager_dna import get_archetype_display, ManagerDNAService
+
+    display = dict(get_archetype_display(archetype_key))
+    description = ManagerDNAService.ARCHETYPES.get(
+        archetype_key,
+        'We need more gameweek data to classify your play style.',
+    )
+    display['description'] = description
+    return display
 
 
 @settings_bp.route('/manager-dna')

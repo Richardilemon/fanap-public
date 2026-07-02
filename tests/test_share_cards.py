@@ -27,7 +27,7 @@ def app_ctx():
 # --- sample payloads --------------------------------------------------------
 SCORE = {'score': 84, 'grade': 'A', 'xp_per_gw': 62.4,
          'num_premiums': 3, 'differential_count': 2, 'free_transfers': 1}
-DNA = {'archetype_name': 'Contrarian', 'tagline': 'Zig when others zag',
+DNA = {'archetype_name': 'The Maverick', 'tagline': 'Zig when others zag',
        'confidence': 1.0, 'patience_class': 'Patient', 'quick_sells_pct': 37.0}
 CAPTAIN = {'a_name': 'Salah', 'b_name': 'Haaland', 'a_win_pct': 58.0, 'b_win_pct': 42.0,
            'winner_name': 'Salah', 'winner_win_pct': 58.0, 'winner_exp_pts': 12.4,
@@ -44,7 +44,7 @@ SQUAD = {'formation': '3-4-3', 'total_xp': 71.2, 'total_cost': 99.5,
 
 @pytest.mark.parametrize('ctype,payload,hero', [
     ('fanap-score', SCORE, 'A'),
-    ('dna', DNA, 'Contrarian'),
+    ('dna', DNA, 'The Maverick'),
     ('captain', CAPTAIN, 'Salah'),
     ('decision-quality', DQ, '59'),
     ('track-record', TRACK_RECORD, '2.0'),

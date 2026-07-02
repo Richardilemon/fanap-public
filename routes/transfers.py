@@ -471,18 +471,11 @@ def transfer_recommendations():
     team_info = client.get_team_info(team_id)
     team_name = team_info.get('name', 'Your Team') if team_info else 'Your Team'
 
-    # Get archetype description
-    archetype_descriptions = {
-        'template_follower': 'Follows proven template picks',
-        'contrarian': 'Seeks differential opportunities',
-        'form_chaser': 'Prioritizes recent form',
-        'fixture_trader': 'Plans around fixture difficulty',
-        'reactive_manager': 'Responds to recent results',
-        'aggressive_trader': 'Willing to take hits',
-        'set_and_forget': 'Prefers stability',
-        'balanced': 'Balanced approach'
-    }
-    archetype_desc = archetype_descriptions.get(dna_archetype, 'Balanced approach')
+    # Resolve archetype display name + description from the single source of
+    # truth (services.manager_dna) so labels match the DNA page and dashboard.
+    from services.manager_dna import get_archetype_display, ManagerDNAService
+    dna_archetype_name = get_archetype_display(dna_archetype)['name'] if dna_archetype else None
+    archetype_desc = ManagerDNAService.ARCHETYPES.get(dna_archetype, 'Balanced approach')
 
     # Get DGW teams for badge display
     fdr_matrix = cached_data('fdr_matrix_5', lambda: service.get_fixture_difficulty_matrix(5))
@@ -500,6 +493,7 @@ def transfer_recommendations():
         recommendations=recommendations,
         team_name=team_name,
         dna_archetype=dna_archetype,
+        dna_archetype_name=dna_archetype_name,
         archetype_description=archetype_desc,
         dgw_teams=rec_dgw_teams,
         penalty_takers_list=penalty_takers_list,
