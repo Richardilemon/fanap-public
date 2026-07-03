@@ -32,3 +32,6 @@ data/
 
 # LibreOffice/Excel lock files
 .~lock.*#
+
+# Local virtualenv
+.venv/

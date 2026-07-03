@@ -53,7 +53,7 @@ services:
     startCommand: python scripts/sync_players.py
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11"
+        value: "3.12"
       - key: DATABASE_URL
         sync: false
 
@@ -66,7 +66,7 @@ services:
     startCommand: python scrape_press_conferences.py
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11"
+        value: "3.12"
       - key: DATABASE_URL
         sync: false
       - key: ANTHROPIC_API_KEY
@@ -84,7 +84,7 @@ services:
     startCommand: python snapshot_predictions.py
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11"
+        value: "3.12"
       - key: DATABASE_URL
         sync: false
 
@@ -97,7 +97,7 @@ services:
     startCommand: python score_predictions.py
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11"
+        value: "3.12"
       - key: DATABASE_URL
         sync: false
 
@@ -110,6 +110,6 @@ services:
     startCommand: python scripts/referrer_alert.py
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11"
+        value: "3.12"
       - key: DATABASE_URL
         sync: false

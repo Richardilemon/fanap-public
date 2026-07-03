@@ -39,7 +39,7 @@ Grouped by area; tier indicates what's gated behind Premium today.
 
 ### Prerequisites
 
-- Python 3.11
+- Python 3.12
 - PostgreSQL database ([Neon](https://neon.tech) recommended)
 - FPL account (optional — required for My Team, Rival Mode, Manager DNA, Decision Quality)
 

@@ -1,7 +1,7 @@
 # Web service image. Native Render runtimes don't ship libcairo, which the
 # share-card renderer (cairosvg) needs — so the web service builds from this
 # Dockerfile while the cron services stay on the native python runtime.
-FROM python:3.11-slim-bookworm
+FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
