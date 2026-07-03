@@ -208,7 +208,28 @@ def index():
             accuracy_summary = None
     except Exception:
         accuracy_summary = None
-    return render_template('landing.html', accuracy_summary=accuracy_summary)
+
+    # Off-season kickoff countdown target (no FPL "next GW" deadline exists during
+    # the summer gap). Single source of truth in services.season.
+    try:
+        from services.season import get_season_kickoff_iso
+        kickoff_iso = get_season_kickoff_iso()
+    except Exception:
+        kickoff_iso = None
+
+    # Absolute URLs for social/OG share cards. Prefer the canonical host so shares
+    # always resolve to https://fanap.sbs/... regardless of the request host.
+    base_url = f"https://{CANONICAL_HOST}" if CANONICAL_HOST else request.url_root.rstrip('/')
+    og_image_url = f"{base_url}{url_for('static', filename='marketing/05_hero_og_1200x630.png')}"
+    page_url = f"{base_url}/"
+
+    return render_template(
+        'landing.html',
+        accuracy_summary=accuracy_summary,
+        kickoff_iso=kickoff_iso,
+        og_image_url=og_image_url,
+        page_url=page_url,
+    )
 
 
 @app.route('/dashboard')

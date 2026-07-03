@@ -109,7 +109,7 @@ def run_pre(gw_override=None, quiet=False):
     transfers_out = get_most_transferred_out(players, fixture_lookup)
     differentials = get_differentials(players, fixture_lookup)
     kneejerk_sells, bandwagon_buys = detect_kneejerk_sells(players, fixture_lookup)
-    mispricing = get_mispricing_candidates(players, fixture_lookup)
+    mispricing = get_mispricing_candidates(players, fixture_lookup, gw=gw)
     fixture_analysis = get_fixture_analysis(fixtures, team_lookup)
     print("done")
 

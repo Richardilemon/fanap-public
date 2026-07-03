@@ -21,6 +21,28 @@ services:
       # Value set in the Render dashboard, not committed.
       - key: COMP_EMAILS
         sync: false
+      # Polar.sh card payments. All six required — if any is missing/blank the
+      # whole card path is disabled and the pricing page shows "Payments
+      # temporarily unavailable". Values set in the Render dashboard, not committed.
+      - key: POLAR_ACCESS_TOKEN
+        sync: false
+      - key: POLAR_ORGANIZATION_ID
+        sync: false
+      - key: POLAR_WEBHOOK_SECRET
+        sync: false
+      - key: POLAR_PRODUCT_PREMIUM_MONTHLY
+        sync: false
+      - key: POLAR_PRODUCT_PREMIUM_YEARLY
+        sync: false
+      - key: POLAR_PRODUCT_GW_PASS
+        sync: false
+      # NOWPayments crypto payments. API key enables the crypto checkout path;
+      # IPN secret verifies webhook callbacks (HMAC-SHA512). Values set in the
+      # Render dashboard, not committed.
+      - key: NOWPAYMENTS_API_KEY
+        sync: false
+      - key: NOWPAYMENTS_IPN_SECRET
+        sync: false
 
   # Cron Job - Sync Players (runs every 6 hours)
   - type: cron

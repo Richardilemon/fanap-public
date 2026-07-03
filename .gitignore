@@ -29,3 +29,6 @@ data/
 # macOS
 .DS_Store
 **/.DS_Store
+
+# LibreOffice/Excel lock files
+.~lock.*#

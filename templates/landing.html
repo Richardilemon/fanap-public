@@ -3,7 +3,23 @@
 <head>
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-    <title>FANAP | Stop Guessing Your FPL Transfers</title>
+    <title>FANAP | Your AI FPL Manager for 26/27</title>
+    <meta name="description" content="Stop guessing. Fanap grades every squad, transfer and captain call — and grades itself in public. Your AI FPL manager for the 26/27 season."/>
+
+    <!-- Open Graph / Twitter share card (26/27 season hero) -->
+    <meta property="og:type" content="website"/>
+    <meta property="og:site_name" content="Fanap"/>
+    <meta property="og:title" content="Your AI FPL manager for 26/27"/>
+    <meta property="og:description" content="Stop guessing. Fanap grades every squad, transfer and captain call — and grades itself in public."/>
+    <meta property="og:url" content="{{ page_url or 'https://fanap.sbs/' }}"/>
+    <meta property="og:image" content="{{ og_image_url or url_for('static', filename='marketing/05_hero_og_1200x630.png', _external=True) }}"/>
+    <meta property="og:image:width" content="1200"/>
+    <meta property="og:image:height" content="630"/>
+    <meta name="twitter:card" content="summary_large_image"/>
+    <meta name="twitter:title" content="Your AI FPL manager for 26/27"/>
+    <meta name="twitter:description" content="Stop guessing. Fanap grades every squad, transfer and captain call — and grades itself in public."/>
+    <meta name="twitter:image" content="{{ og_image_url or url_for('static', filename='marketing/05_hero_og_1200x630.png', _external=True) }}"/>
+
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
     <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
     <link href="https://fonts.googleapis.com" rel="preconnect"/>
@@ -46,6 +62,62 @@
         .glow-line {
             background: linear-gradient(90deg, transparent, #22756c, transparent);
             height: 1px;
+        }
+
+        /* ---- Motion system (quiet by default, one signature moment) ---- */
+
+        /* Ambient drift on the hero glow */
+        @keyframes glow-drift {
+            0%,100% { transform: translate3d(0,0,0) scale(1); opacity: 1; }
+            50%     { transform: translate3d(0,-14px,0) scale(1.06); opacity: .82; }
+        }
+        .hero-gradient { animation: glow-drift 12s ease-in-out infinite; }
+
+        /* Scroll-reveal: JS adds .reveal to opt in, then .revealed to play.
+           No .reveal class = always visible (progressive enhancement / no-JS). */
+        .reveal {
+            opacity: 0;
+            transform: translateY(24px);
+            transition: opacity .6s cubic-bezier(.2,.7,.2,1), transform .6s cubic-bezier(.2,.7,.2,1);
+            transition-delay: var(--reveal-delay, 0ms);
+            will-change: opacity, transform;
+        }
+        .reveal.revealed { opacity: 1; transform: none; }
+
+        /* Hero load sequence: staggered entrance, plays once on load */
+        .hero-seq {
+            opacity: 0;
+            transform: translateY(16px);
+            animation: hero-in .7s cubic-bezier(.2,.7,.2,1) forwards;
+            animation-delay: calc(var(--seq, 0) * 90ms + 80ms);
+        }
+        @keyframes hero-in { to { opacity: 1; transform: none; } }
+
+        /* ---- Signature: Fanap Score gauge ---- */
+        .gauge-track { stroke: #1e2a28; }
+        .gauge-value {
+            stroke: #00ff87;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1.6s cubic-bezier(.2,.7,.2,1);
+            filter: drop-shadow(0 0 6px rgba(0,255,135,.35));
+        }
+        .gauge-card {
+            background: radial-gradient(ellipse at 50% 20%, rgba(34,117,108,.14), transparent 70%), #121918;
+        }
+        /* Score-breakdown bars: fill from 0 → their value when .filled is added */
+        .score-bar-fill {
+            width: 0;
+            transition: width 1.3s cubic-bezier(.2,.7,.2,1);
+        }
+        .score-bar-fill.filled { width: var(--to); }
+
+        /* Respect reduced-motion: land everything on its final state instantly */
+        @media (prefers-reduced-motion: reduce) {
+            .hero-gradient { animation: none; }
+            .reveal, .reveal.revealed { opacity: 1 !important; transform: none !important; transition: none !important; }
+            .hero-seq { opacity: 1 !important; transform: none !important; animation: none !important; }
+            .gauge-value { transition: none !important; }
+            .score-bar-fill { transition: none !important; width: var(--to) !important; }
         }
     </style>
 </head>
@@ -107,98 +179,153 @@
     <div class="absolute inset-0 grid-pattern text-white/[0.02] -z-10"></div>
     <div class="absolute inset-0 hero-gradient -z-10"></div>
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <!-- Badge with Live Countdown -->
-        <div id="gw-status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider mb-8 border border-primary/20">
-            {% if is_offseason %}
-            <span class="material-symbols-outlined text-sm">event_available</span>
-            <span>2025/26 wrapped · 26/27 soon</span>
-            {% elif gw_finished and next_gameweek and deadline_iso %}
-            <span class="material-symbols-outlined text-sm">schedule</span>
-            <span>GW{{ next_gameweek }} in</span>
-            <span id="countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>
-            {% elif not gw_finished and current_gameweek %}
-            <span class="relative flex h-2 w-2">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-                <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-            </span>
-            <span>GW{{ current_gameweek }} Live</span>
-            {% else %}
-            <span class="relative flex h-2 w-2">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-                <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-            </span>
-            <span>GW{{ current_gameweek or '?' }} Data Live</span>
-            {% endif %}
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid lg:grid-cols-2 gap-12 lg:gap-8 items-center">
+
+            <!-- LEFT: copy -->
+            <div class="min-w-0 text-center lg:text-left">
+                <!-- Badge: season hook / live GW status / kickoff countdown -->
+                <div id="gw-status-badge" class="hero-seq inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider mb-8 border border-primary/20" style="--seq:0">
+                    {% if is_offseason %}
+                    <span class="material-symbols-outlined text-sm">sports_soccer</span>
+                    <span>FPL 26/27 in</span>
+                    <span id="countdown" class="font-mono text-white" data-kickoff="{{ kickoff_iso }}">soon</span>
+                    {% elif gw_finished and next_gameweek and deadline_iso %}
+                    <span class="material-symbols-outlined text-sm">schedule</span>
+                    <span>GW{{ next_gameweek }} in</span>
+                    <span id="countdown" class="font-mono text-white" data-deadline="{{ deadline_iso }}">{{ deadline_countdown }}</span>
+                    {% elif not gw_finished and current_gameweek %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek }} Live</span>
+                    {% else %}
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                    </span>
+                    <span>GW{{ current_gameweek or '?' }} Data Live</span>
+                    {% endif %}
+                </div>
+
+                <!-- Headline: season hook leads -->
+                <h1 class="hero-seq text-4xl md:text-6xl lg:text-7xl font-condensed font-bold tracking-tight mb-6 uppercase" style="--seq:1">
+                    Your AI FPL manager <span class="text-primary">for 26/27.</span>
+                </h1>
+
+                <!-- Subhead: the approved "grade ourselves in public" proof -->
+                <p class="hero-seq text-lg md:text-xl text-gray-400 max-w-xl mx-auto lg:mx-0 mb-10 leading-relaxed" style="--seq:2">
+                    Stop guessing. Fanap is the only FPL tool that <strong class="text-white">grades its own predictions in public</strong> — every captain pick and transfer, scored against what actually happened. Then it reads <strong class="text-white">your</strong> decisions the same way.
+                </p>
+
+                <!-- CTAs -->
+                <div class="hero-seq flex flex-col sm:flex-row items-center lg:items-start justify-center lg:justify-start gap-4" style="--seq:3">
+                    <a href="/login" class="w-full sm:w-auto bg-primary text-black px-8 py-4 rounded-lg font-bold text-lg hover:bg-white transition-all flex items-center justify-center gap-2 group">
+                        Analyze My Team — Free
+                        <span class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
+                    </a>
+                    <a href="{{ url_for('my_team.demo') }}" class="w-full sm:w-auto bg-card-dark border border-border-dark px-8 py-4 rounded-lg font-bold text-lg hover:bg-white/5 hover:border-primary/30 transition-all flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-primary">visibility</span>
+                        See a Demo
+                    </a>
+                </div>
+
+                <!-- Season CTA cluster: GW1 squad · World Cup · public scorecard -->
+                <div class="hero-seq mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-2" style="--seq:4">
+                    <a href="{{ url_for('squad_builder.gw1_squad') }}" class="inline-flex items-center gap-1.5 bg-primary/10 border border-primary/30 rounded-full px-3.5 py-1.5 text-xs font-medium text-white hover:bg-primary/20 transition-colors group">
+                        <span class="material-symbols-outlined text-primary text-[16px]">stadium</span>
+                        Build your GW1 squad
+                        <span class="material-symbols-outlined text-[14px] transition-transform group-hover:translate-x-0.5">arrow_forward</span>
+                    </a>
+                    <a href="{{ url_for('world_cup.world_cup') }}" class="inline-flex items-center gap-1.5 bg-primary/10 border border-primary/30 rounded-full px-3.5 py-1.5 text-xs font-medium text-white hover:bg-primary/20 transition-colors group">
+                        <span class="material-symbols-outlined text-primary text-[16px]">public</span>
+                        World Cup → 26/27 targets
+                        <span class="material-symbols-outlined text-[14px] transition-transform group-hover:translate-x-0.5">arrow_forward</span>
+                    </a>
+                    <a href="{{ url_for('analysis.accuracy') }}" class="inline-flex items-center gap-1.5 bg-card-dark border border-border-dark rounded-full px-3.5 py-1.5 text-xs font-medium text-gray-300 hover:border-primary/40 hover:text-white transition-colors group">
+                        <span class="material-symbols-outlined text-primary text-[16px]">fact_check</span>
+                        Public scorecard
+                        <span class="material-symbols-outlined text-[14px] transition-transform group-hover:translate-x-0.5">arrow_forward</span>
+                    </a>
+                </div>
+
+                <!-- Trust indicators -->
+                <div class="hero-seq mt-8 flex flex-col sm:flex-row items-center lg:items-start justify-center lg:justify-start gap-4 sm:gap-8 text-xs text-gray-500" style="--seq:5">
+                    <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">timer</span> Takes 10 seconds to set up</span>
+                    <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">lock</span> No password needed</span>
+                    <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">credit_card_off</span> No credit card</span>
+                </div>
+
+                <!-- Live track-record band: real number behind the "in public" claim -->
+                {% if accuracy_summary %}
+                <a href="{{ url_for('analysis.accuracy') }}" class="hero-seq mt-8 inline-flex items-center gap-3 bg-card-dark border border-border-dark rounded-full px-5 py-2.5 hover:border-primary/40 transition-colors group" style="--seq:6">
+                    <span class="material-symbols-outlined text-primary text-[18px]">verified</span>
+                    <span class="text-sm text-gray-300">
+                        <span class="text-white font-bold">We show you when we're wrong.</span>
+                        Last {{ accuracy_summary.sample_size }} predictions: avg miss
+                        <span class="text-white font-mono" data-countup="{{ accuracy_summary.mae }}">{{ accuracy_summary.mae }}</span> pts
+                    </span>
+                    <span class="material-symbols-outlined text-[16px] text-gray-500 group-hover:text-primary transition-transform group-hover:translate-x-1">arrow_forward</span>
+                </a>
+                {% endif %}
+            </div>
+
+            <!-- RIGHT: signature — animated Fanap Score gauge -->
+            <div class="hero-seq min-w-0 flex justify-center lg:justify-end" style="--seq:4">
+                <div class="gauge-card w-full max-w-sm rounded-2xl border border-border-dark p-6 sm:p-7 text-center">
+                    <!-- Gauge -->
+                    <div class="relative mx-auto w-44 h-44 md:w-48 md:h-48">
+                        <svg viewBox="0 0 200 200" class="w-full h-full" aria-hidden="true">
+                            <g transform="rotate(135 100 100)" fill="none" stroke-width="14">
+                                <circle class="gauge-track" cx="100" cy="100" r="80" stroke-dasharray="376.99 502.655"></circle>
+                                <circle id="gaugeValue" class="gauge-value" cx="100" cy="100" r="80" stroke-dasharray="316.67 502.655" stroke-dashoffset="316.67"></circle>
+                            </g>
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center">
+                            <div class="flex items-baseline gap-0.5">
+                                <span id="gaugeNum" class="text-4xl md:text-5xl font-condensed font-bold text-white" data-countup="84">0</span>
+                                <span class="text-base text-gray-500 font-mono">/100</span>
+                            </div>
+                            <div class="text-[9px] font-mono uppercase tracking-[0.25em] text-gray-500 mt-1">Fanap Score</div>
+                            <div class="mt-1.5 inline-flex items-center gap-1 text-fdr-1 font-bold text-xs bg-fdr-1/10 rounded-full px-2 py-0.5">A</div>
+                        </div>
+                    </div>
+
+                    <!-- Signals behind the score. These are friendly, FPL-manager-facing
+                         labels for real sub-factors of the four-component model in
+                         services/team_scoring.py (squad strength / structure / risk /
+                         optionality) — not the top-level weights, so they don't sum to the
+                         gauge value. Sample data. -->
+                    <p class="mt-6 mb-3 text-[10px] font-mono uppercase tracking-[0.2em] text-gray-500">Signals behind your score</p>
+                    <div class="space-y-2.5 text-left">
+                        {% set score_parts = [
+                            ('Squad balance', 90, 'primary'),
+                            ('Fixtures · next 5 GW', 82, 'primary'),
+                            ('Form & xG', 86, 'primary'),
+                            ('Bench strength', 71, 'warn'),
+                            ('Differentials · EO', 78, 'primary')
+                        ] %}
+                        {% for label, val, tone in score_parts %}
+                        <div class="score-row">
+                            <div class="flex items-center justify-between text-xs mb-1">
+                                <span class="text-gray-400">{{ label }}</span>
+                                <span class="font-mono font-bold {{ 'text-yellow-400' if tone == 'warn' else 'text-white' }}" data-countup="{{ val }}">0</span>
+                            </div>
+                            <div class="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                                <div class="score-bar-fill h-full rounded-full {{ 'bg-yellow-400/80' if tone == 'warn' else 'bg-primary' }}" style="--to:{{ val }}%"></div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <p class="mt-5 text-xs text-gray-500 leading-relaxed">
+                        Sample squad. <span class="text-white">Connect your team to see yours graded — and exactly what's dragging it down.</span>
+                    </p>
+                </div>
+            </div>
+
         </div>
-
-        <!-- Headline -->
-        <h1 class="text-4xl md:text-6xl lg:text-7xl font-condensed font-bold tracking-tight mb-6 max-w-4xl mx-auto uppercase">
-            The only FPL tool that grades its own predictions <span class="text-primary">in public.</span>
-        </h1>
-
-        <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Every captain pick, every transfer call — <strong class="text-white">scored against what actually happened</strong>, published in the open. No cherry-picking. Then we read <strong class="text-white">your</strong> decisions the same way.
-        </p>
-
-        <!-- CTAs -->
-        <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a href="/login" class="w-full sm:w-auto bg-primary text-black px-8 py-4 rounded-lg font-bold text-lg hover:bg-white transition-all flex items-center justify-center gap-2 group">
-                Analyze My Team — Free
-                <span class="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span>
-            </a>
-            <a href="{{ url_for('my_team.demo') }}" class="w-full sm:w-auto bg-card-dark border border-border-dark px-8 py-4 rounded-lg font-bold text-lg hover:bg-white/5 hover:border-primary/30 transition-all flex items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-primary">visibility</span>
-                See a Demo
-            </a>
-        </div>
-
-        <!-- GW1 squad builder topical banner -->
-        <div class="mt-6">
-            <a href="{{ url_for('squad_builder.gw1_squad') }}" class="inline-flex items-center gap-2 bg-primary/10 border border-primary/30 rounded-full px-4 py-2 text-sm font-medium text-white hover:bg-primary/20 transition-colors group">
-                <span class="material-symbols-outlined text-primary text-[18px]">stadium</span>
-                Build your optimal GW1 squad — free, no login
-                <span class="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-1">arrow_forward</span>
-            </a>
-        </div>
-
-        <!-- World Cup topical banner -->
-        <div class="mt-3">
-            <a href="{{ url_for('world_cup.world_cup') }}" class="inline-flex items-center gap-2 bg-primary/10 border border-primary/30 rounded-full px-4 py-2 text-sm font-medium text-white hover:bg-primary/20 transition-colors group">
-                <span class="material-symbols-outlined text-primary text-[18px]">public</span>
-                World Cup 2026 — which PL stars to target for FPL 26/27
-                <span class="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-1">arrow_forward</span>
-            </a>
-        </div>
-
-        <!-- Proof link -->
-        <div class="mt-4">
-            <a href="{{ url_for('analysis.accuracy') }}" class="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-primary transition-colors group">
-                <span class="material-symbols-outlined text-primary text-[18px]">fact_check</span>
-                Read our public scorecard — every call, every verdict
-                <span class="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-1">arrow_forward</span>
-            </a>
-        </div>
-
-        <!-- Trust indicators -->
-        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8 text-xs text-gray-500">
-            <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">timer</span> Takes 10 seconds to set up</span>
-            <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">lock</span> No password needed</span>
-            <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-primary text-sm">credit_card_off</span> No credit card</span>
-        </div>
-
-        <!-- Live track-record band: real number behind the "in public" claim -->
-        {% if accuracy_summary %}
-        <a href="{{ url_for('analysis.accuracy') }}" class="mt-8 inline-flex items-center gap-3 bg-card-dark border border-border-dark rounded-full px-5 py-2.5 hover:border-primary/40 transition-colors group">
-            <span class="material-symbols-outlined text-primary text-[18px]">verified</span>
-            <span class="text-sm text-gray-300">
-                <span class="text-white font-bold">We show you when we're wrong.</span>
-                Last {{ accuracy_summary.sample_size }} predictions: avg miss
-                <span class="text-white font-mono">{{ accuracy_summary.mae }}</span> pts
-            </span>
-            <span class="material-symbols-outlined text-[16px] text-gray-500 group-hover:text-primary transition-transform group-hover:translate-x-1">arrow_forward</span>
-        </a>
-        {% endif %}
     </div>
 </header>
 
@@ -386,7 +513,7 @@
                 <p class="text-gray-400 text-sm leading-relaxed mb-4">Your squad gets a score out of 100. You'll see exactly what's strong, what's weak, and what to fix first.</p>
                 <div class="bg-black/30 rounded-lg p-4 text-sm space-y-2">
                     <div class="flex items-center justify-between mb-2">
-                        <span class="text-white font-bold text-lg font-mono">72/100</span>
+                        <span class="text-white font-bold text-lg font-mono"><span data-countup="72">0</span>/100</span>
                         <span class="text-xs text-gray-500 uppercase tracking-wider">Your Team Score</span>
                     </div>
                     <div class="flex items-center gap-2 text-xs">
@@ -611,7 +738,9 @@
     const deadlineSource = countdownEl || navCountdownEl;
     if (!deadlineSource) return;
 
-    const deadline = deadlineSource.dataset.deadline;
+    // Count down to the next GW deadline in-season, or to the 26/27 kickoff
+    // during the off-season gap (no FPL deadline exists then).
+    const deadline = deadlineSource.dataset.deadline || deadlineSource.dataset.kickoff;
     if (!deadline) return;
 
     const deadlineDate = new Date(deadline);
@@ -658,6 +787,88 @@
 
     updateCountdown();
     setInterval(updateCountdown, 1000);
+})();
+</script>
+
+<!-- Motion: scroll-reveal, count-up numerals, and the signature gauge sweep -->
+<script>
+(function() {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Count a numeral from 0 → its data-countup target, preserving decimals.
+    function countUp(el) {
+        const target = parseFloat(el.dataset.countup);
+        if (isNaN(target)) return;
+        const decimals = (el.dataset.countup.split('.')[1] || '').length;
+        if (reduce) { el.textContent = target.toFixed(decimals); return; }
+        const dur = 1200;
+        const start = performance.now();
+        function tick(now) {
+            const p = Math.min((now - start) / dur, 1);
+            const eased = 1 - Math.pow(1 - p, 3); // easeOutCubic
+            el.textContent = (target * eased).toFixed(decimals);
+            if (p < 1) requestAnimationFrame(tick);
+            else el.textContent = target.toFixed(decimals);
+        }
+        requestAnimationFrame(tick);
+    }
+
+    // Signature: sweep the green arc and count the score (above the fold → on load).
+    (function gauge() {
+        const arc = document.getElementById('gaugeValue');
+        const num = document.getElementById('gaugeNum');
+        const bars = document.querySelectorAll('.score-bar-fill');
+        if (reduce) {
+            if (arc) arc.style.strokeDashoffset = '0';
+            if (num) num.textContent = num.dataset.countup;
+            bars.forEach(function(b) { b.classList.add('filled'); });
+            return;
+        }
+        setTimeout(function() {
+            if (arc) arc.style.strokeDashoffset = '0';
+            if (num) countUp(num);
+        }, 350);
+        // Stagger the breakdown bars in just after the gauge starts sweeping.
+        bars.forEach(function(b, i) {
+            setTimeout(function() { b.classList.add('filled'); }, 500 + i * 110);
+        });
+    })();
+
+    // Scroll-reveal for section headers + cards, plus any remaining count-ups.
+    // No JS or reduced motion → content simply stays visible (never hidden).
+    if (reduce) {
+        document.querySelectorAll('[data-countup]').forEach(function(el) {
+            if (el.id !== 'gaugeNum') el.textContent = parseFloat(el.dataset.countup).toFixed((el.dataset.countup.split('.')[1] || '').length);
+        });
+        return;
+    }
+
+    const observer = new IntersectionObserver(function(entries, obs) {
+        entries.forEach(function(entry) {
+            if (!entry.isIntersecting) return;
+            entry.target.classList.add('revealed');
+            entry.target.querySelectorAll('[data-countup]').forEach(countUp);
+            if (entry.target.matches('[data-countup]')) countUp(entry.target);
+            obs.unobserve(entry.target);
+        });
+    }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+
+    document.querySelectorAll('section').forEach(function(sec) {
+        const targets = [];
+        const header = sec.querySelector(':scope > div > .text-center') || sec.querySelector(':scope > div.text-center');
+        if (header) targets.push(header);
+        sec.querySelectorAll(':scope > div > .grid > *').forEach(function(c) { targets.push(c); });
+        targets.forEach(function(el, i) {
+            el.classList.add('reveal');
+            el.style.setProperty('--reveal-delay', Math.min(i, 6) * 70 + 'ms');
+            observer.observe(el);
+        });
+    });
+
+    // Count-ups that live outside the revealed sections (e.g. the hero accuracy band).
+    document.querySelectorAll('header [data-countup]').forEach(function(el) {
+        if (el.id !== 'gaugeNum') observer.observe(el);
+    });
 })();
 </script>
 

@@ -18,6 +18,26 @@ from typing import Dict, Optional, Tuple
 from scripts.utils.infer_season import infer_season
 
 
+# Provisional 26/27 Premier League kickoff, used for the off-season countdown on
+# the landing page (there is no FPL "next GW" deadline to count down to during the
+# summer gap). TBD until the FPL API publishes 26/27 fixtures — the daily rollover
+# watcher will flag that. Override without a redeploy via `SEASON_KICKOFF_ISO`, and
+# harden the default here once real fixtures land.
+_DEFAULT_SEASON_KICKOFF_ISO = '2026-08-21T11:30:00Z'
+
+
+def get_season_kickoff_iso() -> str:
+    """Return the upcoming-season kickoff as an ISO-8601 UTC string.
+
+    Honours the `SEASON_KICKOFF_ISO` env override (set it the moment the real
+    26/27 fixture date is known) and otherwise returns the provisional default.
+    """
+    override = os.getenv('SEASON_KICKOFF_ISO')
+    if override and override.strip():
+        return override.strip()
+    return _DEFAULT_SEASON_KICKOFF_ISO
+
+
 def get_current_season() -> str:
     """Return the active FPL season string, e.g. '2025-26'.
 
