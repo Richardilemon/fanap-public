@@ -188,7 +188,7 @@ class ManagerDNAService:
         ``[{'code': int, 'name': str}, ...]`` (current format, survives FPL's
         per-season element-id recycling) or legacy element ids ``[int, ...]``.
         Callers resolve these to current-season ids via the live bootstrap;
-        see routes.my_team._records_to_session_ids.
+        see services.watchlist.records_to_session_ids.
         """
         query = "SELECT settings->'watchlist' AS watchlist FROM users WHERE id = %s"
         results = self.execute_query(query, (user_id,))

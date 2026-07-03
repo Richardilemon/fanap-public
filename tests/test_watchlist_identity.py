@@ -5,10 +5,10 @@ records keyed by the player's permanent ``code``. These tests pin the
 conversion helpers that bridge the two — especially that a saved player
 re-resolves to the *right* element after ids are recycled.
 """
-from routes.my_team import (
-    _watchlist_maps,
-    _session_ids_to_records,
-    _records_to_session_ids,
+from services.watchlist import (
+    watchlist_maps as _watchlist_maps,
+    session_ids_to_records as _session_ids_to_records,
+    records_to_session_ids as _records_to_session_ids,
 )
 
 # Season A: Haaland(code 223094)=id 351, Salah(code 118748)=id 328.
