@@ -13,8 +13,11 @@ Usage:
 """
 import os
 import time
+import logging
 import threading
 from typing import Tuple
+
+logger = logging.getLogger(__name__)
 
 _redis_client = None
 _redis_failed = False
@@ -37,6 +40,7 @@ def _get_redis():
             )
             _redis_client.ping()
         except Exception:
+            logger.warning("Redis unavailable; rate limiting falls back to per-process memory", exc_info=True)
             _redis_client = None
             _redis_failed = True
     return _redis_client
@@ -70,7 +74,7 @@ def check_rate_limit(
                 return False, max(int(ttl), 1)
             return True, 0
         except Exception:
-            pass
+            logger.warning("Redis rate-limit check failed for %s; using in-memory fallback", bucket, exc_info=True)
 
     with _lock:
         now = time.time()

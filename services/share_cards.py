@@ -11,6 +11,7 @@ so the public render endpoint never re-computes from attacker input — that kee
 premium gating intact while letting OG/Twitter crawlers fetch the image anon.
 """
 import base64
+import logging
 import math
 import os
 from typing import Dict
@@ -41,6 +42,7 @@ try:
     with open(_LOGO_PATH, "rb") as _f:
         _LOGO_B64 = base64.b64encode(_f.read()).decode()
 except OSError:
+    logging.getLogger(__name__).warning("share-card logo asset missing at %s", _LOGO_PATH)
     _LOGO_B64 = ""
 
 

@@ -9,6 +9,10 @@ import sys
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Let tests import flask_app without a persisted secret key — an ephemeral
+# one is generated per run (see flask_app.py).
+os.environ.setdefault('FLASK_DEV_SECRET_KEY', '1')
+
 
 @pytest.fixture(autouse=True)
 def mock_env_vars(monkeypatch):

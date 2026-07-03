@@ -4,6 +4,7 @@ AI-powered transfer suggestions personalized by Manager DNA archetype
 """
 import os
 import time
+import logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime
@@ -11,6 +12,8 @@ from datetime import datetime
 from services.fpl_data import get_fpl_service
 from services.manager_dna import get_dna_service
 from services.season import get_current_season
+
+logger = logging.getLogger(__name__)
 from scripts.fpl_api_client import FPLAPIClient
 
 
@@ -183,6 +186,7 @@ class TransferRecommendationService:
                     auth_client.logged_in = True
                     picks_data = auth_client.get_my_team(team_id)
                 except Exception:
+                    logger.warning("authenticated my-team fetch failed; using public picks", exc_info=True)
                     picks_data = None
 
             # Fall back to public API with pending-picks logic
@@ -235,7 +239,7 @@ class TransferRecommendationService:
                         penalty_takers[name.lower()] = priority
                 conn_pk.close()
             except Exception:
-                pass
+                logger.warning("penalty takers lookup failed", exc_info=True)
 
             # Load player probability distributions (player_id → dist dict)
             prob_distributions = {}
@@ -243,7 +247,7 @@ class TransferRecommendationService:
                 from services.player_probability import get_all_distributions
                 prob_distributions = get_all_distributions()
             except Exception:
-                pass
+                logger.warning("player probability distributions unavailable", exc_info=True)
 
             # Get DNA archetype for personalization
             archetype = None
@@ -286,7 +290,7 @@ class TransferRecommendationService:
                         if risk.get('warning'):
                             candidate.news = (risk['warning'] + ' ' + candidate.news).strip()
                 except Exception:
-                    pass
+                    logger.warning("knee-jerk risk check failed", exc_info=True)
 
             # Find IN candidates by position
             in_candidates_by_position = {}
@@ -337,7 +341,8 @@ class TransferRecommendationService:
                                 filtered.append(candidate)
                         in_candidates_by_position[pos] = sorted(filtered, key=lambda x: x.score, reverse=True)
             except Exception:
-                pass  # signals unavailable — carry on unchanged
+                # signals unavailable — carry on unchanged
+                logger.warning("press-conference signals unavailable for transfer candidates", exc_info=True)
 
             # Create transfer pairs
             recommended_pairs = self._create_transfer_pairs(

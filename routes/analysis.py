@@ -1,10 +1,13 @@
 """
 Analysis routes - Discovery, Comparison, Player Research
 """
+import logging
 from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
 from services.prediction_feedback import get_fdr_multiplier
 from scripts.fpl_api_client import FPLAPIClient
+
+logger = logging.getLogger(__name__)
 
 analysis_bp = Blueprint('analysis', __name__, url_prefix='/analysis')
 
@@ -43,6 +46,7 @@ def get_player_id_map():
                 name_to_id[full_name] = player_id
         return name_to_id
     except Exception:
+        logger.warning("player id map build failed", exc_info=True)
         return {}
 
 def cached_data(key, fetch_func):

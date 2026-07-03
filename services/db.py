@@ -39,6 +39,15 @@ def execute(query: str, params=None) -> list:
                 return [dict(zip(cols, row)) for row in cur.fetchall()]
             return []
     finally:
+        # psycopg2 opens a transaction on the first statement, even for a
+        # SELECT. End it before the connection re-enters the pool: a failed
+        # query would otherwise hand the next borrower an aborted transaction
+        # ("current transaction is aborted"), and a successful read would sit
+        # idle-in-transaction.
+        try:
+            conn.rollback()
+        except Exception:
+            logger.exception("rollback before returning connection to pool failed")
         p.putconn(conn)
 
 

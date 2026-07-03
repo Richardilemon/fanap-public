@@ -1802,5 +1802,7 @@ def fpl_status():
             return jsonify({'connected': True})
         raise ValueError('Empty response')
     except Exception:
+        # Normal when the stored JWT expires — info, not a fault.
+        logger.info("FPL auth check failed; marking session auth_expired", exc_info=True)
         session['fpl_auth_failed'] = True
         return jsonify({'connected': False, 'reason': 'auth_expired'})

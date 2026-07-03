@@ -33,7 +33,7 @@ def gw1_squad():
         try:
             fdr_matrix = get_fpl_service().get_fixture_difficulty_matrix(5)
         except Exception:
-            pass
+            logger.warning("FDR matrix unavailable for squad builder", exc_info=True)
 
         pool = build_player_pool(bootstrap, fdr_matrix)
         squad = optimise_gw1_squad(pool, budget=100.0, mode=mode)

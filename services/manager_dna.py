@@ -1391,6 +1391,7 @@ Reaction Patterns:
                     try:
                         d[field] = json.loads(val)
                     except Exception:
+                        logger.warning("corrupt %s JSON in decision row", field, exc_info=True)
                         d[field] = []
                 elif val is None:
                     d[field] = []
@@ -1487,6 +1488,7 @@ Reaction Patterns:
                 try:
                     t_in = json.loads(t_in)
                 except Exception:
+                    logger.warning("corrupt transfers_in JSON in decision row", exc_info=True)
                     t_in = []
             if not t_in:
                 continue

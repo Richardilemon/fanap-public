@@ -664,6 +664,12 @@ class CaptainScoreService:
                     )
                 conn.commit()
             finally:
+                # End any open (possibly aborted) transaction before the
+                # connection re-enters the shared pool.
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
                 pool.putconn(conn)
         except Exception as e:
             logger.warning(f'[captain_score] shadow log insert failed: {e}')
@@ -690,6 +696,12 @@ class CaptainScoreService:
                     )
                 conn.commit()
             finally:
+                # End any open (possibly aborted) transaction before the
+                # connection re-enters the shared pool.
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
                 pool.putconn(conn)
         except Exception as e:
             logger.warning(f'[captain_score] shadow log batch failed: {e}')

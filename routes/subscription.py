@@ -345,6 +345,7 @@ def polar_webhook():
     try:
         event = json.loads(payload)
     except json.JSONDecodeError:
+        logger.warning("Polar webhook: signature valid but body is not JSON", exc_info=True)
         abort(400)
 
     event_type = event.get('type', '')
@@ -492,6 +493,7 @@ def nowpayments_webhook():
     try:
         data = json.loads(payload)
     except json.JSONDecodeError:
+        logger.warning("NOWPayments IPN: signature valid but body is not JSON", exc_info=True)
         abort(400)
 
     payment_status = data.get('payment_status')

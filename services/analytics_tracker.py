@@ -90,6 +90,8 @@ class AnalyticsTracker:
                     _geo_cache[ip_hash] = code
                 return code
         except Exception:
+            # Geo API timeouts are routine — debug, not warning, to avoid noise.
+            logger.debug("geo lookup failed", exc_info=True)
             with _geo_lock:
                 _geo_cache[ip_hash] = None
             return None

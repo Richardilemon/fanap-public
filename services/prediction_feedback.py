@@ -377,6 +377,7 @@ class PredictionFeedbackService:
                 try:
                     cr = _json.loads(cr)
                 except Exception:
+                    logger.warning("corrupt captain_results JSON in accuracy row", exc_info=True)
                     cr = []
             if not cr:
                 continue

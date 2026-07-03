@@ -245,6 +245,11 @@ def _try_compute(fn, user_id, gw):
         fn(user_id, gw)
         return True
     except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "insight compute %s failed for user %s GW %s",
+            getattr(fn, '__name__', fn), user_id, gw, exc_info=True,
+        )
         return False
 
 

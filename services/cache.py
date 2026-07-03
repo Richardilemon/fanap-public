@@ -4,7 +4,10 @@ Shared cache module — Redis primary with in-memory fallback.
 import os
 import json
 import time
+import logging
 import threading
+
+logger = logging.getLogger(__name__)
 
 _redis_client = None
 _redis_failed = False  # stop retrying if Redis is unavailable
@@ -28,6 +31,7 @@ def _get_redis():
             )
             _redis_client.ping()  # test connection
         except Exception:
+            logger.warning("Redis unavailable; using in-memory cache fallback", exc_info=True)
             _redis_client = None
             _redis_failed = True
     return _redis_client
@@ -45,7 +49,8 @@ def cached(key: str, fetch_func, ttl: int = 300):
             r.setex(key, ttl, json.dumps(data, default=str))
             return data
         except Exception:
-            pass  # fall through to in-memory
+            # fall through to in-memory
+            logger.warning("Redis cache read/write failed for key %s", key, exc_info=True)
 
     with _lock:
         now = time.time()
@@ -65,7 +70,7 @@ def invalidate(*keys: str):
             try:
                 r.delete(key)
             except Exception:
-                pass
+                logger.warning("Redis delete failed for key %s", key, exc_info=True)
         with _lock:
             _fallback.pop(key, None)
             _fallback_times.pop(key, None)
@@ -80,7 +85,7 @@ def invalidate_prefix(prefix: str):
             if ks:
                 r.delete(*ks)
         except Exception:
-            pass
+            logger.warning("Redis prefix invalidation failed for %s", prefix, exc_info=True)
     with _lock:
         for k in list(_fallback.keys()):
             if k.startswith(prefix):

@@ -134,6 +134,14 @@ class FPLDataService:
 
     def return_connection(self, conn):
         """Return a connection to the pool"""
+        # End the transaction psycopg2 implicitly opened on the first
+        # statement. A failed query would otherwise poison the pooled
+        # connection ("current transaction is aborted" for the next
+        # borrower); a successful read would sit idle-in-transaction.
+        try:
+            conn.rollback()
+        except Exception:
+            logger.warning("rollback before pool return failed", exc_info=True)
         self._pool.putconn(conn)
 
     def execute_query(self, query, params=None, retry=True):

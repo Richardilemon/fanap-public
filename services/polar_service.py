@@ -162,6 +162,7 @@ class PolarService:
         try:
             ts = int(timestamp)
         except (TypeError, ValueError):
+            logger.warning("Polar webhook rejected: invalid timestamp header")
             return False
         if abs(time.time() - ts) > WEBHOOK_TOLERANCE_SECONDS:
             return False
@@ -173,6 +174,8 @@ class PolarService:
         try:
             key = base64.b64decode(secret)
         except Exception:
+            # Misconfiguration — no webhook will ever verify with a bad secret.
+            logger.error("POLAR_WEBHOOK_SECRET is not valid base64; rejecting webhook")
             return False
 
         signed_payload = f"{msg_id}.{timestamp}.".encode('utf-8') + payload_bytes

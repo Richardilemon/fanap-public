@@ -1,6 +1,7 @@
 """
 Transfer Market routes - player analysis and transfer suggestions
 """
+import logging
 from flask import Blueprint, render_template, request, session
 from services.fpl_data import get_fpl_service
 from services.prediction_feedback import get_fdr_multiplier
@@ -10,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 from services.cache import cached as _shared_cached
 from services.jwt_store import retrieve as _jwt_retrieve
 from services.subscription_service import premium_required
+
+logger = logging.getLogger(__name__)
 
 transfers_bp = Blueprint('transfers', __name__)
 
@@ -46,6 +49,7 @@ def get_player_id_map():
                 name_to_id[full_name] = player_id
         return name_to_id
     except Exception:
+        logger.warning("player id map build failed", exc_info=True)
         return {}
 
 def cached_data(key, fetch_func):
@@ -72,6 +76,7 @@ def _fetch_penalty_takers() -> list:
         conn.close()
         return [{'team': t, 'player': p, 'confidence': c} for t, p, c in rows]
     except Exception:
+        logger.warning("penalty takers lookup failed", exc_info=True)
         return []
 
 
@@ -529,6 +534,7 @@ def transfer_results_partial():
             mispriced_player_ids = mp_svc.get_mispriced_player_ids(current_gw, get_current_season())
             players = mp_svc.get_mispriced_players(current_gw, get_current_season(), limit=15)
         except Exception:
+            logger.warning("mispriced players fetch failed", exc_info=True)
             players = []
     else:
         cache_key = f'top_players_30_{position}'
@@ -538,7 +544,7 @@ def transfer_results_partial():
             current_gw = cached_data('current_gw', lambda: service.get_current_gameweek())
             mispriced_player_ids = get_mispricing_service().get_mispriced_player_ids(current_gw, get_current_season())
         except Exception:
-            pass
+            logger.warning("mispriced player ids fetch failed", exc_info=True)
 
     # Build player data with fixtures + predictions
     name_to_id = get_player_id_map()

@@ -3,7 +3,10 @@ FPL Analytics Engine - Smart comparison algorithms
 No LangChain, just clean Python logic + database queries
 AI only used for natural language synthesis when needed
 """
+import logging
 from typing import Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 from dataclasses import dataclass
 from enum import Enum
 import os
@@ -194,6 +197,7 @@ class FPLAnalytics:
                         'opponent': fix.get('opponent', '?')
                     }
         except Exception:
+            logger.warning("team FDR context failed", exc_info=True)
             team_fdr = {}
 
         predictions = []

@@ -273,7 +273,7 @@ def _build_global_fpl_context() -> str:
         if dgw_teams:
             context_parts.append(f"Teams with Double Gameweek upcoming: {', '.join(dgw_teams)} (players from these teams play 2 matches in one GW)")
     except Exception:
-        pass
+        logger.warning("DGW context enrichment failed", exc_info=True)
 
     # Penalty takers
     try:
@@ -310,7 +310,7 @@ def _build_global_fpl_context() -> str:
             try:
                 _bootstrap_prob = cached_data('bootstrap', lambda: get_fpl_client().get_bootstrap_static())
             except Exception:
-                pass
+                logger.warning("bootstrap fetch failed for probability context", exc_info=True)
             if _bootstrap_prob:
                 _elements = _bootstrap_prob.get('elements', [])
                 _teams_map = {t['id']: t.get('short_name', '???') for t in _bootstrap_prob.get('teams', [])}
@@ -838,7 +838,7 @@ def _format_player_card(player_id: int) -> str:
             if tinfo:
                 lines.append(f"- Next: {_format_fixtures_context(tinfo.get('fixtures', []))}")
         except Exception:
-            pass
+            logger.warning("fixtures context failed for player card", exc_info=True)
 
         try:
             from services.player_probability import get_player_distribution
@@ -847,7 +847,7 @@ def _format_player_card(player_id: int) -> str:
                 haul = f", haul chance: {d['p_haul'] * 100:.0f}%" if d.get('p_haul') is not None else ""
                 lines.append(f"- Last-10 GW avg: {d['mean']:.1f} pts{haul}")
         except Exception:
-            pass
+            logger.warning("player distribution lookup failed for player card", exc_info=True)
 
         lines.append("\n*Stats from the Fanap database. Ask a follow-up for captaincy or transfer advice.*")
         return "\n".join(lines)
@@ -1039,6 +1039,7 @@ def get_knowledge_context(query_type: str) -> str:
         entries = '\n'.join(f'- **{title}**: {content}' for title, content in rows)
         return f"\n--- FPL KNOWLEDGE ---\n{entries}\n--- END KNOWLEDGE ---"
     except Exception:
+        logger.warning("FPL knowledge lookup failed", exc_info=True)
         return ''
 
 
@@ -1069,7 +1070,7 @@ def generate_ai_response(user_message: str, conversation_history: list) -> str:
         if is_offseason(_bs or {}):
             return _offseason_message()
     except Exception:
-        pass
+        logger.warning("offseason check failed; continuing with AI response", exc_info=True)
 
     # Step 3: Need AI - build minimal context
     fpl_context = get_fpl_context()
@@ -1328,7 +1329,8 @@ def scout_chat():
             sub_svc.record_scout_usage(session_fp, session.get('user_id'))
             scout_remaining = max(0, scout_remaining - 1)
     except Exception:
-        pass
+        # Quota not recorded — free users get extra Scout messages if this fails.
+        logger.exception("failed to record scout usage")
 
     # Update history
     history.append({'role': 'user', 'content': user_message})
@@ -1373,7 +1375,7 @@ def player_probability(player_id: int):
                 if player_data:
                     web_name = player_data.get('web_name')
         except Exception:
-            pass
+            logger.warning("web_name lookup failed for player %s", player_id, exc_info=True)
 
         response = {'player_id': player_id}
         if web_name:
@@ -1381,4 +1383,5 @@ def player_probability(player_id: int):
         response.update({k: v for k, v in dist.items() if k != 'points_array'})
         return jsonify(response)
     except Exception as e:
+        logger.exception("player distribution endpoint failed")
         return jsonify({'error': str(e)}), 500

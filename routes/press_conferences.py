@@ -1,9 +1,12 @@
 import os
+import logging
 import psycopg2
 from flask import Blueprint, render_template, request, session, redirect, url_for
 from services.press_conferences import get_press_conference_service
 from services.subscription_service import premium_required
 from scripts.utils.infer_season import infer_season
+
+logger = logging.getLogger(__name__)
 
 press_conferences_bp = Blueprint('press_conferences', __name__)
 
@@ -19,6 +22,7 @@ def _get_current_gw(season):
         conn.close()
         return row[0] if row and row[0] else 30
     except Exception:
+        logger.warning("current GW lookup failed for press conferences; defaulting to 30", exc_info=True)
         return 30
 
 
@@ -36,6 +40,7 @@ def _get_active_player_names() -> list:
             if (e.get('minutes') or 0) >= 450
         )
     except Exception:
+        logger.warning("active player names fetch failed; filter shows all", exc_info=True)
         return []
 
 
@@ -85,7 +90,7 @@ def press_conferences():
         source_counts = {row[0]: row[1] for row in cur.fetchall()}
         conn.close()
     except Exception:
-        pass
+        logger.warning("press-conference source counts failed", exc_info=True)
 
     return render_template(
         'press_conferences.html',

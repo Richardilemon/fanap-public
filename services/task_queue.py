@@ -27,6 +27,8 @@ def submit(fn: Callable, *args, **kwargs) -> str:
                 _tasks[task_id]['result'] = result
                 _tasks[task_id]['status'] = 'done'
         except Exception as e:
+            import logging
+            logging.getLogger(__name__).exception("background task %s failed", task_id)
             with _task_lock:
                 _tasks[task_id]['status'] = 'error'
                 _tasks[task_id]['error'] = str(e)

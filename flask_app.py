@@ -4,10 +4,13 @@ FPL Analytics Dashboard
 """
 import os
 import time
+import logging
 from flask import Flask, render_template, redirect, url_for, g, request, session
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 # Create Flask app
 app = Flask(__name__)
@@ -190,7 +193,8 @@ def _analytics_track(response):
             utm_campaign=request.args.get('utm_campaign'),
         )
     except Exception:
-        pass  # Analytics must never break the app
+        # Analytics must never break the app
+        logger.warning("analytics page-view tracking failed", exc_info=True)
 
     return response
 
@@ -207,6 +211,7 @@ def index():
         if not accuracy_summary or not accuracy_summary.get('sample_size'):
             accuracy_summary = None
     except Exception:
+        logger.warning("landing accuracy summary unavailable", exc_info=True)
         accuracy_summary = None
 
     # Off-season kickoff countdown target (no FPL "next GW" deadline exists during
@@ -215,6 +220,7 @@ def index():
         from services.season import get_season_kickoff_iso
         kickoff_iso = get_season_kickoff_iso()
     except Exception:
+        logger.warning("season kickoff countdown unavailable", exc_info=True)
         kickoff_iso = None
 
     # Absolute URLs for social/OG share cards. Prefer the canonical host so shares
@@ -288,6 +294,7 @@ def dashboard():
                     })
     except Exception:
         # Fallback to database if API fails
+        logger.warning("live top-performers fetch failed; falling back to DB", exc_info=True)
         top_performers = service.get_top_gw_performers(current_gw, limit=4) or []
 
     # Get upcoming fixtures
@@ -309,7 +316,7 @@ def dashboard():
             player['player_id'] = name_to_id.get(player_name)
             player['in_watchlist'] = player.get('player_id') in user_watchlist
     except Exception:
-        pass
+        logger.warning("watchlist status enrichment failed", exc_info=True)
 
     # Initialize user-specific data
     summary = None
@@ -326,7 +333,7 @@ def dashboard():
                 from services.computed_insights import get_insight
                 profile = get_insight(user_id, current_gw, 'dna')
             except Exception:
-                pass
+                logger.warning("precomputed DNA insight lookup failed; using live computation", exc_info=True)
             if not profile:
                 from services.manager_dna import get_dna_service
                 profile = get_dna_service().get_profile(user_id)
@@ -342,7 +349,7 @@ def dashboard():
                     confidence = 0.0
                 dna_archetype = {**display, 'confidence': confidence}
         except Exception:
-            pass
+            logger.warning("manager DNA archetype unavailable for dashboard", exc_info=True)
 
     # Public track record — last-N scored predictions (trust/credibility strip).
     # Hidden in the template when None/empty.
@@ -354,6 +361,7 @@ def dashboard():
         if not accuracy_summary or not accuracy_summary.get('sample_size'):
             accuracy_summary = None
     except Exception:
+        logger.warning("dashboard accuracy summary unavailable", exc_info=True)
         accuracy_summary = None
 
     # If team is connected, get user data
@@ -421,7 +429,7 @@ def dashboard():
                                 'is_falling': net_transfers < -50000,
                             })
         except Exception:
-            pass
+            logger.warning("dashboard user team data (summary/leagues/watchlist) failed", exc_info=True)
 
     return render_template(
         'dashboard.html',
@@ -485,7 +493,7 @@ def _get_cached_gw_context():
                                             e.get('is_next') for e in bootstrap.get('events', [])
                                         )
                                 except Exception:
-                                    pass
+                                    logger.warning("deadline parse failed for GW %s", current_gw, exc_info=True)
                     if event.get('is_next'):
                         next_gw = event['id']
                         deadline_str = event.get('deadline_time')
@@ -504,8 +512,8 @@ def _get_cached_gw_context():
                                     deadline_countdown = f"{hours}h {minutes}m"
                                 else:
                                     deadline_countdown = f"{minutes}m"
-        except Exception as e:
-            print(f"Error getting gameweek status: {e}")
+        except Exception:
+            logger.warning("gameweek status fetch failed", exc_info=True)
 
         return {
             'current_gameweek': current_gw,
@@ -540,7 +548,7 @@ def inject_globals():
                 manager_name = f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}".strip()
                 team_name = team_info.get('name', '')
         except Exception:
-            pass
+            logger.warning("team info lookup failed for navbar context", exc_info=True)
 
     # Subscription status
     user_subscription = None
@@ -558,7 +566,8 @@ def inject_globals():
             if user_subscription and user_subscription.get('plan') == 'free_trial':
                 trial_days_remaining = sub_svc.get_trial_days_remaining(user_id)
     except Exception:
-        pass
+        # Premium gating silently degrades to free tier if this fails — log it.
+        logger.exception("subscription status lookup failed for user %s", user_id)
 
     # Experience level (for progressive stats + adaptive Scout)
     experience_level = session.get('experience_level', 'intermediate')
@@ -570,7 +579,7 @@ def inject_globals():
         onboarding_svc = get_onboarding_service()
         show_resume_banner = (onboarding_svc.needs_onboarding_redirect(user_id, session) == "resume")
     except Exception:
-        pass
+        logger.warning("onboarding resume-banner check failed", exc_info=True)
 
     # Tooltip definitions (serialised for window.FANAP_TIPS)
     import json as _json
@@ -578,6 +587,7 @@ def inject_globals():
         from services.learning_content import TOOLTIP_DEFINITIONS
         tooltip_json = _json.dumps(TOOLTIP_DEFINITIONS)
     except Exception:
+        logger.warning("tooltip definitions unavailable", exc_info=True)
         tooltip_json = '{}'
 
     context.update({

@@ -52,6 +52,7 @@ def save_settings():
             svc = get_onboarding_service()
             svc.set_experience_level(session.get('user_id'), session, level)
         except Exception:
+            logger.warning("experience level DB persist failed; kept in session only", exc_info=True)
             session['experience_level'] = level
 
     flash('Settings saved successfully', 'success')

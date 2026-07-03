@@ -90,7 +90,7 @@ def _build_payload(ctype: str):
             bs = FPLAPIClient().get_bootstrap_static() or {}
             names = {p['id']: p.get('web_name', str(p['id'])) for p in bs.get('elements', [])}
         except Exception:
-            pass
+            logger.warning("bootstrap name lookup failed for captain-duel card", exc_info=True)
         a_name, b_name = names.get(p1, str(p1)), names.get(p2, str(p2))
         a_win, b_win = sim['p_a_wins'] * 100, sim['p_b_wins'] * 100
         a_is_winner = a_win >= b_win

@@ -190,6 +190,7 @@ def get_top_captaincy_options(players, fixture_lookup, team_lookup):
                 c['p_10plus'] = dist['p_10plus'] if dist else None
                 c['consistency'] = dist['consistency'] if dist else None
     except Exception:
+        logger.warning("probability enrichment failed for captain candidates", exc_info=True)
         for c in top:
             c.setdefault('p_10plus', None)
             c.setdefault('consistency', None)
