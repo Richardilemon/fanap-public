@@ -233,8 +233,8 @@ def player_research():
                 if player_id:
                     watchlist = session.get('watchlist', [])
                     in_watchlist = player_id in watchlist
-        except Exception as e:
-            print(f"Error checking watchlist: {e}")
+        except Exception:
+            logger.warning("watchlist check failed", exc_info=True)
 
     return render_template(
         'analysis3.html',

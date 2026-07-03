@@ -149,7 +149,7 @@ def search_player_transfers(query: str) -> dict:
             }
         }
     except Exception as e:
-        print(f"[PERF] Player search error: {e}")
+        logger.warning("player search failed", exc_info=True)
         return None
 
 
@@ -219,7 +219,7 @@ def transfers():
 
                 return risers, fallers
             except Exception as e:
-                print(f"[PERF] Transfer movers error: {e}")
+                logger.warning("transfer movers fetch failed", exc_info=True)
                 return [], []
 
         return cached_data('transfer_movers', get_transfer_movers)
@@ -372,7 +372,7 @@ def api_transfer_dna():
         transfer_dna = dna_service.analyze_transfer_outcomes(team_id)
         return render_template('partials/transfer_dna.html', transfer_dna=transfer_dna)
     except Exception as e:
-        print(f"[PERF] Transfer DNA API error: {e}")
+        logger.warning("transfer DNA partial failed", exc_info=True)
         return '', 204
 
 
@@ -405,7 +405,7 @@ def api_anti_template():
         anti_template = herd_service.get_anti_template_analysis(user_player_ids, current_gw)
         return render_template('partials/anti_template.html', anti_template=anti_template)
     except Exception as e:
-        print(f"[PERF] Anti-template API error: {e}")
+        logger.warning("anti-template partial failed", exc_info=True)
         return '', 204
 
 
@@ -422,7 +422,7 @@ def api_timing_intel():
         timing_intel = dna_service.analyze_transfer_timing_intelligence(team_id)
         return render_template('partials/timing_intel.html', timing_intel=timing_intel)
     except Exception as e:
-        print(f"[PERF] Timing intel API error: {e}")
+        logger.warning("timing intel partial failed", exc_info=True)
         return '', 204
 
 
@@ -457,7 +457,7 @@ def transfer_recommendations():
             if dna_profile:
                 dna_archetype = dna_profile.get('manager_archetype')
         except Exception as e:
-            print(f"[PERF] DNA profile fetch error: {e}")
+            logger.warning("DNA profile fetch failed", exc_info=True)
 
     # Get recommendations
     rec_service = get_recommendation_service()

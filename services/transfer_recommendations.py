@@ -378,10 +378,9 @@ class TransferRecommendationService:
 
             return recommendation
 
-        except Exception as e:
-            print(f"[ERROR] Transfer recommendations failed: {e}")
-            import traceback
-            traceback.print_exc()
+        except Exception:
+            # Whole feature fails for the user — error, not warning.
+            logger.exception("transfer recommendations failed")
             return None
 
     def _analyze_squad_for_outs(

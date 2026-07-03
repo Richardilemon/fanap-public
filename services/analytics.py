@@ -753,8 +753,8 @@ Be direct. No fluff. Focus on the ONE most important decision."""
 
         return response.content[0].text
 
-    except Exception as e:
-        print(f"AI synthesis error: {e}")
+    except Exception:
+        logger.warning("AI synthesis failed", exc_info=True)
         return None
 
 
