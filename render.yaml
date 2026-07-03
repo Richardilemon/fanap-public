@@ -49,7 +49,7 @@ services:
     name: fanap-player-sync
     runtime: python
     schedule: "0 */6 * * *"
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.lock
     startCommand: python scripts/sync_players.py
     envVars:
       - key: PYTHON_VERSION
@@ -62,7 +62,7 @@ services:
     name: fanap-press-conference-signals
     runtime: python
     schedule: "0 7 * * 5"
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.lock
     startCommand: python scrape_press_conferences.py
     envVars:
       - key: PYTHON_VERSION
@@ -80,7 +80,7 @@ services:
     name: fanap-prediction-snapshot
     runtime: python
     schedule: "0 9 * * 5"
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.lock
     startCommand: python snapshot_predictions.py
     envVars:
       - key: PYTHON_VERSION
@@ -93,7 +93,7 @@ services:
     name: fanap-prediction-scoring
     runtime: python
     schedule: "0 6 * * 2"
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.lock
     startCommand: python score_predictions.py
     envVars:
       - key: PYTHON_VERSION
@@ -106,7 +106,7 @@ services:
     name: fanap-referrer-alert
     runtime: python
     schedule: "0 8 * * *"
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.lock
     startCommand: python scripts/referrer_alert.py
     envVars:
       - key: PYTHON_VERSION

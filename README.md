@@ -47,9 +47,17 @@ Grouped by area; tier indicates what's gated behind Premium today.
 
 ```bash
 cd fanap
-pip install -r requirements.txt
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.lock -r requirements-dev.txt
 cp .env.example .env
 # Fill in your values in .env
+```
+
+Deploys install from `requirements.lock` (pinned). After editing
+`requirements.txt`, regenerate it with:
+
+```bash
+uv pip compile --universal --python-version 3.12 requirements.txt -o requirements.lock
 ```
 
 ### Environment Variables

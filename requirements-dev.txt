@@ -1,0 +1,8 @@
+# Local development and research tooling — never installed on Render.
+#   .venv/bin/pip install -r requirements.lock -r requirements-dev.txt
+-r requirements.lock
+
+pytest>=8.0.0
+
+# scripts/research/ backtests only
+pandas>=2.0.0
