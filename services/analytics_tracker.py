@@ -7,6 +7,7 @@ import os
 import hashlib
 import logging
 import threading
+from collections import deque
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
@@ -22,6 +23,13 @@ logger = logging.getLogger(__name__)
 _geo_cache: Dict[str, Optional[str]] = {}
 _geo_lock = threading.Lock()
 
+# Page-view buffer (F-15): requests enqueue, a daemon thread flushes every
+# FLUSH_INTERVAL seconds. Bounded so a request flood drops oldest analytics
+# events instead of stacking DB connections. Worst case at restart: the last
+# few seconds of events are lost — acceptable for analytics.
+_EVENT_BUFFER_MAX = 500
+_FLUSH_INTERVAL_SEC = 10
+
 
 class AnalyticsTracker:
 
@@ -29,6 +37,9 @@ class AnalyticsTracker:
         self.database_url = os.getenv("DATABASE_URL")
         if not self.database_url:
             raise ValueError("DATABASE_URL not found in environment")
+        self._buffer = deque(maxlen=_EVENT_BUFFER_MAX)
+        self._buffer_lock = threading.Lock()
+        self._flusher_started = False
 
     # ------------------------------------------------------------------
     # DB helpers (same pattern as subscription_service.py)
@@ -145,27 +156,87 @@ class AnalyticsTracker:
         utm_medium: str = None,
         utm_campaign: str = None,
     ):
-        ip_hash = self.hash_ip(ip)
-        country_code = self.lookup_country(ip, ip_hash)
+        """Enqueue a page view; the background flusher writes it to the DB.
 
-        # Fallback: infer from Accept-Language header
-        if not country_code and accept_language:
-            country_code = self.country_from_accept_language(accept_language)
+        Nothing here may block: no DB work, no geo HTTP call (that happens
+        at flush time, off the request path).
+        """
+        self._buffer.append({
+            'session_id': session_id,
+            'user_id': user_id,
+            'path': path,
+            'referrer': referrer,
+            'ip': ip,
+            'user_agent': user_agent,
+            'is_authenticated': is_authenticated,
+            'response_time_ms': response_time_ms,
+            'accept_language': accept_language,
+            'utm_source': utm_source,
+            'utm_medium': utm_medium,
+            'utm_campaign': utm_campaign,
+        })
+        self._ensure_flusher()
 
-        self.execute_write(
-            """
-            INSERT INTO page_views
-                (session_id, user_id, path, referrer, ip_hash, country_code,
-                 user_agent, is_authenticated, response_time_ms,
-                 utm_source, utm_medium, utm_campaign)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            (
-                session_id, user_id, path, referrer, ip_hash, country_code,
-                user_agent, is_authenticated, response_time_ms,
-                utm_source, utm_medium, utm_campaign,
-            ),
-        )
+    def _ensure_flusher(self):
+        if self._flusher_started:
+            return
+        with self._buffer_lock:
+            if self._flusher_started:
+                return
+            self._flusher_started = True
+
+            def _run():
+                import time as _time
+                while True:
+                    _time.sleep(_FLUSH_INTERVAL_SEC)
+                    try:
+                        self.flush()
+                    except Exception:
+                        logger.warning("analytics flush failed", exc_info=True)
+
+            threading.Thread(target=_run, daemon=True, name="analytics-flusher").start()
+
+    def flush(self):
+        """Drain the buffer and batch-write to the DB (called off-request)."""
+        events = []
+        while True:
+            try:
+                events.append(self._buffer.popleft())
+            except IndexError:
+                break
+        if not events:
+            return
+        for e in events:
+            ip = e.pop('ip', '') or ''
+            e['ip_hash'] = self.hash_ip(ip)
+            country = self.lookup_country(ip, e['ip_hash'])
+            accept_language = e.pop('accept_language', None)
+            if not country and accept_language:
+                country = self.country_from_accept_language(accept_language)
+            e['country_code'] = country
+        self._write_events(events)
+
+    def _write_events(self, events: List[Dict]):
+        """Batch INSERT on one connection."""
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.executemany(
+                """
+                INSERT INTO page_views
+                    (session_id, user_id, path, referrer, ip_hash, country_code,
+                     user_agent, is_authenticated, response_time_ms,
+                     utm_source, utm_medium, utm_campaign)
+                VALUES (%(session_id)s, %(user_id)s, %(path)s, %(referrer)s,
+                        %(ip_hash)s, %(country_code)s, %(user_agent)s,
+                        %(is_authenticated)s, %(response_time_ms)s,
+                        %(utm_source)s, %(utm_medium)s, %(utm_campaign)s)
+                """,
+                events,
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     # ------------------------------------------------------------------
     # Dashboard query methods
@@ -178,7 +249,7 @@ class AnalyticsTracker:
                    COUNT(DISTINCT session_id) AS uniques,
                    COUNT(*) AS views
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
             GROUP BY day ORDER BY day
             """,
             (days,),
@@ -191,7 +262,7 @@ class AnalyticsTracker:
                    COUNT(*) AS views,
                    COUNT(DISTINCT session_id) AS uniques
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
             GROUP BY path ORDER BY views DESC LIMIT %s
             """,
             (days, limit),
@@ -207,7 +278,7 @@ class AnalyticsTracker:
                 END AS domain,
                 COUNT(*) AS hits
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
             GROUP BY domain ORDER BY hits DESC LIMIT %s
             """,
             (days, limit),
@@ -244,7 +315,7 @@ class AnalyticsTracker:
                 COUNT(DISTINCT session_id) AS total_sessions,
                 COUNT(DISTINCT CASE WHEN is_authenticated THEN session_id END) AS connected_sessions
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
             """,
             (days,),
         )
@@ -260,7 +331,7 @@ class AnalyticsTracker:
             SELECT country_code AS country,
                    COUNT(DISTINCT session_id) AS uniques
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
               AND country_code IS NOT NULL
             GROUP BY country_code ORDER BY uniques DESC LIMIT %s
             """,
@@ -274,7 +345,7 @@ class AnalyticsTracker:
             """
             SELECT utm_source AS value, COUNT(*) AS hits
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
               AND utm_source IS NOT NULL
             GROUP BY utm_source ORDER BY hits DESC LIMIT %s
             """, params,
@@ -283,7 +354,7 @@ class AnalyticsTracker:
             """
             SELECT utm_medium AS value, COUNT(*) AS hits
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
               AND utm_medium IS NOT NULL
             GROUP BY utm_medium ORDER BY hits DESC LIMIT %s
             """, params,
@@ -292,7 +363,7 @@ class AnalyticsTracker:
             """
             SELECT utm_campaign AS value, COUNT(*) AS hits
             FROM page_views
-            WHERE created_at >= NOW() - INTERVAL '%s days'
+            WHERE created_at >= NOW() - %s * INTERVAL '1 day'
               AND utm_campaign IS NOT NULL
             GROUP BY utm_campaign ORDER BY hits DESC LIMIT %s
             """, params,
@@ -301,7 +372,7 @@ class AnalyticsTracker:
 
     def get_total_views(self, days: int = 7) -> int:
         rows = self.execute_query(
-            "SELECT COUNT(*) AS cnt FROM page_views WHERE created_at >= NOW() - INTERVAL '%s days'",
+            "SELECT COUNT(*) AS cnt FROM page_views WHERE created_at >= NOW() - %s * INTERVAL '1 day'",
             (days,),
         )
         return rows[0]["cnt"] if rows else 0

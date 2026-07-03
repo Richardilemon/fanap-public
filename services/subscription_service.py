@@ -128,30 +128,53 @@ class SubscriptionService:
             flask_session['session_fingerprint'] = fp
         return fp
 
-    def check_scout_usage(self, session_id: str, user_id: int = None) -> Dict:
-        """Check how many scout messages remain today."""
+    def _scout_bucket_count(self, session_id: str, today) -> int:
+        rows = self.execute_query(
+            "SELECT COUNT(*) as cnt FROM scout_usage WHERE session_id = %s AND usage_date = %s",
+            (session_id, today),
+        )
+        return rows[0]['cnt'] if rows else 0
+
+    def check_scout_usage(self, session_id: str, user_id: int = None, alt_id: str = None) -> Dict:
+        """Check how many scout messages remain today.
+
+        Quota binds to the busiest of several buckets so clearing cookies
+        doesn't mint a fresh allowance: logged-in users count by user_id;
+        anonymous users count by max(session fingerprint, IP+UA hash).
+        """
         # Premium users get unlimited
         if user_id:
             if self.has_active_premium(user_id):
                 return {'remaining': 999, 'is_premium': True, 'used_today': 0}
 
         today = date.today()
-        query = """
-            SELECT COUNT(*) as cnt FROM scout_usage
-            WHERE session_id = %s AND usage_date = %s
-        """
-        rows = self.execute_query(query, (session_id, today))
-        used = rows[0]['cnt'] if rows else 0
+        if user_id:
+            rows = self.execute_query(
+                "SELECT COUNT(*) as cnt FROM scout_usage WHERE user_id = %s AND usage_date = %s",
+                (user_id, today),
+            )
+            used = rows[0]['cnt'] if rows else 0
+        else:
+            used = self._scout_bucket_count(session_id, today)
+            if alt_id:
+                used = max(used, self._scout_bucket_count(alt_id, today))
         remaining = max(0, FREE_SCOUT_DAILY_LIMIT - used)
         return {'remaining': remaining, 'is_premium': False, 'used_today': used}
 
-    def record_scout_usage(self, session_id: str, user_id: int = None):
-        """Record a scout message usage."""
+    def record_scout_usage(self, session_id: str, user_id: int = None, alt_id: str = None):
+        """Record a scout message usage.
+
+        Logged-in usage is one row (counted by user_id). Anonymous usage
+        writes the session bucket and, when available, the IP+UA bucket —
+        counting takes the max per bucket, never the sum.
+        """
         query = """
             INSERT INTO scout_usage (session_id, user_id, usage_date, used_at)
             VALUES (%s, %s, CURRENT_DATE, NOW())
         """
         self.execute_write(query, (session_id, user_id))
+        if alt_id and not user_id:
+            self.execute_write(query, (alt_id, None))
 
     # ------------------------------------------------------------------
     # EARLY ADOPTER

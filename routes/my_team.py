@@ -1441,7 +1441,7 @@ def connect():
                 response.set_cookie(
                     'remembered_team_id',
                     str(team_id),
-                    max_age=30*24*60*60,  # 30 days
+                    max_age=7*24*60*60,  # 7 days (F-17)
                     httponly=True,
                     secure=True,
                     samesite='Lax'
@@ -1577,17 +1577,25 @@ def watchlist_add_by_name():
         flash('Could not fetch player data', 'error')
         return redirect(request.referrer or url_for('my_team.my_team'))
 
-    # Find player by name (web_name or full name)
-    player_id = None
-    for p in bootstrap.get('elements', []):
+    # Find player by name (web_name or full name). Require a unique match —
+    # two players can share a web_name, and first-match-wins would silently
+    # add the wrong one (F-22).
+    matches = [
+        p for p in bootstrap.get('elements', [])
         if (p.get('web_name', '').lower() == player_name.lower() or
-            f"{p.get('first_name', '')} {p.get('second_name', '')}".lower() == player_name.lower()):
-            player_id = p['id']
-            break
+            f"{p.get('first_name', '')} {p.get('second_name', '')}".lower() == player_name.lower())
+    ]
 
-    if not player_id:
+    if not matches:
         flash(f'Player "{player_name}" not found', 'error')
         return redirect(request.referrer or url_for('my_team.my_team'))
+    if len(matches) > 1:
+        flash(
+            f'Multiple players match "{player_name}" — add from a player page instead.',
+            'error'
+        )
+        return redirect(request.referrer or url_for('my_team.my_team'))
+    player_id = matches[0]['id']
 
     # Add to watchlist
     watchlist = session.get('watchlist', [])
@@ -1712,6 +1720,18 @@ def api_team_score_by_id(team_id):
     Returns:
         JSON with score, breakdown, and insights
     """
+    # Cross-team scoring is compute-heavy and enumerable by sequential id —
+    # rate-limit per client to stop bulk scraping (F-12).
+    from services.rate_limit import enforce
+    allowed, retry_after = enforce(
+        'team_score_by_id', _client_ip(), [(10, 60), (60, 3600)]
+    )
+    if not allowed:
+        resp = jsonify({'error': 'Too many requests'})
+        resp.status_code = 429
+        resp.headers['Retry-After'] = str(max(retry_after, 1))
+        return resp
+
     horizon = request.args.get('horizon', 5, type=int)
     horizon = min(max(horizon, 3), 8)
 

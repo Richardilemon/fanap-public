@@ -101,6 +101,8 @@ def api_live_table():
     try:
         data = service.get_live_league_table()
         return jsonify(data)
-    except Exception as e:
-        logger.error('live-table error: %s', e)
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        import uuid
+        ref = uuid.uuid4().hex[:8]
+        logger.exception('live-table error (ref %s)', ref)
+        return jsonify({'error': f'Internal error (ref {ref})'}), 500

@@ -638,7 +638,8 @@ def fdr_border_filter(difficulty):
 def task_status(task_id):
     from flask import jsonify
     from services.task_queue import get_status
-    return jsonify(get_status(task_id))
+    # Tasks are owner-bound to the session fingerprint (F-23).
+    return jsonify(get_status(task_id, owner=session.get('session_fingerprint')))
 
 
 if __name__ == '__main__':

@@ -194,9 +194,11 @@ def captain_rankings_api():
             'shadow_mode': CAPTAIN_SCORE_SHADOW_MODE,
             'candidates': [s.to_dict() for s in scored[:limit]],
         })
-    except Exception as e:
-        logger.error(f'[captain] rankings error: {e}', exc_info=True)
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        import uuid
+        ref = uuid.uuid4().hex[:8]
+        logger.exception('[captain] rankings error (ref %s)', ref)
+        return jsonify({'error': f'Internal error (ref {ref})'}), 500
 
 
 @captain_bp.route('/api/captain-compare')
@@ -232,6 +234,8 @@ def captain_compare_api():
             result['p2_name'] = str(p2)
 
         return jsonify(result)
-    except Exception as e:
-        logger.error(f"[captain] Simulation error: {e}", exc_info=True)
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        import uuid
+        ref = uuid.uuid4().hex[:8]
+        logger.exception('[captain] simulation error (ref %s)', ref)
+        return jsonify({'error': f'Internal error (ref {ref})'}), 500
