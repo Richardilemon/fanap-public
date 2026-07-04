@@ -20,6 +20,11 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     expires_at TIMESTAMP WITH TIME ZONE,
     cancelled_at TIMESTAMP WITH TIME ZONE,
 
+    -- GW-anchored pass window (gw_pass only; NULL elsewhere).
+    -- access_starts_at NULL = access from purchase.
+    gw_pass_gameweek INTEGER,
+    access_starts_at TIMESTAMP WITH TIME ZONE,
+
     payment_provider VARCHAR(30),
     -- Note: column name is legacy; now stores the Polar subscription ID for
     -- card payments. Was previously used for Paystack, then LemonSqueezy.

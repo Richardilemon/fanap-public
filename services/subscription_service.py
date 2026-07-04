@@ -26,10 +26,18 @@ FREE_TRIAL_DAYS = 30
 
 PLAN_PRICES = {
     'free':             {'monthly': 0,   'yearly': 0},
-    'gw_pass':          {'once': 100},                      # $1.00 / 48h
+    'gw_pass':          {'once': 100},                      # $1.00 / one gameweek
     'premium_early':    {'monthly': 200, 'yearly': 2200},   # $2/mo, $22/yr
     'premium_regular':  {'monthly': 300, 'yearly': 2700},   # $3/mo, $27/yr
 }
+
+
+def _fetch_bootstrap():
+    """Cached FPL bootstrap for GW pass window resolution (module-level so
+    tests can monkeypatch it)."""
+    from services.cache import cached
+    from scripts.fpl_api_client import FPLAPIClient
+    return cached('bootstrap', lambda: FPLAPIClient().get_bootstrap_static(), ttl=300)
 
 PREMIUM_PLANS = ('premium_early', 'premium_regular', 'gw_pass', 'free_trial')
 # Premium plans that exclude the one-off GW Pass -- used to gate
@@ -88,7 +96,8 @@ class SubscriptionService:
         query = """
             SELECT id, plan, status, billing_cycle, price_cents, currency,
                    started_at, expires_at, cancelled_at, payment_provider,
-                   is_early_adopter, early_adopter_slot
+                   is_early_adopter, early_adopter_slot,
+                   access_starts_at, gw_pass_gameweek
             FROM subscriptions
             WHERE user_id = %s AND status IN ('active', 'past_due')
             ORDER BY created_at DESC
@@ -107,6 +116,10 @@ class SubscriptionService:
     def has_active_premium(self, user_id: int, allow_gw_pass: bool = True) -> bool:
         sub = self.get_user_subscription(user_id)
         if not sub:
+            return False
+        # A pass bound to a future gameweek isn't premium until its window opens.
+        starts = sub.get('access_starts_at')
+        if starts and starts > datetime.now(timezone.utc):
             return False
         allowed = PREMIUM_PLANS if allow_gw_pass else FULL_PREMIUM_PLANS
         return sub['plan'] in allowed and sub['status'] == 'active'
@@ -198,7 +211,10 @@ class SubscriptionService:
         payment_provider: str,
         billing_cycle: str = 'monthly',
         paystack_subscription_code: str = None,
-        paystack_customer_code: str = None
+        paystack_customer_code: str = None,
+        expires_at_override: datetime = None,
+        access_starts_at: datetime = None,
+        gw_pass_gameweek: int = None,
     ) -> Optional[int]:
         """Create a new subscription atomically. Returns subscription ID.
 
@@ -208,7 +224,9 @@ class SubscriptionService:
         past EARLY_ADOPTER_LIMIT.
         """
         now = datetime.now(timezone.utc)
-        if billing_cycle == 'monthly':
+        if expires_at_override is not None:
+            expires = expires_at_override
+        elif billing_cycle == 'monthly':
             expires = now + timedelta(days=30)
         elif billing_cycle == 'yearly':
             expires = now + timedelta(days=365)
@@ -254,13 +272,15 @@ class SubscriptionService:
                     user_id, plan, status, billing_cycle, price_cents, currency,
                     started_at, expires_at, payment_provider,
                     paystack_subscription_code, paystack_customer_code,
-                    is_early_adopter, early_adopter_slot
-                ) VALUES (%s, %s, 'active', %s, %s, 'USD', NOW(), %s, %s, %s, %s, %s, %s)
+                    is_early_adopter, early_adopter_slot,
+                    access_starts_at, gw_pass_gameweek
+                ) VALUES (%s, %s, 'active', %s, %s, 'USD', NOW(), %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
             """, (
                 user_id, plan, billing_cycle, price, expires, payment_provider,
                 paystack_subscription_code, paystack_customer_code,
-                is_early, slot
+                is_early, slot,
+                access_starts_at, gw_pass_gameweek
             ))
 
             sub_id = cursor.fetchone()[0]
@@ -272,13 +292,48 @@ class SubscriptionService:
         finally:
             conn.close()
 
-    def activate_gw_pass(self, user_id: int, payment_provider: str) -> Optional[int]:
-        """Activate a 48-hour gameweek pass."""
+    def activate_gw_pass(self, user_id: int, payment_provider: str,
+                         gameweek: int = None) -> Optional[int]:
+        """Activate a gameweek pass anchored to `gameweek` (default: next GW).
+
+        The access window runs from up to PASS_LEAD_DAYS before the chosen
+        GW's deadline until the following GW's deadline — so the pass always
+        covers a real gameweek regardless of when it was bought. Falls back
+        to the legacy 48h window only if no upcoming deadline can be resolved
+        (shouldn't happen: purchase is blocked off-season, but a webhook can
+        arrive after a state change).
+        """
+        from services.gw_pass import resolve_pass_gw, pass_window_for_gw
+
+        starts = None
+        expires = None
+        bound_gw = None
+        try:
+            bootstrap = _fetch_bootstrap()
+            bound_gw = resolve_pass_gw(bootstrap, gameweek)
+            if bound_gw is not None:
+                window = pass_window_for_gw(bootstrap, bound_gw)
+                if window:
+                    starts, expires = window
+        except Exception:
+            logger.exception("GW pass window resolution failed; using 48h fallback")
+
+        if expires is None:
+            bound_gw = None
+            expires = datetime.now(timezone.utc) + timedelta(hours=48)
+            logger.warning(
+                "GW pass for user %s activated without a resolvable gameweek "
+                "(requested gw=%s) — legacy 48h window applied", user_id, gameweek
+            )
+
         return self.create_subscription(
             user_id=user_id,
             plan='gw_pass',
             payment_provider=payment_provider,
-            billing_cycle='once'
+            billing_cycle='once',
+            expires_at_override=expires,
+            access_starts_at=starts,
+            gw_pass_gameweek=bound_gw,
         )
 
     def cancel_subscription(self, subscription_id: int):

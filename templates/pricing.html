@@ -203,22 +203,34 @@
                         <span class="material-symbols-outlined text-yellow-500">timer</span>
                         <h3 class="text-lg font-condensed font-bold uppercase text-yellow-500">GW Pass</h3>
                     </div>
-                    <p class="text-gray-500 text-sm">48-hour Premium access for crunch time</p>
+                    <p class="text-gray-500 text-sm">Premium access for one full gameweek</p>
                 </div>
 
                 <div class="mb-5">
                     <div class="flex items-baseline gap-1">
                         <span class="text-4xl font-bold text-white">$1</span>
-                        <span class="text-gray-500 text-sm">/48 hours</span>
+                        <span class="text-gray-500 text-sm">/gameweek</span>
                     </div>
-                    <p class="text-gray-500 text-xs mt-1">Perfect for deadline decisions</p>
+                    <p class="text-gray-500 text-xs mt-1">Covers the run-up to the deadline and every match</p>
                 </div>
 
-                {% if has_polar or has_crypto %}
+                {% if (has_polar or has_crypto) and gw_pass_available %}
+                <label for="gw-pass-gw" class="text-[10px] text-gray-500 uppercase tracking-wider font-bold">Choose your gameweek</label>
+                <select id="gw-pass-gw" class="w-full mt-1 mb-3 bg-white/5 border border-border-dark rounded-lg text-white text-sm py-2 px-3 focus:outline-none focus:border-yellow-500">
+                    {% for opt in gw_pass_options %}
+                    <option value="{{ opt.gw }}">{{ opt.label }}</option>
+                    {% endfor %}
+                </select>
                 <button onclick="openPayment('gw_pass', 'once', 100)" class="w-full py-2.5 bg-yellow-500 text-black rounded-lg font-bold text-sm hover:bg-yellow-400 transition-colors flex items-center justify-center gap-2 mb-6">
                     <span class="material-symbols-outlined text-base">bolt</span>
                     Get GW Pass
                 </button>
+                {% elif not gw_pass_available %}
+                <button disabled class="w-full py-2.5 bg-white/5 text-gray-500 rounded-lg font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2 mb-6">
+                    <span class="material-symbols-outlined text-base">hourglass_empty</span>
+                    Back when fixtures go live
+                </button>
+                <p class="text-gray-500 text-xs -mt-4 mb-6 text-center">GW Passes return when the new season's fixtures are published.</p>
                 {% else %}
                 <button disabled class="w-full py-2.5 bg-white/5 text-gray-500 rounded-lg font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2 mb-6">
                     <span class="material-symbols-outlined text-base">lock</span>
@@ -227,7 +239,7 @@
                 {% endif %}
 
                 <div class="flex-1">
-                    <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold mb-3">Full Premium access for 48h</p>
+                    <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold mb-3">Full Premium access for the gameweek</p>
                     <ul class="space-y-2.5">
                         <li class="flex items-start gap-2">
                             <span class="material-symbols-outlined text-yellow-500 text-base mt-0.5">check_circle</span>
@@ -430,7 +442,7 @@
                         <span class="material-symbols-outlined text-gray-500 transition-transform">expand_more</span>
                     </button>
                     <div class="faq-answer hidden mt-3 text-gray-400 text-sm">
-                        The GW Pass gives you full Premium access for 48 hours. Perfect for deadline day decisions, wildcard weeks, or double gameweeks. It activates immediately after payment.
+                        The GW Pass gives you full Premium access for one gameweek of your choice — from up to 7 days before its deadline until the next gameweek's deadline, so it always covers the planning run-up and every match. Pick the gameweek when you buy (default is the next one), including buying ahead for a double gameweek.
                     </div>
                 </div>
             </div>
@@ -639,6 +651,10 @@ async function processPayment() {
         plan: selectedPlan,
         billing_cycle: selectedBilling,
     };
+    if (selectedPlan === 'gw_pass') {
+        const gwSelect = document.getElementById('gw-pass-gw');
+        if (gwSelect) payload.gw = parseInt(gwSelect.value, 10);
+    }
 
     try {
         if (paymentMethod === 'crypto') {

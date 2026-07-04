@@ -12,14 +12,35 @@ from flask import (
 )
 
 from services.subscription_service import (
-    get_subscription_service, PLAN_PRICES, EARLY_ADOPTER_LIMIT, PREMIUM_PLANS
+    get_subscription_service, PLAN_PRICES, EARLY_ADOPTER_LIMIT, PREMIUM_PLANS,
+    _fetch_bootstrap,
 )
+from services.gw_pass import get_upcoming_gw_options, resolve_pass_gw
 from services.polar_service import get_polar_service
 from services.crypto_service import get_crypto_service, SUPPORTED_CURRENCIES
 
 logger = logging.getLogger(__name__)
 
 subscription_bp = Blueprint('subscription', __name__)
+
+
+def _resolve_requested_gw(raw_gw) -> Optional[int]:
+    """Validate a requested GW-pass gameweek against upcoming deadlines.
+
+    Returns the bound gameweek (requested if valid, else the next upcoming),
+    or None when nothing is purchasable (off-season / no fixtures yet).
+    """
+    requested = None
+    try:
+        if raw_gw is not None:
+            requested = int(raw_gw)
+    except (TypeError, ValueError):
+        requested = None
+    try:
+        return resolve_pass_gw(_fetch_bootstrap(), requested)
+    except Exception:
+        logger.exception("GW pass gameweek resolution failed")
+        return None
 
 
 # =========================================================================
@@ -47,6 +68,14 @@ def pricing():
     crypto_svc = get_crypto_service()
     polar_svc = get_polar_service()
 
+    # GW pass picker: upcoming deadlines, empty during the off-season gap
+    # (the card renders disabled then).
+    gw_pass_options = []
+    try:
+        gw_pass_options = get_upcoming_gw_options(_fetch_bootstrap())
+    except Exception:
+        logger.warning("GW pass options unavailable for pricing page", exc_info=True)
+
     return render_template(
         'pricing.html',
         trial_days_remaining=trial_days_remaining,
@@ -58,6 +87,8 @@ def pricing():
         has_polar=polar_svc.is_configured,
         plan_prices=PLAN_PRICES,
         supported_cryptos=SUPPORTED_CURRENCIES,
+        gw_pass_options=gw_pass_options,
+        gw_pass_available=bool(gw_pass_options),
     )
 
 
@@ -81,8 +112,14 @@ def subscribe_polar():
 
     session['user_email'] = email
 
+    gw_pass_gw = None
     if plan == 'gw_pass':
         billing_cycle = 'once'
+        gw_pass_gw = _resolve_requested_gw(data.get('gw'))
+        if gw_pass_gw is None:
+            return jsonify({
+                'error': 'GW Passes return when the new season fixtures are live.'
+            }), 400
 
     # Downgrade early plan if slots are gone
     if plan == 'premium_early':
@@ -106,6 +143,8 @@ def subscribe_polar():
         custom_data['user_id'] = str(user_id)
     if fpl_team_id:
         custom_data['fpl_team_id'] = str(fpl_team_id)
+    if gw_pass_gw is not None:
+        custom_data['gw'] = str(gw_pass_gw)
 
     checkout_url = polar.create_checkout(
         email=email,
@@ -145,9 +184,15 @@ def subscribe_crypto():
 
     # Determine amount in USD
     prices = PLAN_PRICES.get(plan, PLAN_PRICES['premium_regular'])
+    gw_pass_gw = None
     if plan == 'gw_pass':
         amount_cents = PLAN_PRICES['gw_pass']['once']
         billing_cycle = 'once'
+        gw_pass_gw = _resolve_requested_gw(data.get('gw'))
+        if gw_pass_gw is None:
+            return jsonify({
+                'error': 'GW Passes return when the new season fixtures are live.'
+            }), 400
     else:
         amount_cents = prices.get(billing_cycle, prices.get('monthly', 300))
 
@@ -179,6 +224,7 @@ def subscribe_crypto():
         'billing_cycle': billing_cycle,
         'amount_cents': amount_cents,
         'email': email,
+        'gw': gw_pass_gw,
     }
 
     return jsonify({
@@ -306,7 +352,8 @@ def _activate_crypto_subscription(pending: dict, crypto_result: dict):
             return
 
     if plan == 'gw_pass':
-        sub_id = sub_svc.activate_gw_pass(user_id, 'crypto_nowpayments')
+        sub_id = sub_svc.activate_gw_pass(
+            user_id, 'crypto_nowpayments', gameweek=pending.get('gw'))
     else:
         sub_id = sub_svc.create_subscription(
             user_id=user_id,
@@ -452,7 +499,14 @@ def _handle_polar_order_created(data: dict, polar):
         logger.error(f"Polar order.created: could not resolve user for {email}")
         return
 
-    sub_id = sub_svc.activate_gw_pass(user_id, 'polar')
+    gw = None
+    try:
+        if metadata.get('gw') is not None:
+            gw = int(metadata['gw'])
+    except (TypeError, ValueError):
+        gw = None
+
+    sub_id = sub_svc.activate_gw_pass(user_id, 'polar', gameweek=gw)
 
     sub_svc.record_payment(
         user_id=user_id,
@@ -524,8 +578,15 @@ def manage_subscription():
     if not sub:
         return redirect(url_for('subscription.pricing'))
 
+    try:
+        gw_pass_options = get_upcoming_gw_options(_fetch_bootstrap())
+    except Exception:
+        gw_pass_options = []
+
     return render_template('pricing.html',
         manage_mode=True,
+        gw_pass_options=gw_pass_options,
+        gw_pass_available=bool(gw_pass_options),
         user_subscription=sub,
         slots_remaining=sub_svc.get_early_adopter_slots_remaining(),
         slots_taken=EARLY_ADOPTER_LIMIT - sub_svc.get_early_adopter_slots_remaining(),
