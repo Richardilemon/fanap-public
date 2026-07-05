@@ -29,8 +29,11 @@ Team ID is invalid and disconnected.
 ## Cutover steps
 
 1. **Wait for FPL to publish the new `bootstrap-static`** (new `elements`,
-   `teams`, and `events` for the upcoming season). Player IDs are recycled, so
-   season is part of every DB key — do not mix seasons.
+   `teams`, and `events` for the upcoming season). The daily
+   `fanap-rollover-watch` cron (scripts/rollover_watch.py) sends a Telegram
+   alert the day this happens, and re-alerts daily until step 3 loads data.
+   Player IDs are recycled, so season is part of every DB key — do not mix
+   seasons.
 2. **Pin the read side to the old season** while loading, if the calendar has
    already flipped to August: set `FPL_SEASON=2025-26` in the Render env.
 3. **Run ingestion** for the new season (these use `infer_season()` and will

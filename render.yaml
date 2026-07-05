@@ -113,3 +113,21 @@ services:
         value: "3.12"
       - key: DATABASE_URL
         sync: false
+
+  # Cron Job - Season Rollover Watcher (daily 07:30 UTC; Telegram alert when
+  # the FPL API starts serving a season the DB hasn't loaded)
+  - type: cron
+    name: fanap-rollover-watch
+    runtime: python
+    schedule: "30 7 * * *"
+    buildCommand: pip install -r requirements.lock
+    startCommand: python scripts/rollover_watch.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: DATABASE_URL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
