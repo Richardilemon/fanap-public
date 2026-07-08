@@ -1,0 +1,47 @@
+name: Prediction Scoring
+
+# Moved from a Render cron (fanap-prediction-scoring) to Actions to cut
+# per-cron billing. One home per job: the Render cron is deleted in the same
+# change that added this file.
+
+on:
+  schedule:
+    # Tuesday 06:00 UTC — after GW results finalise
+    - cron: '0 6 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  prediction-scoring:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.lock
+
+      - name: Score predictions
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python score_predictions.py
+
+      - name: Notify on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: '⚠️ Prediction scoring job failed',
+              body: 'Check the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.'
+            })

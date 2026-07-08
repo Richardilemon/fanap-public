@@ -57,71 +57,15 @@ services:
       - key: DATABASE_URL
         sync: false
 
-  # Cron Job - Press Conference Signals (Friday 07:00 UTC, 2h before prediction snapshot)
-  - type: cron
-    name: fanap-press-conference-signals
-    runtime: python
-    schedule: "0 7 * * 5"
-    buildCommand: pip install -r requirements.lock
-    startCommand: python scrape_press_conferences.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12"
-      - key: DATABASE_URL
-        sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      # Press-conference SERP source (same key as the penalty-taker harvester).
-      - key: SERP_API_KEY
-        sync: false
-
-  # Cron Job - Snapshot Predictions (Friday 09:00 UTC, before 11:00 BST deadline)
-  - type: cron
-    name: fanap-prediction-snapshot
-    runtime: python
-    schedule: "0 9 * * 5"
-    buildCommand: pip install -r requirements.lock
-    startCommand: python snapshot_predictions.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12"
-      - key: DATABASE_URL
-        sync: false
-
-  # Cron Job - Score Predictions (Tuesday 06:00 UTC, after GW results finalise)
-  - type: cron
-    name: fanap-prediction-scoring
-    runtime: python
-    schedule: "0 6 * * 2"
-    buildCommand: pip install -r requirements.lock
-    startCommand: python score_predictions.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12"
-      - key: DATABASE_URL
-        sync: false
-
-  # Cron Job - Referrer Alert (daily 08:00 UTC, surfaces new external referrer domains)
+  # Cron Job - Daily Ops (08:00 UTC): referrer alert + season-rollover watcher.
+  # Two scripts share one cron to stay under Render's per-cron minimum charge;
+  # ';' (not '&&') so a referrer failure never skips the rollover check.
   - type: cron
     name: fanap-referrer-alert
     runtime: python
     schedule: "0 8 * * *"
     buildCommand: pip install -r requirements.lock
-    startCommand: python scripts/referrer_alert.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12"
-      - key: DATABASE_URL
-        sync: false
-
-  # Cron Job - Season Rollover Watcher (daily 07:30 UTC; Telegram alert when
-  # the FPL API starts serving a season the DB hasn't loaded)
-  - type: cron
-    name: fanap-rollover-watch
-    runtime: python
-    schedule: "30 7 * * *"
-    buildCommand: pip install -r requirements.lock
-    startCommand: python scripts/rollover_watch.py
+    startCommand: python scripts/referrer_alert.py; python scripts/rollover_watch.py
     envVars:
       - key: PYTHON_VERSION
         value: "3.12"

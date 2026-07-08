@@ -1,0 +1,49 @@
+name: Press Conference Signals
+
+# Moved from a Render cron (fanap-press-conference-signals) to Actions to cut
+# per-cron billing. One home per job: the Render cron is deleted in the same
+# change that added this file.
+
+on:
+  schedule:
+    # Friday 07:00 UTC — 2h before the prediction snapshot
+    - cron: '0 7 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  press-conference-signals:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.lock
+
+      - name: Harvest press-conference signals
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SERP_API_KEY: ${{ secrets.SERP_API_KEY }}
+        run: python scrape_press_conferences.py
+
+      - name: Notify on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: '⚠️ Press-conference signals job failed',
+              body: 'Check the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.'
+            })

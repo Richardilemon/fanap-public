@@ -30,7 +30,7 @@ Team ID is invalid and disconnected.
 
 1. **Wait for FPL to publish the new `bootstrap-static`** (new `elements`,
    `teams`, and `events` for the upcoming season). The daily
-   `fanap-rollover-watch` cron (scripts/rollover_watch.py) sends a Telegram
+   rollover watcher (scripts/rollover_watch.py, part of the daily ops cron) sends a Telegram
    alert the day this happens, and re-alerts daily until step 3 loads data.
    Player IDs are recycled, so season is part of every DB key — do not mix
    seasons.
@@ -58,9 +58,10 @@ Team ID is invalid and disconnected.
 
 ## Off-season cron behaviour (verified)
 
-- The Render crons (`sync_players`, `scrape_press_conferences`,
-  `snapshot_predictions`, `score_predictions`, `referrer_alert`) no-op gracefully
-  in the off-season and auto-resume at GW1 — no action needed.
+- The scheduled jobs (`sync_players` and the daily ops cron on Render;
+  `scrape_press_conferences`, `snapshot_predictions`, `score_predictions` on
+  GitHub Actions) no-op gracefully in the off-season and auto-resume at GW1 —
+  no action needed.
 - `weekly_update_auto.py` detects the off-season via `is_offseason(bootstrap)`:
   it loads the season masters (teams, players, fixtures) and skips live per-GW
   work (player stats, herd, scoring), exiting 0 instead of crashing. So running
