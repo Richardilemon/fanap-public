@@ -138,21 +138,33 @@ def parse_fpl_player_gameweek_stats_with_names(
         return []
     
     all_records = []
-    season = "2025-26"
     skipped = 0
-    
+
     for player_data in player_stats:
         player_id = player_data.get('player_id')
         history = player_data.get('history', [])
-        
+
         player_name = player_name_map.get(player_id)
-        
+
         if not player_name:
             logger.warning(f"No name found for player_id {player_id}, skipping")
             skipped += 1
             continue
-        
+
         for gw_stat in history:
+            # Derive season per record from the match kickoff so historical
+            # backfills and the summer rollover land in the right bucket (FPL
+            # recycles player_id every season). Mirrors parse_fpl_fixtures; an
+            # empty/missing kickoff falls back to the current calendar season.
+            ko = gw_stat.get('kickoff_time') or ''
+            ko_dt = None
+            if ko:
+                try:
+                    ko_dt = datetime.strptime(ko, "%Y-%m-%dT%H:%M:%SZ")
+                except (ValueError, TypeError):
+                    ko_dt = None
+            season = infer_season(ko_dt)
+
             # Convert cost from FPL format
             cost = safe_int(gw_stat.get('value')) / 10.0
             
