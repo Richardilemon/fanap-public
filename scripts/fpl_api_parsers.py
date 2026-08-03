@@ -6,6 +6,8 @@ from datetime import datetime
 from typing import Dict, List, Tuple, Optional
 import logging
 
+from scripts.utils.infer_season import infer_season
+
 logger = logging.getLogger(__name__)
 
 
@@ -16,8 +18,8 @@ def parse_fpl_teams(bootstrap_data: Dict) -> List[Tuple]:
         return []
     
     teams = []
-    season = "2025-26"
-    
+    season = infer_season()
+
     for team in bootstrap_data['teams']:
         teams.append((
             team['id'],
@@ -38,8 +40,8 @@ def parse_fpl_players(bootstrap_data: Dict) -> List[Tuple]:
         return []
     
     players = []
-    season = "2025-26"
-    
+    season = infer_season()
+
     for player in bootstrap_data['elements']:
         cost = player['now_cost'] / 10.0
         
@@ -66,13 +68,25 @@ def parse_fpl_fixtures(fixtures_data: List[Dict]) -> List[Tuple]:
         return []
     
     fixtures = []
-    season = "2025-26"
-    
+
     for fixture in fixtures_data:
         kickoff = fixture.get('kickoff_time')
         team_h_score = fixture.get('team_h_score')
         team_a_score = fixture.get('team_a_score')
-        
+
+        # Derive season per-fixture from its kickoff so cross-season loads (e.g.
+        # the summer rollover) land in the right bucket. A null kickoff (TBD
+        # fixture) falls back to the current calendar season. Mirrors the CSV
+        # parser parse_fixtures(). Hardcoding this literal previously dumped the
+        # 2026-27 fixtures into the 2025-26 bucket — see docs/season_rollover.md.
+        kickoff_dt = None
+        if kickoff:
+            try:
+                kickoff_dt = datetime.strptime(kickoff, "%Y-%m-%dT%H:%M:%SZ")
+            except (ValueError, TypeError):
+                kickoff_dt = None
+        season = infer_season(kickoff_dt)
+
         fixtures.append((
             fixture['id'],
             fixture['code'],
