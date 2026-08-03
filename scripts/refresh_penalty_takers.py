@@ -7,7 +7,7 @@ Usage:
     python scripts/refresh_penalty_takers.py              # full run, 20 teams
     python scripts/refresh_penalty_takers.py --dry-run    # print only, no DB writes
     python scripts/refresh_penalty_takers.py --team "Arsenal"  # single team
-    python scripts/refresh_penalty_takers.py --season 2025-26  # override season
+    python scripts/refresh_penalty_takers.py --season 2026-27  # override season (default: current)
 """
 import os
 import sys
@@ -22,20 +22,22 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dotenv import load_dotenv
 import anthropic
 
+from scripts.utils.infer_season import infer_season
+
 load_dotenv()
 
 SERP_API_KEY = os.getenv("SERP_API_KEY")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 DATABASE_URL = os.getenv("DATABASE_URL")
-DEFAULT_SEASON = "2025-26"
+DEFAULT_SEASON = infer_season()
 
 
-def search_penalty_taker(team_name: str) -> list[str]:
+def search_penalty_taker(team_name: str, season: str) -> list[str]:
     """Run SERP query, return top snippet texts (title + snippet combined)."""
     if not SERP_API_KEY:
         raise RuntimeError("SERP_API_KEY not set in environment")
 
-    query = f'"{team_name}" penalty taker 2025-26 Premier League'
+    query = f'"{team_name}" penalty taker {season} Premier League'
     resp = requests.get(
         "https://serpapi.com/search",
         params={
@@ -58,7 +60,7 @@ def search_penalty_taker(team_name: str) -> list[str]:
     return snippets
 
 
-def extract_with_claude(team_name: str, snippets: list[str]) -> dict:
+def extract_with_claude(team_name: str, snippets: list[str], season: str) -> dict:
     """Call Claude Haiku to extract penalty taker info. Returns {primary, backup} dict."""
     if not ANTHROPIC_API_KEY:
         raise RuntimeError("ANTHROPIC_API_KEY not set in environment")
@@ -70,7 +72,7 @@ def extract_with_claude(team_name: str, snippets: list[str]) -> dict:
         }
 
     snippets_text = "\n".join(f"- {s}" for s in snippets)
-    prompt = f"""Extract the current penalty taker(s) for {team_name} in the 2025-26 Premier League season.
+    prompt = f"""Extract the current penalty taker(s) for {team_name} in the {season} Premier League season.
 Return JSON: {{"primary": {{"name": "...", "confidence": "confirmed|likely|uncertain", "quote": "..."}}, "backup": {{"name": "...", "confidence": "confirmed|likely|uncertain", "quote": "..."}} | null}}
 Only return the JSON object, nothing else. If unknown, set name to "Unknown" and confidence to "uncertain".
 
@@ -167,8 +169,8 @@ def run(dry_run: bool = False, team_filter=None, season: str = DEFAULT_SEASON):
         team_name = team["name"]
         team_code = team["code"]
         try:
-            snippets = search_penalty_taker(team_name)
-            result = extract_with_claude(team_name, snippets)
+            snippets = search_penalty_taker(team_name, season)
+            result = extract_with_claude(team_name, snippets, season)
             primary = result.get("primary", {"name": "Unknown", "confidence": "uncertain", "quote": ""})
             backup = result.get("backup")
 

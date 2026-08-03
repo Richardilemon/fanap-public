@@ -23,7 +23,7 @@ KNOWN LIMITATIONS (acknowledge in verdict interpretation):
 
 Usage:
     python scripts/backfill_captain_score_log.py
-        Defaults: season=2025-26, GW10-38, pool=50.
+        Defaults: season=current (infer_season), GW10-38, pool=50.
 
     python scripts/backfill_captain_score_log.py --min-gw 30 --max-gw 38 --pool-size 30 --clear
         Restrict to season tail with smaller pool, clear prior log rows
@@ -41,6 +41,7 @@ load_dotenv()
 from services.db import execute as db_execute, get_pool
 from services.captain_score import get_captain_score_service
 from scripts.fpl_api_client import FPLAPIClient
+from scripts.utils.infer_season import infer_season
 
 
 def get_candidate_pool(season: str, gw: int, pool_size: int, mid_fwd_ids: set) -> list:
@@ -83,7 +84,8 @@ def clear_log_range(season: str, min_gw: int, max_gw: int) -> int:
 
 def main():
     parser = argparse.ArgumentParser(description='Backfill captain_score_log for historical GWs')
-    parser.add_argument('--season', default='2025-26')
+    parser.add_argument('--season', default=infer_season(),
+                        help='Season to backfill (default: current, e.g. 2026-27)')
     parser.add_argument('--min-gw', type=int, default=10,
                         help='Skip very early GWs where empirical sample is too thin')
     parser.add_argument('--max-gw', type=int, default=38)
