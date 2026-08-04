@@ -341,21 +341,29 @@ def my_team():
         if team_history and team_history.get('current'):
             entry_history = team_history['current'][-1]
 
+    # FPL returns these summary keys present-but-None before GW1 is played
+    # (no points/rank/transfers exist yet), so `.get(key, 0)` — whose default
+    # only fires on a MISSING key — still yields None and the template's
+    # numeric formatting/comparisons crash. Coerce None -> default here while
+    # preserving a genuine in-season 0.
+    def _n(v, default=0):
+        return default if v is None else v
+
     summary = {
-        'total_points': team_info.get('summary_overall_points', 0),
-        'overall_rank': team_info.get('summary_overall_rank', 0),
-        'team_value': entry_history.get('value', 0) / 10,
-        'bank': entry_history.get('bank', 0) / 10,
-        'gw_points': None if using_pending_picks else entry_history.get('points', 0),
-        'gw_rank': None if using_pending_picks else entry_history.get('rank', 0),
+        'total_points': _n(team_info.get('summary_overall_points')),
+        'overall_rank': _n(team_info.get('summary_overall_rank')),
+        'team_value': _n(entry_history.get('value')) / 10,
+        'bank': _n(entry_history.get('bank')) / 10,
+        'gw_points': None if using_pending_picks else _n(entry_history.get('points')),
+        'gw_rank': None if using_pending_picks else _n(entry_history.get('rank')),
         'team_name': team_info.get('name', 'My Team'),
         'manager_name': f"{team_info.get('player_first_name', '')} {team_info.get('player_last_name', '')}",
-        'transfers_made': team_info.get('last_deadline_total_transfers', 0),
-        'free_transfers': ft_info.get('free_transfers', 1),
-        'remaining_transfers': ft_info.get('remaining_transfers', 1),
-        'transfers_this_gw': ft_info.get('transfers_made_this_gw', 0),
+        'transfers_made': _n(team_info.get('last_deadline_total_transfers')),
+        'free_transfers': _n(ft_info.get('free_transfers'), 1),
+        'remaining_transfers': _n(ft_info.get('remaining_transfers'), 1),
+        'transfers_this_gw': _n(ft_info.get('transfers_made_this_gw')),
         'ft_status': ft_info.get('status', ''),
-        'points_hit': ft_info.get('points_hit', 0),
+        'points_hit': _n(ft_info.get('points_hit')),
         'chip_active': ft_info.get('chip_active', False),
     }
 
@@ -411,7 +419,10 @@ def my_team():
     # Classic leagues (including private leagues)
     for league in leagues_data.get('classic', []):
         # Skip very large public leagues (like Overall, country leagues)
-        if league.get('league_type') == 's' and league.get('rank_count', 0) > 100000:
+        # rank_count is present-but-None preseason (no ranks until GW1 is played),
+        # so `.get(..., 0)` (default only fires on a MISSING key) still yields None.
+        # Coerce to 0 so the size filter doesn't crash on None > int.
+        if league.get('league_type') == 's' and (league.get('rank_count') or 0) > 100000:
             continue
         leagues.append({
             'id': league.get('id'),
