@@ -2,7 +2,7 @@
 Analysis routes - Discovery, Comparison, Player Research
 """
 import logging
-from flask import Blueprint, render_template, request, session
+from flask import Blueprint, render_template, request, session, redirect, url_for
 from services.fpl_data import get_fpl_service
 from services.prediction_feedback import get_fdr_multiplier
 from scripts.fpl_api_client import FPLAPIClient
@@ -56,8 +56,13 @@ def cached_data(key, fetch_func):
 
 @analysis_bp.route('/')
 def analysis_index():
-    """Redirect to discovery page"""
-    return render_template('analysis1.html', active_page='analysis', active_sub='discovery')
+    """Redirect to discovery page.
+
+    Renders nothing itself: analysis1.html needs the `summary`/gem context that
+    only the discovery view builds, so rendering it here raised
+    UndefinedError('summary') and 500'd. Redirect to the real view instead.
+    """
+    return redirect(url_for('analysis.discovery'))
 
 
 @analysis_bp.route('/discovery')
