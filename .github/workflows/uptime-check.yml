@@ -1,0 +1,100 @@
+name: Uptime Check
+
+# External uptime monitor. Runs on GitHub, not Render, on purpose: in 2026 Render
+# suspended every Fanap service for billing (2026-07-30) and it went unnoticed
+# for two months because the only alerting cron was suspended with it.
+#
+# Hourly keeps this private repo inside the free Actions minutes (~720 min/mo;
+# each run bills a 1-minute minimum). Opens ONE issue while down (no hourly
+# spam) and closes it on recovery. Telegram alert is optional: add
+# TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID repo secrets to enable it.
+
+on:
+  schedule:
+    - cron: '17 * * * *'   # hourly, off the :00 rush when GitHub delays runs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime-check
+  cancel-in-progress: false
+
+env:
+  ISSUE_TITLE: '🔴 Site down: fanap.sbs'
+
+jobs:
+  uptime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Probe site
+        id: probe
+        run: |
+          set +e
+          REPORT_FILE="$RUNNER_TEMP/report.txt" scripts/uptime_check.sh
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Open issue if down (once)
+        if: steps.probe.outputs.status != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            echo "Already tracked in #$existing"
+            exit 0
+          fi
+          {
+            echo "The hourly uptime check failed after retries."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/report.txt"
+            echo '```'
+            echo
+            echo "- \`x-render-routing: suspend\` means Render suspended the service (usually billing): Render dashboard > Billing."
+            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo "This issue closes automatically when the site is back up."
+          } > "$RUNNER_TEMP/body.md"
+          gh issue create --title "$ISSUE_TITLE" --body-file "$RUNNER_TEMP/body.md"
+
+      - name: Telegram alert if down (optional)
+        if: steps.probe.outputs.status != '0'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets not set; skipping."
+            exit 0
+          fi
+          # Alert only when the issue was just opened (first failure), not hourly.
+          created=$(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json createdAt --jq '.[0].createdAt')
+          if [ -n "$created" ] && [ $(( $(date +%s) - $(date -d "$created" +%s) )) -gt 900 ]; then
+            echo "Outage already alerted; skipping."
+            exit 0
+          fi
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=🔴 fanap.sbs is DOWN
+          $(cat "$RUNNER_TEMP/report.txt")" > /dev/null
+
+      - name: Close issue on recovery
+        if: steps.probe.outputs.status == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "✅ Site is back up (run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+          done
+
+      - name: Fail job while down
+        if: steps.probe.outputs.status != '0'
+        run: exit 1
