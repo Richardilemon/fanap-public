@@ -105,7 +105,6 @@ from routes.captain import captain_bp
 from routes.recap import recap_bp
 from routes.intel_api import intel_api_bp
 from routes.telegram_webhook import telegram_webhook_bp
-from routes.world_cup import world_cup_bp
 from routes.share import share_bp
 from routes.squad_builder import squad_builder_bp
 
@@ -126,7 +125,6 @@ app.register_blueprint(captain_bp)
 app.register_blueprint(recap_bp)
 app.register_blueprint(intel_api_bp)
 app.register_blueprint(telegram_webhook_bp)
-app.register_blueprint(world_cup_bp)
 app.register_blueprint(share_bp)
 app.register_blueprint(squad_builder_bp)
 
@@ -236,6 +234,13 @@ def index():
         og_image_url=og_image_url,
         page_url=page_url,
     )
+
+
+@app.route('/world-cup')
+def world_cup_retired():
+    # The World Cup watch-list page was retired after the tournament; keep the
+    # URL alive so old tweet/UTM links land on the homepage instead of a 404.
+    return redirect(url_for('index', **request.args), code=301)
 
 
 @app.route('/dashboard')

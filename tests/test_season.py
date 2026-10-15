@@ -116,7 +116,7 @@ def test_no_hardcoded_season_literals():
     """Season strings must come from get_current_season(), not literals.
 
     Allowed exceptions, marked explicitly:
-    - lines tagged `season-pinned` (e.g. the curated world_cup snapshot)
+    - lines tagged `season-pinned` (deliberately frozen snapshots)
     - services/season.py itself (docstring example of the format)
     """
     offenders = []

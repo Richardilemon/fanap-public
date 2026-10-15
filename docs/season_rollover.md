@@ -72,9 +72,6 @@ Team ID is invalid and disconnected.
 
 ## Notes
 
-- `routes/world_cup.py` `_STATS_SEASON` is intentionally pinned (`# season-pinned`)
-  to the completed season's curated snapshot and is **not** driven by
-  `get_current_season()`. Leave it until you deliberately refresh that page.
 - The guard test `tests/test_season_scoping.py` ensures no query joins a
   season-scoped table without constraining `season`. `tests/test_season.py`
   covers the resolver/offseason logic and guards against new hardcoded season
