@@ -32,6 +32,9 @@ from services.watchlist import (
     records_to_session_ids as _records_to_session_ids,
     persist_watchlist as _persist_watchlist,
     sync_watchlist_from_db as _sync_watchlist_from_db,
+    add_to_watchlist as _add_to_watchlist,
+    pop_dropped_notice as _pop_dropped_notice,
+    WATCHLIST_MAX,
 )
 
 
@@ -476,7 +479,7 @@ def my_team():
     # Get watchlist players
     watchlist_ids = session.get('watchlist', [])
     watchlist = []
-    for pid in watchlist_ids[:10]:  # Limit to 10
+    for pid in watchlist_ids[:WATCHLIST_MAX]:
         player_info = players_map.get(pid)
         if player_info:
             team_info_player = teams_map.get(player_info.get('team'), {})
@@ -524,6 +527,7 @@ def my_team():
         chips=chips,
         leagues=leagues[:10],  # Top 10 leagues
         watchlist=watchlist,
+        watchlist_dropped=_pop_dropped_notice(),
         squad_fdr=squad_fdr[:5],
         fdr_gameweeks=fdr_matrix.get('gameweeks', [])[:5],
         dgw_teams=dgw_teams,
@@ -1005,15 +1009,12 @@ def _client_ip() -> str:
 @my_team_bp.route('/watchlist/add/<int:player_id>', methods=['POST'])
 def watchlist_add(player_id):
     """Add player to watchlist"""
-    watchlist = session.get('watchlist', [])
-    if player_id not in watchlist:
-        watchlist.append(player_id)
-        session['watchlist'] = watchlist
-        session.modified = True
-        _persist_watchlist()
+    status = _add_to_watchlist(player_id)
     # Return JSON for AJAX calls
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        return {'status': 'added', 'player_id': player_id}
+        return {'status': status, 'player_id': player_id}
+    if status == 'full':
+        flash(f'Watchlist full ({WATCHLIST_MAX} players) — remove one to add another.', 'error')
     return redirect(request.referrer or url_for('my_team.my_team'))
 
 
@@ -1068,13 +1069,14 @@ def watchlist_add_by_name():
     player_id = matches[0]['id']
 
     # Add to watchlist
-    watchlist = session.get('watchlist', [])
-    if player_id not in watchlist:
-        watchlist.append(player_id)
-        session['watchlist'] = watchlist
-        session.modified = True
-        _persist_watchlist()
+    status = _add_to_watchlist(player_id)
+    if status == 'added':
         flash(f'{player_name} added to watchlist', 'success')
+    elif status == 'full':
+        flash(
+            f'Watchlist full ({WATCHLIST_MAX} players) — remove one before adding {player_name}.',
+            'error'
+        )
     else:
         flash(f'{player_name} already in watchlist', 'info')
 

@@ -193,6 +193,7 @@
                 </h3>
                 <a href="{{ url_for('analysis.player_research') }}" class="text-xs text-primary hover:underline">+ Add Players</a>
             </div>
+            {% include "partials/watchlist_dropped_notice.html" %}
             {% if watchlist %}
             <div class="space-y-2">
                 {% for player in watchlist %}

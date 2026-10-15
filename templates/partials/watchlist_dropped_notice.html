@@ -1,0 +1,12 @@
+{# One-time notice: saved watchlist players no longer in FPL (relegated club,
+   moved abroad). Names come from services.watchlist.pop_dropped_notice(). #}
+{% if watchlist_dropped %}
+<div class="mb-3 flex items-start gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
+    <span class="material-symbols-outlined text-[16px] flex-shrink-0">info</span>
+    <p>
+        {% if watchlist_dropped|length == 1 %}{{ watchlist_dropped[0] }} has
+        {% else %}{{ watchlist_dropped[:-1]|join(', ') }} and {{ watchlist_dropped[-1] }} have
+        {% endif %}left the Premier League and {{ 'was' if watchlist_dropped|length == 1 else 'were' }} removed from your watchlist.
+    </p>
+</div>
+{% endif %}

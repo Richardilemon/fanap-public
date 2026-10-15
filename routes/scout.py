@@ -754,15 +754,14 @@ def handle_watchlist_command(query_type: str, message: str) -> str:
             return f"Could not find player **{player_name}**. Try using their FPL name (e.g., 'Haaland' not 'Erling Haaland')."
 
         # Add to watchlist
-        watchlist = session.get('watchlist', [])
-        if player['id'] in watchlist:
+        from services.watchlist import add_to_watchlist, WATCHLIST_MAX
+        status = add_to_watchlist(player['id'])
+        if status == 'exists':
             return f"**{player['name']}** ({player['team']}) is already on your watchlist."
-
-        watchlist.append(player['id'])
-        session['watchlist'] = watchlist
-        session.modified = True
-        from services.watchlist import persist_watchlist
-        persist_watchlist()
+        if status == 'full':
+            return f"Your watchlist is full ({WATCHLIST_MAX} players). " \
+                   f"Remove someone first, e.g. \"Remove Haaland from watchlist\"."
+        watchlist = session.get('watchlist', [])
 
         return f"**Added to watchlist:** {player['name']} ({player['team']})\n\n" \
                f"- Price: £{player['price']}m\n" \

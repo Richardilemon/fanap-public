@@ -17,6 +17,9 @@ from scripts.fpl_api_client import FPLAPIClient
 
 logger = logging.getLogger(__name__)
 
+# My Team shows this many watchlist players; every add path enforces it.
+WATCHLIST_MAX = 10
+
 _fpl_client = None
 
 
@@ -76,6 +79,42 @@ def records_to_session_ids(stored, by_id, by_code):
     return out
 
 
+def dropped_record_names(stored, by_code):
+    """Names of stored records whose player is no longer in FPL.
+
+    Covers players whose club left the league (relegation) or who moved
+    abroad. Legacy bare ids carry no name, so they are not reported.
+    """
+    return [
+        item.get('name') or 'A player'
+        for item in stored or []
+        if isinstance(item, dict) and item.get('code') not in by_code
+    ]
+
+
+def add_to_watchlist(player_id) -> str:
+    """Add a current-season element id to the session watchlist.
+
+    Returns 'added', 'exists', or 'full' (at WATCHLIST_MAX — rejected rather
+    than saved where My Team would never show it). Persists only on 'added'.
+    """
+    watchlist = session.get('watchlist', [])
+    if player_id in watchlist:
+        return 'exists'
+    if len(watchlist) >= WATCHLIST_MAX:
+        return 'full'
+    watchlist.append(player_id)
+    session['watchlist'] = watchlist
+    session.modified = True
+    persist_watchlist()
+    return 'added'
+
+
+def pop_dropped_notice() -> list:
+    """Names dropped by the last sync, cleared so the notice shows once."""
+    return session.pop('watchlist_dropped', None) or []
+
+
 def persist_watchlist():
     """Save session watchlist to DB (as durable code-keyed records)."""
     user_id = session.get('user_id')
@@ -111,7 +150,12 @@ def sync_watchlist_from_db():
         by_id, by_code = watchlist_maps(bootstrap)
         if not by_id:
             return  # can't resolve safely without a bootstrap
-        db_ids = records_to_session_ids(dna_service.get_watchlist(user_id), by_id, by_code)
+        stored = dna_service.get_watchlist(user_id)
+        db_ids = records_to_session_ids(stored, by_id, by_code)
+        dropped = dropped_record_names(stored, by_code)
+        if dropped:
+            # Shown once on My Team (see pop_dropped_notice).
+            session['watchlist_dropped'] = dropped
         # Union, preserving order (session first, then DB additions)
         merged = list(session.get('watchlist', []))
         for pid in db_ids:

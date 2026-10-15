@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Admin Login - Fanap{% endblock %}
 
+{# Flashes render inline below; suppress base.html's toast. #}
+{% block flashes %}{% endblock %}
+
 {% block content %}
 <div class="flex items-center justify-center min-h-[60vh]">
     <form method="POST" action="{{ url_for('admin.login') }}"
