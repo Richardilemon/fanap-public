@@ -13,7 +13,7 @@ routes/my_team.py, including the offseason gap (season finished, next one not
 yet live) where there is no current gameweek at all.
 """
 import os
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from scripts.utils.infer_season import infer_season
 
@@ -75,6 +75,36 @@ def resolve_current_gameweek(bootstrap: Dict) -> Tuple[Optional[int], bool]:
         return nxt, True
 
     return None, False
+
+
+def stats_gameweeks_to_load(bootstrap: Dict) -> Tuple[Optional[int], List[int]]:
+    """Return ``(required_gw, gameweeks)`` for the player-stats ETL.
+
+    ``resolve_current_gameweek`` answers "which GW are managers working on" and
+    jumps to ``is_next`` once a GW finishes — the wrong target for *results*.
+    Stats ingestion instead needs:
+    - the most recently finished GW (``required_gw``), re-loaded every run so its
+      final numbers (confirmed bonus, late corrections) replace any partial rows
+      captured while it was in progress; and
+    - the in-progress GW, if one is live, for up-to-date partial numbers.
+
+    ``required_gw`` is None before any GW has finished; an empty result for the
+    in-progress GW is normal (deadline passed, no match played yet).
+    """
+    events = (bootstrap or {}).get('events') or []
+
+    finished = [e['id'] for e in events if e.get('finished')]
+    required = max(finished) if finished else None
+
+    gameweeks = [required] if required is not None else []
+    in_progress = next(
+        (e['id'] for e in events if e.get('is_current') and not e.get('finished')),
+        None,
+    )
+    if in_progress is not None and in_progress not in gameweeks:
+        gameweeks.append(in_progress)
+
+    return required, gameweeks
 
 
 def is_offseason(bootstrap: Dict) -> bool:

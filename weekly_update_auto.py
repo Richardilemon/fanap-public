@@ -20,7 +20,7 @@ from scripts.load_players import fetch_players_data, load_players
 from scripts.load_fixtures import parse_fixtures, load_fixtures
 from scripts.utils.infer_season import infer_season
 from scripts.utils.fetch_api_data import fetch_data_from_api
-from services.season import resolve_current_gameweek, is_offseason
+from services.season import resolve_current_gameweek, is_offseason, stats_gameweeks_to_load
 import subprocess
 
 # Import FPL API client and loader
@@ -78,7 +78,7 @@ print(f"\nUpdating:")
 print(f"  1. Teams (current status)")
 print(f"  2. Players (current status)")
 print(f"  3. Fixtures (all fixtures)")
-print(f"  4. Player stats for GW{current_gw}")
+print(f"  4. Player stats (last finished + in-progress GW)")
 print(f"  5. Team names")
 print(f"  6. Herd Pressure data")
 
@@ -138,9 +138,10 @@ except Exception as e:
     print(f"❌ Fixtures update failed: {e}")
     results['fixtures'] = False
 
-# 4. Update Player Stats for Current Gameweek
+# 4. Update Player Stats (last finished + in-progress GW)
+required_gw = None
 print("\n" + "=" * 70)
-print(f"4️⃣ UPDATING PLAYER STATS FOR GW{current_gw}")
+print("4️⃣ UPDATING PLAYER STATS")
 print("=" * 70)
 try:
     # Get bootstrap data for player names
@@ -155,7 +156,7 @@ try:
         
         # Get player IDs
         player_ids = [p['id'] for p in bootstrap['elements']]
-        print(f"📋 Fetching stats for {len(player_ids)} players (GW{current_gw} only)...")
+        print(f"📋 Fetching stats for {len(player_ids)} players...")
         print(f"⏱️  Estimated time: ~{len(player_ids) * 0.5 / 60:.1f} minutes")
         print(f"⚙️  Starting fetch...\n")
         
@@ -166,17 +167,26 @@ try:
             # Parse
             stats_parsed = parse_fpl_player_gameweek_stats_with_names(player_stats, name_map)
             
-            # Filter to current gameweek only
-            current_gw_stats = [stat for stat in stats_parsed if stat[1] == current_gw]
-            print(f"✅ Parsed {len(current_gw_stats)} records for GW{current_gw}")
-            
-            # Load
-            if current_gw_stats:
-                load_player_gameweek_stats(current_gw_stats)
-                results['player_stats'] = True
-            else:
-                print("⚠️ No stats for current gameweek")
+            # Results, not the upcoming GW: `current_gw` jumps to is_next once a
+            # GW finishes, so filtering on it loaded nothing and the finished
+            # GW's stats never landed. Load the last finished GW (re-loaded each
+            # run; the loader upserts) plus any in-progress GW.
+            required_gw, stats_gws = stats_gameweeks_to_load(bootstrap)
+            gw_stats = [stat for stat in stats_parsed if stat[1] in stats_gws]
+            for gw in stats_gws:
+                n = sum(1 for stat in gw_stats if stat[1] == gw)
+                print(f"✅ Parsed {n} records for GW{gw}")
+
+            if gw_stats:
+                load_player_gameweek_stats(gw_stats)
+
+            # Only a finished GW with no rows is a failure; an in-progress GW
+            # before its first match legitimately has none.
+            if required_gw is not None and not any(stat[1] == required_gw for stat in gw_stats):
+                print(f"❌ No stats for finished GW{required_gw}")
                 results['player_stats'] = False
+            else:
+                results['player_stats'] = True
         else:
             print("❌ Failed to fetch player stats")
             results['player_stats'] = False
@@ -272,21 +282,23 @@ if all_success:
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    # Check current gameweek data
-    cursor.execute(f"""
-        SELECT COUNT(*), 
+    # Check the last finished gameweek — the one whose stats are required.
+    # (current_gw is usually the upcoming, unplayed GW: no rows, NULL avg.)
+    verify_gw = required_gw or current_gw
+    cursor.execute("""
+        SELECT COUNT(*),
                COUNT(DISTINCT player_name),
                AVG(minutes)
         FROM player_gameweek_stats
-        WHERE season = '{infer_season()}'
-          AND gameweek = {current_gw};
-    """)
-    
+        WHERE season = %s
+          AND gameweek = %s;
+    """, (infer_season(), verify_gw))
+
     gw_stats = cursor.fetchone()
-    print(f"\nGameweek {current_gw} Data:")
+    print(f"\nGameweek {verify_gw} Data:")
     print(f"  Total records: {gw_stats[0]:,}")
     print(f"  Unique players: {gw_stats[1]:,}")
-    print(f"  Avg minutes: {gw_stats[2]:.1f}")
+    print(f"  Avg minutes: {(gw_stats[2] or 0):.1f}")
     
     cursor.close()
     conn.close()

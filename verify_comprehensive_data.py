@@ -5,6 +5,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from scripts.utils.db_config import get_db_connection
+from scripts.utils.infer_season import infer_season
+
+SEASON = infer_season()
 
 conn = get_db_connection()
 cursor = conn.cursor()
@@ -28,12 +31,12 @@ cursor.execute('''
         value
     FROM player_gameweek_stats 
     WHERE player_name = 'Alexander Isak' 
-      AND season = '2025-26'
+      AND season = %s
     ORDER BY gameweek;
-''')
+''', (SEASON,))
 
 print('='*120)
-print('ALEXANDER ISAK - 2025-26 SEASON - COMPREHENSIVE DATA')
+print(f'ALEXANDER ISAK - {SEASON} SEASON - COMPREHENSIVE DATA')
 print('='*120)
 print(f'{"GW":<4} {"Team":<12} {"vs":<12} {"Pts":<4} {"Min":<4} {"G":<2} {"A":<2} {"Bon":<4} {"xG":<5} {"Inf":<5} {"Cre":<5} {"Thr":<5} {"Own":<8} {"TI":<7} {"Val":<5}')
 print('-'*120)
@@ -54,11 +57,14 @@ cursor.execute('''
         COUNT(CASE WHEN total_points > 0 THEN 1 END) as with_points,
         COUNT(CASE WHEN player_team_name IS NOT NULL THEN 1 END) as with_team_names
     FROM player_gameweek_stats
-    WHERE season = '2025-26';
-''')
+    WHERE season = %s;
+''', (SEASON,))
 
 stats = cursor.fetchone()
-print(f'\nDATA COVERAGE FOR 2025-26:')
+if not stats[0]:
+    raise SystemExit(f'❌ No player_gameweek_stats rows for {SEASON}')
+
+print(f'\nDATA COVERAGE FOR {SEASON}:')
 print(f'  Total Records: {stats[0]:,}')
 print(f'  Gameweeks: {stats[1]} (GW{stats[2]}-{stats[3]})')
 print(f'  Records with points: {stats[4]:,} ({stats[4]/stats[0]*100:.1f}%)')

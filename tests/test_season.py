@@ -13,6 +13,7 @@ from services.season import (
     get_current_season,
     resolve_current_gameweek,
     is_offseason,
+    stats_gameweeks_to_load,
 )
 from scripts.utils.infer_season import infer_season
 
@@ -88,6 +89,44 @@ def test_empty_bootstrap_is_offseason():
     assert resolve_current_gameweek(EMPTY) == (None, False)
     assert is_offseason(EMPTY) is True
     assert is_offseason({}) is True
+
+
+# --------------------------------------------------------------------------- #
+# stats_gameweeks_to_load — which GWs the ETL must (re)load player stats for
+# --------------------------------------------------------------------------- #
+
+# The 2026-27 GW5/GW6 regression: GW5 finished (still is_current), GW6 unplayed.
+# The ETL used to target only GW6, loaded nothing, and never stored GW5's stats.
+GW5_DONE_GW6_NEXT = {'events': [
+    {'id': 4, 'finished': True},
+    {'id': 5, 'is_current': True, 'finished': True},
+    {'id': 6, 'is_next': True, 'finished': False},
+]}
+GW5_IN_PROGRESS = {'events': [
+    {'id': 4, 'finished': True},
+    {'id': 5, 'is_current': True, 'finished': False},
+    {'id': 6, 'is_next': True, 'finished': False},
+]}
+
+
+def test_stats_gws_finished_gw_is_reloaded_not_next():
+    assert stats_gameweeks_to_load(GW5_DONE_GW6_NEXT) == (5, [5])
+
+
+def test_stats_gws_in_progress_also_reloads_last_finished():
+    # Mid-GW loads are partial (no final bonus); the finished GW is re-loaded so
+    # its final numbers land even if the previous run caught it in progress.
+    assert stats_gameweeks_to_load(GW5_IN_PROGRESS) == (4, [4, 5])
+
+
+def test_stats_gws_gw1_in_progress_has_nothing_required():
+    assert stats_gameweeks_to_load(NEW_SEASON_GW1_LIVE) == (None, [1])
+
+
+def test_stats_gws_preseason_and_empty():
+    assert stats_gameweeks_to_load(PRESEASON) == (None, [])
+    assert stats_gameweeks_to_load(EMPTY) == (None, [])
+    assert stats_gameweeks_to_load({}) == (None, [])
 
 
 # --------------------------------------------------------------------------- #
