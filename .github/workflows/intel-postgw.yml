@@ -1,0 +1,51 @@
+name: Intel — Post-GW Recap
+
+# Once FPL marks a gameweek final (finished + data_checked), grades that GW's
+# stored pre-deadline snapshot against the results and writes gw_recap (feeds
+# /gw-recap and the public captain scorecard). GWs without a pre-deadline
+# snapshot are never recapped — no hindsight backfill. See intel/gw_tracking.py.
+
+on:
+  schedule:
+    - cron: '40 8 * * *'   # daily; a no-op unless a final GW lacks a recap
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: intel-postgw
+  cancel-in-progress: false
+
+jobs:
+  postgw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.lock
+
+      - name: Recap final gameweeks
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python -m intel.gw_tracking post
+
+      - name: Alert (one tracking issue; closes on recovery)
+        if: always()
+        uses: ./.github/actions/job-alert
+        with:
+          title: '⚠️ Post-GW recap job failed'
+          outcome: ${{ job.status }}
+          github-token: ${{ github.token }}
+          telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}

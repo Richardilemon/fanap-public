@@ -115,7 +115,7 @@ class MispricingService:
                     overall_ownership
                 FROM ownership_snapshots
                 WHERE season = %s AND gameweek <= %s
-                ORDER BY player_id, gameweek DESC
+                ORDER BY player_id, gameweek DESC, snapshot_at DESC
                 """,
                 (season, gameweek),
             )

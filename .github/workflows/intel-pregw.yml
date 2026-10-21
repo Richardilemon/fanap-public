@@ -1,0 +1,79 @@
+name: Intel — Pre-GW Snapshot
+
+# Captures Fanap's pre-deadline picks (captain options, transfer trends,
+# mispricing) into gw_pregw_snapshot, and logs captain scores, before every
+# deadline. The public captain scorecard grades exactly these picks, so a
+# missed capture is a permanent gap — and a late one is refused (never stored
+# at/after the deadline). See intel/gw_tracking.py.
+#
+# Runs every 3h; a cheap curl check exits early unless the next deadline is
+# within 12h, giving ~4 attempts per deadline despite scheduler lag.
+
+on:
+  schedule:
+    - cron: '25 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: intel-pregw
+  cancel-in-progress: false
+
+jobs:
+  pregw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Is a deadline within 12h?
+        id: window
+        run: |
+          deadline=$(curl -sf -A 'Mozilla/5.0' https://fantasy.premierleague.com/api/bootstrap-static/ \
+            | jq -r '[.events[] | select(.is_next)][0].deadline_time // empty') || deadline=""
+          if [ -z "$deadline" ]; then
+            echo "Could not read next deadline; running the full check."
+            echo "due=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          secs=$(( $(date -d "$deadline" +%s) - $(date +%s) ))
+          echo "Next deadline $deadline (in $((secs / 3600))h)"
+          if [ "$secs" -gt 0 ] && [ "$secs" -le 43200 ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "due=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout code
+        if: steps.window.outputs.due == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: steps.window.outputs.due == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        if: steps.window.outputs.due == 'true'
+        run: pip install -r requirements.lock
+
+      - name: Capture pre-GW snapshot
+        if: steps.window.outputs.due == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m intel.gw_tracking pre
+
+      - name: Checkout code (for alert action)
+        if: always() && steps.window.outputs.due != 'true'
+        uses: actions/checkout@v4
+
+      - name: Alert (one tracking issue; closes on recovery)
+        if: always()
+        uses: ./.github/actions/job-alert
+        with:
+          title: '⚠️ Pre-GW snapshot job failed'
+          outcome: ${{ job.status }}
+          github-token: ${{ github.token }}
+          telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}

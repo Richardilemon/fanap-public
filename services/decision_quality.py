@@ -134,7 +134,7 @@ class DecisionQualityService:
             SELECT is_rising, is_falling
             FROM ownership_snapshots
             WHERE player_id = %s AND season = %s
-            ORDER BY gameweek DESC
+            ORDER BY gameweek DESC, snapshot_at DESC
             LIMIT 1
         """
         own_rows = self.execute_query(own_query, (player_in_id, season))

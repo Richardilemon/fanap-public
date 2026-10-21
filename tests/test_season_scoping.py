@@ -28,6 +28,7 @@ SEASON_SCOPED_TABLES = [
     'prediction_accuracy',
     'captain_score_log',
     'gw_recap',
+    'gw_pregw_snapshot',
 ]
 
 # A string is "SQL touching the table" if it references the table after

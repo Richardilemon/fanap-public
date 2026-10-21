@@ -1,0 +1,206 @@
+"""
+Automated pre/post-GW tracking (intel/gw_tracking.py).
+
+Fanap's public captain-call scorecard grades the pre-deadline picks stored in a
+pre-GW snapshot. Those snapshots used to be local JSON files captured by hand,
+so none existed for 2026-27 GW1-7. They now live in the DB (gw_pregw_snapshot)
+and are captured by a scheduled job — and NEVER after the deadline, so the
+public record can't contain hindsight picks.
+"""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+import intel.gw_tracking as t
+import intel.pipeline as pipeline
+
+DL = datetime(2026, 10, 23, 17, 30, tzinfo=timezone.utc)
+
+
+# --- when to capture the pre-GW snapshot ----------------------------------
+
+def test_capture_inside_window():
+    assert t.should_capture_pre(DL - timedelta(hours=5), DL, already_captured=False) == (True, 'capture')
+
+
+def test_too_early_to_capture():
+    assert t.should_capture_pre(DL - timedelta(hours=13), DL, already_captured=False) == (False, 'too_early')
+
+
+def test_already_captured_is_skipped():
+    assert t.should_capture_pre(DL - timedelta(hours=2), DL, already_captured=True) == (False, 'already_captured')
+
+
+@pytest.mark.parametrize('now', [DL, DL + timedelta(minutes=1)])
+def test_never_capture_at_or_after_deadline(now):
+    assert t.should_capture_pre(now, DL, already_captured=False) == (False, 'deadline_passed')
+
+
+def test_guard_rejects_snapshot_taken_after_deadline():
+    with pytest.raises(t.SnapshotAfterDeadline):
+        t.assert_before_deadline(DL + timedelta(seconds=1), DL)
+    t.assert_before_deadline(DL - timedelta(seconds=1), DL)  # fine
+
+
+def test_parse_deadline_handles_fpl_format():
+    assert t.parse_deadline('2026-10-23T17:30:00Z') == DL
+
+
+# --- which GWs get a recap ------------------------------------------------
+
+EVENTS = [
+    {'id': 6, 'finished': True, 'data_checked': True},
+    {'id': 7, 'finished': True, 'data_checked': True},
+    {'id': 8, 'finished': True, 'data_checked': False},   # bonus not final yet
+    {'id': 9, 'finished': False, 'data_checked': False},
+]
+
+
+def test_recap_only_final_gws_with_snapshot_and_no_recap():
+    assert t.gws_needing_recap(EVENTS, snapshot_gws={6, 7, 8}, recap_gws={6}) == [7]
+
+
+def test_no_snapshot_means_no_recap():
+    """No backfill: a GW without a pre-deadline snapshot is never recapped."""
+    assert t.gws_needing_recap(EVENTS, snapshot_gws=set(), recap_gws=set()) == []
+
+
+# --- DB store -------------------------------------------------------------
+
+class _FakeDB:
+    def __init__(self):
+        self.rows = {}
+
+    def write(self, sql, params):
+        assert 'gw_pregw_snapshot' in sql and 'season' in sql
+        season, gw, captured_at, deadline, data = params
+        self.rows[(season, gw)] = {'data': data, 'captured_at': captured_at}
+
+    def query(self, sql, params):
+        assert 'gw_pregw_snapshot' in sql and 'season' in sql
+        if 'SELECT gameweek' in sql:
+            return [{'gameweek': g} for (s, g) in self.rows if s == params[0]]
+        row = self.rows.get(tuple(params))
+        return [{'data': row['data']}] if row else []
+
+
+@pytest.fixture
+def db(monkeypatch):
+    fake = _FakeDB()
+    monkeypatch.setattr(t, '_db_write', fake.write)
+    monkeypatch.setattr(t, '_db_query', fake.query)
+    return fake
+
+
+def test_store_and_load_round_trip(db):
+    data = {'gameweek': 8, 'deadline': '2026-10-23T17:30:00Z', 'captain_candidates': [{'name': 'Haaland'}]}
+    t.store_pregw('2026-27', 8, data, captured_at=DL - timedelta(hours=3))
+    assert t.load_pregw('2026-27', 8)['captain_candidates'] == [{'name': 'Haaland'}]
+    assert t.load_pregw('2025-26', 8) is None          # season-scoped
+    assert t.snapshot_gameweeks('2026-27') == {8}
+
+
+def test_store_refuses_after_deadline(db):
+    data = {'gameweek': 8, 'deadline': '2026-10-23T17:30:00Z'}
+    with pytest.raises(t.SnapshotAfterDeadline):
+        t.store_pregw('2026-27', 8, data, captured_at=DL + timedelta(minutes=5))
+    assert db.rows == {}
+
+
+# --- captain log pool -----------------------------------------------------
+
+def test_captain_pool_is_top_owned_mids_and_forwards():
+    players = [
+        {'id': 1, 'element_type': 4, 'selected_by_percent': '70.0'},
+        {'id': 2, 'element_type': 2, 'selected_by_percent': '90.0'},   # defender: excluded
+        {'id': 3, 'element_type': 3, 'selected_by_percent': '40.0'},
+        {'id': 4, 'element_type': 3, 'selected_by_percent': '55.5'},
+        {'id': 5, 'element_type': 1, 'selected_by_percent': '80.0'},   # keeper: excluded
+    ]
+    assert t.captain_pool(players, size=2) == [1, 4]
+
+
+def test_log_captain_scores_calls_ranker(monkeypatch):
+    calls = []
+
+    class _Svc:
+        def rank_candidates(self, ids, gw, season):
+            calls.append((ids, gw, season))
+            return ids
+
+    monkeypatch.setattr(t, '_captain_service', lambda: _Svc())
+    players = [{'id': 1, 'element_type': 4, 'selected_by_percent': '70.0'}]
+    assert t.log_captain_scores(players, 8, '2026-27') == 1
+    assert calls == [([1], 8, '2026-27')]
+
+
+# --- pipeline uses the DB store -------------------------------------------
+
+def test_pipeline_load_prefers_db(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, 'DATA_DIR', str(tmp_path))
+    monkeypatch.setattr(t, 'load_pregw', lambda season, gw: {'gameweek': gw, 'source': 'db'})
+    assert pipeline.load_pregw_snapshot(8)['source'] == 'db'
+
+
+def test_pipeline_load_falls_back_to_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, 'DATA_DIR', str(tmp_path))
+    monkeypatch.setattr(t, 'load_pregw', lambda season, gw: None)
+    (tmp_path / 'gw8_pregw.json').write_text('{"gameweek": 8, "source": "file"}')
+    assert pipeline.load_pregw_snapshot(8)['source'] == 'file'
+
+
+def test_pipeline_save_writes_db_and_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, 'DATA_DIR', str(tmp_path))
+    stored = []
+    monkeypatch.setattr(t, 'store_pregw', lambda season, gw, data, **kw: stored.append((season, gw)))
+    pipeline.save_pregw_snapshot(8, {'gameweek': 8, 'deadline': '2099-01-01T00:00:00Z'})
+    assert stored and stored[0][1] == 8
+    assert (tmp_path / 'gw8_pregw.json').exists()
+
+
+# --- web trigger reads the DB store, not local files ----------------------
+
+@pytest.fixture
+def api(monkeypatch):
+    import routes.intel_api as intel_api
+    from flask_app import app
+    app.config['TESTING'] = True
+    monkeypatch.setattr(intel_api, '_check_bearer', lambda: True)
+    monkeypatch.setattr(t, '_season', lambda: '2026-27')
+    with app.test_client() as c:
+        yield c
+
+
+def test_trigger_pre_reports_existing_db_snapshot(api, monkeypatch):
+    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: {8})
+    resp = api.post('/api/intel/trigger', json={'run_type': 'pre', 'gw': 8})
+    assert resp.get_json() == {'status': 'already_exists', 'gw': 8, 'run_type': 'pre'}
+
+
+def test_trigger_post_needs_db_snapshot(api, monkeypatch):
+    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: set())
+    resp = api.post('/api/intel/trigger', json={'run_type': 'post', 'gw': 8})
+    assert resp.status_code == 400
+    assert resp.get_json()['error'] == 'pre_gw_snapshot_missing'
+
+
+def test_trigger_post_reports_existing_recap(api, monkeypatch):
+    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: {8})
+    monkeypatch.setattr(t, 'recap_gameweeks', lambda season: {8})
+    resp = api.post('/api/intel/trigger', json={'run_type': 'post', 'gw': 8})
+    assert resp.get_json() == {'status': 'already_exists', 'gw': 8, 'run_type': 'post'}
+
+
+def test_trigger_post_success_response(api, monkeypatch):
+    import intel.pipeline as pl
+    import intel.cards as cards
+    import routes.intel_api as intel_api
+    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: {8})
+    monkeypatch.setattr(t, 'recap_gameweeks', lambda season: set())
+    monkeypatch.setattr(pl, 'run_post', lambda gw_override=None, quiet=False: (8, {}, {'tweet_content': {}}))
+    monkeypatch.setattr(cards, 'build_card_for_run', lambda *a: None)
+    monkeypatch.setattr(intel_api, '_save_draft', lambda *a: 42)
+    monkeypatch.setattr(intel_api, '_notify_and_schedule', lambda *a: None)
+    resp = api.post('/api/intel/trigger', json={'run_type': 'post', 'gw': 8})
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.get_json() == {'status': 'ok', 'gw': 8, 'run_type': 'post', 'draft_id': 42}

@@ -106,12 +106,14 @@ def trigger():
         except (TypeError, ValueError):
             return jsonify({'error': 'gw must be an integer'}), 400
 
-    import os as _os
-    DATA_DIR = 'data'
+    # Snapshots and recaps live in the DB (gw_pregw_snapshot / gw_recap), not
+    # local files — Render's disk is wiped on deploy and the scheduled jobs run
+    # elsewhere. See intel/gw_tracking.py.
+    from intel import gw_tracking
+    season = gw_tracking._season()
 
     if run_type == 'pre':
-        snapshot_path = _os.path.join(DATA_DIR, f'gw{gw}_pregw.json') if gw else None
-        if snapshot_path and _os.path.exists(snapshot_path):
+        if gw and gw in gw_tracking.snapshot_gameweeks(season):
             return jsonify({'status': 'already_exists', 'gw': gw, 'run_type': 'pre'}), 200
 
         try:
@@ -125,21 +127,17 @@ def trigger():
                 tweet_content['card'] = card  # rendered to PNG at post time
             draft_id = _save_draft(actual_gw, 'pre', tweet_content)
             _notify_and_schedule(draft_id, tweet_content, actual_gw, 'pre')
-            path = _os.path.join(DATA_DIR, f'gw{actual_gw}_pregw.json')
             return jsonify({'status': 'ok', 'gw': actual_gw, 'run_type': 'pre',
-                            'snapshot_path': path, 'draft_id': draft_id}), 200
+                            'draft_id': draft_id}), 200
         except Exception as e:
             logger.exception('run_pre failed')
             return jsonify({'error': str(e)}), 500
 
     # run_type == 'post'
     if gw:
-        pre_path = _os.path.join(DATA_DIR, f'gw{gw}_pregw.json')
-        if not _os.path.exists(pre_path):
+        if gw not in gw_tracking.snapshot_gameweeks(season):
             return jsonify({'error': 'pre_gw_snapshot_missing'}), 400
-
-        post_path = _os.path.join(DATA_DIR, f'gw{gw}_postgw.json')
-        if _os.path.exists(post_path):
+        if gw in gw_tracking.recap_gameweeks(season):
             return jsonify({'status': 'already_exists', 'gw': gw, 'run_type': 'post'}), 200
 
     try:
@@ -152,9 +150,8 @@ def trigger():
             tweet_content['card'] = card  # recap card, rendered to PNG at post time
         draft_id = _save_draft(actual_gw, 'post', tweet_content)
         _notify_and_schedule(draft_id, tweet_content, actual_gw, 'post')
-        path = _os.path.join(DATA_DIR, f'gw{actual_gw}_postgw.json')
         return jsonify({'status': 'ok', 'gw': actual_gw, 'run_type': 'post',
-                        'snapshot_path': path, 'draft_id': draft_id}), 200
+                        'draft_id': draft_id}), 200
     except Exception as e:
         logger.exception('run_post failed')
         return jsonify({'error': str(e)}), 500

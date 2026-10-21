@@ -1,0 +1,206 @@
+"""
+intel/gw_tracking.py — automated pre/post-GW tracking for the public record.
+
+The captain-call scorecard grades Fanap's *pre-deadline* picks (the pre-GW
+snapshot) against what happened. Snapshots used to be local JSON files captured
+by hand, so a missed week left a permanent gap (2026-27 GW1-7). They now live
+in gw_pregw_snapshot and are captured by a scheduled GitHub Actions job:
+
+    python -m intel.gw_tracking pre    # capture next GW's snapshot if due
+    python -m intel.gw_tracking post   # recap every final GW that has one
+
+Hard rule: a snapshot is never stored at or after its deadline, and a GW with
+no snapshot is never recapped — the public record must not contain hindsight.
+"""
+import argparse
+import json
+import logging
+import sys
+from datetime import datetime, timedelta, timezone
+from typing import Dict, Iterable, List, Optional, Set, Tuple
+
+logger = logging.getLogger(__name__)
+
+# Capture once the deadline is this close. GitHub's scheduled runs can lag, so
+# the 3-hourly job gets ~4 attempts inside the window.
+CAPTURE_WINDOW = timedelta(hours=12)
+CAPTAIN_POOL_SIZE = 50
+
+
+class SnapshotAfterDeadline(Exception):
+    """Refused: a pre-GW snapshot taken at/after the deadline is hindsight."""
+
+
+# --- pure decision logic --------------------------------------------------
+
+def parse_deadline(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace('Z', '+00:00'))
+
+
+def assert_before_deadline(now: datetime, deadline: datetime) -> None:
+    if now >= deadline:
+        raise SnapshotAfterDeadline(f'snapshot at {now.isoformat()} is not before deadline {deadline.isoformat()}')
+
+
+def should_capture_pre(now: datetime, deadline: datetime, already_captured: bool) -> Tuple[bool, str]:
+    if now >= deadline:
+        return False, 'deadline_passed'
+    if already_captured:
+        return False, 'already_captured'
+    if deadline - now > CAPTURE_WINDOW:
+        return False, 'too_early'
+    return True, 'capture'
+
+
+def gws_needing_recap(events: Iterable[Dict], snapshot_gws: Set[int], recap_gws: Set[int]) -> List[int]:
+    """Final GWs (finished + data_checked) with a snapshot but no recap yet."""
+    return sorted(
+        e['id'] for e in events
+        if e.get('finished') and e.get('data_checked')
+        and e['id'] in snapshot_gws and e['id'] not in recap_gws
+    )
+
+
+def captain_pool(players: Iterable[Dict], size: int = CAPTAIN_POOL_SIZE) -> List[int]:
+    """Top-owned MIDs and FWDs — the realistic captain candidates."""
+    pool = [p for p in players if p.get('element_type') in (3, 4)]
+    pool.sort(key=lambda p: float(p.get('selected_by_percent') or 0), reverse=True)
+    return [p['id'] for p in pool[:size]]
+
+
+# --- DB store -------------------------------------------------------------
+
+def _db_write(sql, params):
+    from services.db import execute_write
+    execute_write(sql, params)
+
+
+def _db_query(sql, params):
+    from services.db import execute
+    return execute(sql, params)
+
+
+def store_pregw(season: str, gw: int, data: Dict, captured_at: Optional[datetime] = None) -> None:
+    captured_at = captured_at or datetime.now(timezone.utc)
+    deadline = parse_deadline(data['deadline'])
+    assert_before_deadline(captured_at, deadline)
+    _db_write(
+        """
+        INSERT INTO gw_pregw_snapshot (season, gameweek, captured_at, deadline, data)
+        VALUES (%s, %s, %s, %s, %s::jsonb)
+        ON CONFLICT (season, gameweek) DO UPDATE SET
+            captured_at = EXCLUDED.captured_at,
+            deadline    = EXCLUDED.deadline,
+            data        = EXCLUDED.data
+        """,
+        (season, gw, captured_at, deadline, json.dumps(data, default=str)),
+    )
+
+
+def load_pregw(season: str, gw: int) -> Optional[Dict]:
+    rows = _db_query(
+        "SELECT data FROM gw_pregw_snapshot WHERE season = %s AND gameweek = %s",
+        (season, gw),
+    )
+    if not rows:
+        return None
+    data = rows[0]['data']
+    return json.loads(data) if isinstance(data, str) else data
+
+
+def snapshot_gameweeks(season: str) -> Set[int]:
+    rows = _db_query("SELECT gameweek FROM gw_pregw_snapshot WHERE season = %s", (season,))
+    return {r['gameweek'] for r in rows}
+
+
+def recap_gameweeks(season: str) -> Set[int]:
+    rows = _db_query("SELECT gameweek FROM gw_recap WHERE season = %s", (season,))
+    return {r['gameweek'] for r in rows}
+
+
+# --- captain log ----------------------------------------------------------
+
+def _captain_service():
+    from services.captain_score import get_captain_score_service
+    return get_captain_score_service()
+
+
+def log_captain_scores(players: Iterable[Dict], gw: int, season: str) -> int:
+    """Score the captain pool pre-deadline; rank_candidates writes captain_score_log."""
+    ids = captain_pool(players)
+    return len(_captain_service().rank_candidates(ids, gw, season))
+
+
+# --- job entry points -----------------------------------------------------
+
+def _season() -> str:
+    from services.season import get_current_season
+    return get_current_season()
+
+
+def run_pre_job(dry_run: bool = False) -> str:
+    from intel.fetch import fetch_bootstrap_data
+    from intel.analyse import get_current_gameweek, get_deadline
+
+    bootstrap = fetch_bootstrap_data()
+    events = bootstrap['events']
+    gw = get_current_gameweek(events)
+    deadline = parse_deadline(get_deadline(events, gw))
+    season = _season()
+    now = datetime.now(timezone.utc)
+
+    capture, reason = should_capture_pre(now, deadline, gw in snapshot_gameweeks(season))
+    print(f'{season} GW{gw} deadline {deadline.isoformat()} — {reason}')
+    if not capture and not dry_run:
+        return reason
+
+    if dry_run:
+        from intel import pipeline
+        orig_save = pipeline.save_pregw_snapshot
+        pipeline.save_pregw_snapshot = lambda g, d: '(dry run: not saved)'
+        try:
+            _, data = pipeline.run_pre(gw_override=gw, quiet=True)
+        finally:
+            pipeline.save_pregw_snapshot = orig_save
+        top = [c.get('name') for c in data.get('captain_candidates', [])[:3]]
+        print(f'DRY RUN: would store GW{gw} snapshot; top captain candidates: {top}')
+        return 'dry_run'
+
+    from intel import pipeline
+    pipeline.run_pre(gw_override=gw, quiet=True)   # stores via save_pregw_snapshot
+    try:
+        n = log_captain_scores(bootstrap['elements'], gw, season)
+        print(f'Captain scores logged: {n}')
+    except Exception:
+        logger.exception('captain score logging failed (snapshot still stored)')
+    return 'captured'
+
+
+def run_post_job() -> List[int]:
+    from intel.fetch import fetch_bootstrap_data
+    from intel import pipeline
+
+    season = _season()
+    events = fetch_bootstrap_data()['events']
+    todo = gws_needing_recap(events, snapshot_gameweeks(season), recap_gameweeks(season))
+    print(f'{season}: GWs to recap: {todo or "none"}')
+    for gw in todo:
+        pipeline.run_post(gw_override=gw, quiet=True)
+    return todo
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description='Automated pre/post-GW tracking')
+    parser.add_argument('job', choices=['pre', 'post'])
+    parser.add_argument('--dry-run', action='store_true', help='pre only: build the snapshot, store nothing')
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO)
+    if args.job == 'pre':
+        run_pre_job(dry_run=args.dry_run)
+    else:
+        run_post_job()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

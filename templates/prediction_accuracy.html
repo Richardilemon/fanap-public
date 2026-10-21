@@ -94,6 +94,7 @@
                     <td class="py-1.5 text-gray-300 font-medium">
                         GW{{ r.gameweek }}
                         {% if r.is_low_n %}<span class="ml-1 text-[9px] uppercase tracking-wide text-gray-500 border border-gray-600 rounded px-1">low n</span>{% endif %}
+                        {% if r.captured_late %}<span class="ml-1 text-[9px] uppercase tracking-wide text-amber-400 border border-amber-500/40 rounded px-1" title="Predictions captured {{ r.captured_at.strftime('%d %b %H:%M') }} UTC, after the deadline">captured late</span>{% endif %}
                     </td>
                     <td class="py-1.5 text-right text-gray-400">{{ r.avg_predicted }}</td>
                     <td class="py-1.5 text-right text-gray-300 font-medium">{{ r.avg_actual }}</td>
@@ -114,6 +115,11 @@
             Positive bias = overpredicting, negative = underpredicting. Greyed rows have fewer
             than {{ min_sample }} scored predictions and are excluded from the headline figures.
         </p>
+        {% if rows|selectattr('captured_late')|list %}
+        <p class="text-[10px] text-amber-400/80 mt-1">
+            Captured late: predictions for {% for r in rows|selectattr('captured_late') %}GW{{ r.gameweek }} ({{ r.captured_at.strftime('%d %b %H:%M') }} UTC){{ ', ' if not loop.last }}{% endfor %} were recorded after that gameweek's deadline, so they aren't strictly pre-deadline predictions. We show them rather than hide them.
+        </p>
+        {% endif %}
     </div>
 
     <!-- Captain calls — every call, every verdict -->
@@ -129,6 +135,11 @@
             </span>
             {% endif %}
         </div>
+        {% if captain_scorecard.tracked_from and captain_scorecard.tracked_from > 1 %}
+        <p class="text-xs text-gray-500 mb-3">
+            Tracked from GW{{ captain_scorecard.tracked_from }}. Earlier gameweeks weren't recorded before their deadlines, and we don't grade calls after the fact.
+        </p>
+        {% endif %}
         <div class="overflow-x-auto">
         <table class="w-full text-sm min-w-[420px]">
             <thead>

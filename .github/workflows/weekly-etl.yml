@@ -42,17 +42,15 @@ jobs:
         run: |
           python verify_comprehensive_data.py
       
-      - name: Notify on failure
-        if: failure()
-        uses: actions/github-script@v7
+      - name: Alert (one tracking issue; closes on recovery)
+        if: always()
+        uses: ./.github/actions/job-alert
         with:
-          script: |
-            github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: '⚠️ Weekly FPL Update Failed',
-              body: 'The automated FPL weekly update failed. Check the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.'
-            })
+          title: '⚠️ Weekly FPL Update Failed'
+          outcome: ${{ job.status }}
+          github-token: ${{ github.token }}
+          telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}
       
       - name: Notify on success
         if: success()

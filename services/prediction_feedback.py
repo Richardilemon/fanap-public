@@ -7,6 +7,7 @@ Follows subscription_service.py pattern (psycopg2 direct, singleton).
 """
 import os
 import time
+from datetime import timezone
 import psycopg2
 import psycopg2.extras
 from typing import Dict, List, Optional
@@ -400,15 +401,21 @@ class PredictionFeedbackService:
             'good': good,
             'total': total,
             'hit_rate': round(100 * good / total) if total else None,
+            # First graded GW, so the page can say "tracked from GW{n}" instead
+            # of implying earlier GWs were graded (no backfill of past calls).
+            'tracked_from': calls[0]['gameweek'] if calls else None,
         }
 
-    def get_accuracy_by_gameweek(self, season: str, min_sample: int = 30) -> Dict:
+    def get_accuracy_by_gameweek(self, season: str, min_sample: int = 30,
+                                 deadlines: Optional[Dict] = None) -> Dict:
         """
         Per-GW predicted vs actual rollup for the user-facing accuracy page.
 
         Reads prediction_accuracy only (one row per scored player per GW).
         Returns a dict with:
-          - 'rows': every scored GW (low-n included, flagged via 'is_low_n')
+          - 'rows': every scored GW (low-n included, flagged via 'is_low_n';
+                    with `deadlines` {gw: aware datetime}, predictions captured
+                    at/after the deadline are flagged via 'captured_late')
           - 'summary': headline MAE/RMSE/bias/sample over GWs with >= min_sample
                        predictions only (so tiny edge GWs like a 2-player GW26
                        can't skew the headline numbers)
@@ -436,6 +443,26 @@ class PredictionFeedbackService:
 
         for r in rows:
             r['is_low_n'] = int(r['sample_size']) < min_sample
+            r['captured_late'] = False
+
+        # A prediction snapshot captured at/after the deadline isn't a
+        # pre-deadline prediction (2026-27 GW2 was taken after kickoff). Flag
+        # it rather than present it like the rest.
+        if deadlines and rows:
+            captured = {
+                c['gameweek']: c['captured_at'].replace(tzinfo=timezone.utc)
+                for c in self.execute_query("""
+                    SELECT gameweek, MIN(created_at) AS captured_at
+                    FROM prediction_snapshots
+                    WHERE season = %s
+                    GROUP BY gameweek
+                """, (season,))
+                if c.get('captured_at')
+            }
+            for r in rows:
+                at, dl = captured.get(r['gameweek']), deadlines.get(r['gameweek'])
+                r['captured_at'] = at
+                r['captured_late'] = bool(at and dl and at >= dl)
 
         # Headline summary excludes low-n GWs. Computed in one pass over the
         # same table so it is provably the AVG(absolute_error) of the kept GWs.

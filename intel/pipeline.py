@@ -48,6 +48,12 @@ def _ensure_data_dir():
 
 
 def save_pregw_snapshot(gw, data):
+    """Store in the DB (the durable copy the scheduled jobs and web app read),
+    plus a local file for manual CLI reports. The DB store refuses snapshots
+    taken at/after the deadline (see intel.gw_tracking)."""
+    from intel import gw_tracking
+    from services.season import get_current_season
+    gw_tracking.store_pregw(get_current_season(), gw, data)
     _ensure_data_dir()
     path = os.path.join(DATA_DIR, f"gw{gw}_pregw.json")
     with open(path, 'w') as f:
@@ -56,6 +62,11 @@ def save_pregw_snapshot(gw, data):
 
 
 def load_pregw_snapshot(gw):
+    from intel import gw_tracking
+    from services.season import get_current_season
+    stored = gw_tracking.load_pregw(get_current_season(), gw)
+    if stored is not None:
+        return stored
     path = os.path.join(DATA_DIR, f"gw{gw}_pregw.json")
     if not os.path.exists(path):
         print(f"ERROR: Pre-GW snapshot not found: {path}")

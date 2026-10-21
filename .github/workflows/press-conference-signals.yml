@@ -36,14 +36,12 @@ jobs:
           SERP_API_KEY: ${{ secrets.SERP_API_KEY }}
         run: python scrape_press_conferences.py
 
-      - name: Notify on failure
-        if: failure()
-        uses: actions/github-script@v7
+      - name: Alert (one tracking issue; closes on recovery)
+        if: always()
+        uses: ./.github/actions/job-alert
         with:
-          script: |
-            github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: '⚠️ Press-conference signals job failed',
-              body: 'Check the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.'
-            })
+          title: '⚠️ Press-conference signals job failed'
+          outcome: ${{ job.status }}
+          github-token: ${{ github.token }}
+          telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}

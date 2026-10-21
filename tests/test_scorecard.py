@@ -41,4 +41,16 @@ def test_scorecard_empty(monkeypatch):
     svc = get_prediction_feedback_service()
     monkeypatch.setattr(svc, 'execute_query', lambda q, p=None: [])
     sc = svc.get_captain_call_scorecard('2026-27')
-    assert sc == {'calls': [], 'good': 0, 'total': 0, 'hit_rate': None}
+    assert sc == {'calls': [], 'good': 0, 'total': 0, 'hit_rate': None, 'tracked_from': None}
+
+
+def test_scorecard_reports_first_tracked_gw(monkeypatch):
+    """The Track Record page says "tracked from GW{n}" rather than implying
+    earlier GWs were graded (2026-27 GW1-7 had no pre-deadline snapshot)."""
+    rows = [
+        {'gameweek': 8, 'captain_results': _call('Haaland', 13, 'Good Decision + Good Outcome')},
+        {'gameweek': 9, 'captain_results': _call('Salah', 2, 'Good Decision + Bad Outcome')},
+    ]
+    svc = get_prediction_feedback_service()
+    monkeypatch.setattr(svc, 'execute_query', lambda q, p=None: rows)
+    assert svc.get_captain_call_scorecard('2026-27')['tracked_from'] == 8

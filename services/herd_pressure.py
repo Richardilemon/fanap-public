@@ -191,9 +191,14 @@ class HerdPressureService:
 
         # Get template players (top 15 by ownership)
         template_query = """
-            SELECT player_id, player_name, overall_ownership, position
-            FROM ownership_snapshots
-            WHERE season = %s AND gameweek = %s
+            WITH latest AS (
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, overall_ownership, position
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s
+                ORDER BY player_id, snapshot_at DESC
+            )
+            SELECT * FROM latest
             ORDER BY overall_ownership DESC
             LIMIT 15
         """
@@ -201,9 +206,14 @@ class HerdPressureService:
 
         # Get biggest risers
         risers_query = """
-            SELECT player_id, player_name, net_transfers, overall_ownership
-            FROM ownership_snapshots
-            WHERE season = %s AND gameweek = %s AND net_transfers > 0
+            WITH latest AS (
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, net_transfers, overall_ownership
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s AND net_transfers > 0
+                ORDER BY player_id, snapshot_at DESC
+            )
+            SELECT * FROM latest
             ORDER BY net_transfers DESC
             LIMIT 10
         """
@@ -211,9 +221,14 @@ class HerdPressureService:
 
         # Get biggest fallers
         fallers_query = """
-            SELECT player_id, player_name, net_transfers, overall_ownership
-            FROM ownership_snapshots
-            WHERE season = %s AND gameweek = %s AND net_transfers < 0
+            WITH latest AS (
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, net_transfers, overall_ownership
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s AND net_transfers < 0
+                ORDER BY player_id, snapshot_at DESC
+            )
+            SELECT * FROM latest
             ORDER BY net_transfers ASC
             LIMIT 10
         """
@@ -236,10 +251,13 @@ class HerdPressureService:
                        AND pgs.gameweek BETWEEN o.gameweek - 5 AND o.gameweek - 1
                     ), 0
                 ) as recent_points
-            FROM ownership_snapshots o
-            WHERE o.season = %s
-              AND o.gameweek = %s
-              AND o.overall_ownership < 10
+            FROM (
+                SELECT DISTINCT ON (player_id) *
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s
+                ORDER BY player_id, snapshot_at DESC
+            ) o
+            WHERE o.overall_ownership < 10
               AND o.overall_ownership > 0.5
             ORDER BY recent_points DESC
             LIMIT 10
@@ -347,9 +365,14 @@ class HerdPressureService:
     def identify_template_players(self, gameweek: int) -> List[Dict]:
         """Get the current template squad (top 15 by ownership)"""
         query = """
-            SELECT player_id, player_name, team_name, position, overall_ownership
-            FROM ownership_snapshots
-            WHERE season = %s AND gameweek = %s
+            WITH latest AS (
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, team_name, position, overall_ownership
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s
+                ORDER BY player_id, snapshot_at DESC
+            )
+            SELECT * FROM latest
             ORDER BY overall_ownership DESC
             LIMIT 15
         """
@@ -623,10 +646,15 @@ class HerdPressureService:
 
         # Fallback query if no pre-calculated metrics
         query = """
-            SELECT player_id, player_name, team_name, position, overall_ownership
-            FROM ownership_snapshots
-            WHERE season = %s AND gameweek = %s
-              AND overall_ownership < %s
+            WITH latest AS (
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, team_name, position, overall_ownership
+                FROM ownership_snapshots
+                WHERE season = %s AND gameweek = %s
+                ORDER BY player_id, snapshot_at DESC
+            )
+            SELECT * FROM latest
+            WHERE overall_ownership < %s
               AND overall_ownership > 0.5
             ORDER BY overall_ownership DESC
             LIMIT 10
@@ -636,10 +664,11 @@ class HerdPressureService:
     def get_player_ownership_history(self, player_id: int, last_n_gw: int = 10) -> List[Dict]:
         """Get ownership history for a specific player"""
         query = """
-            SELECT gameweek, overall_ownership, net_transfers, transfers_in, transfers_out
+            SELECT DISTINCT ON (gameweek)
+                gameweek, overall_ownership, net_transfers, transfers_in, transfers_out
             FROM ownership_snapshots
             WHERE season = %s AND player_id = %s
-            ORDER BY gameweek DESC
+            ORDER BY gameweek DESC, snapshot_at DESC
             LIMIT %s
         """
         return self.execute_query(query, (self.CURRENT_SEASON, player_id, last_n_gw))
@@ -814,9 +843,11 @@ class HerdPressureService:
             # Try to get from database first
             placeholders = ','.join(['%s'] * len(player_ids))
             query = f"""
-                SELECT player_id, player_name, team_name, position, overall_ownership
+                SELECT DISTINCT ON (player_id)
+                    player_id, player_name, team_name, position, overall_ownership
                 FROM ownership_snapshots
                 WHERE season = %s AND gameweek = %s AND player_id IN ({placeholders})
+                ORDER BY player_id, snapshot_at DESC
             """
             params = (self.CURRENT_SEASON, gameweek) + tuple(player_ids)
             results = self.execute_query(query, params)
@@ -934,7 +965,7 @@ class HerdPressureService:
                 FROM ownership_snapshots
                 WHERE season = %s
                   AND player_id IN ({placeholders})
-                ORDER BY player_id, gameweek DESC
+                ORDER BY player_id, gameweek DESC, snapshot_at DESC
             """
             params = (season,) + tuple(squad_player_ids)
             rows = self.execute_query(query, params)

@@ -255,6 +255,26 @@ def player_research():
     )
 
 
+def _bootstrap_client():
+    from scripts.fpl_api_client import FPLAPIClient
+    return FPLAPIClient()
+
+
+def _gw_deadlines() -> dict:
+    """{gw: aware deadline} for the live season, best-effort ({} on failure)."""
+    from datetime import datetime
+    try:
+        events = (_bootstrap_client().get_bootstrap_static() or {}).get('events', [])
+        return {
+            e['id']: datetime.fromisoformat(e['deadline_time'].replace('Z', '+00:00'))
+            for e in events if e.get('deadline_time')
+        }
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("deadline lookup failed; late-capture flags off", exc_info=True)
+        return {}
+
+
 @analysis_bp.route('/accuracy')
 def accuracy():
     """
@@ -269,7 +289,7 @@ def accuracy():
     season = infer_season()
     try:
         service = get_prediction_feedback_service()
-        data = service.get_accuracy_by_gameweek(season)
+        data = service.get_accuracy_by_gameweek(season, deadlines=_gw_deadlines())
     except Exception as e:
         import logging
         logging.getLogger(__name__).error(f"Accuracy page load error: {e}")

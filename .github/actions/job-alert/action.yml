@@ -1,0 +1,76 @@
+name: Job alert
+description: >
+  One tracking issue per failing job instead of a new issue every run. On
+  failure: open the issue (and send one Telegram alert) the first time, then
+  comment on it for repeat failures. On success: close it. Mirrors the
+  uptime-check workflow, which nobody saw when 19 duplicate issues piled up.
+
+inputs:
+  title:
+    description: Issue title identifying the job, e.g. '⚠️ Weekly FPL Update Failed'
+    required: true
+  outcome:
+    description: "'failure' or 'success' (pass job.status)"
+    required: true
+  details:
+    description: Optional extra line for the issue body / alert
+    required: false
+    default: ''
+  github-token:
+    required: true
+  telegram-bot-token:
+    required: false
+    default: ''
+  telegram-chat-id:
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Track failure
+      if: inputs.outcome == 'failure'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TITLE: ${{ inputs.title }}
+        DETAILS: ${{ inputs.details }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        TELEGRAM_BOT_TOKEN: ${{ inputs.telegram-bot-token }}
+        TELEGRAM_CHAT_ID: ${{ inputs.telegram-chat-id }}
+      run: |
+        existing=$(gh issue list --state open --limit 100 --search "in:title \"$TITLE\"" --json number,title \
+          --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+        if [ -n "$existing" ]; then
+          gh issue comment "$existing" --body "Failed again: $RUN_URL${DETAILS:+ — $DETAILS}"
+          echo "Repeat failure recorded on #$existing (no new alert)."
+          exit 0
+        fi
+        printf '%s\n\n%s\n\n%s\n' \
+          "The scheduled job failed. Run: $RUN_URL" \
+          "${DETAILS}" \
+          "Repeat failures are added as comments; this issue closes automatically on the next successful run." \
+          > "$RUNNER_TEMP/alert-body.md"
+        gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.md"
+        if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${TITLE}${DETAILS:+
+        $DETAILS}
+        $RUN_URL" > /dev/null || echo "Telegram send failed (non-fatal)."
+        else
+          echo "Telegram secrets not set; issue only."
+        fi
+
+    - name: Close on recovery
+      if: inputs.outcome == 'success'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TITLE: ${{ inputs.title }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        for n in $(gh issue list --state open --limit 100 --search "in:title \"$TITLE\"" --json number,title \
+            --jq "map(select(.title == env.TITLE)) | .[].number"); do
+          gh issue close "$n" --comment "✅ Recovered: $RUN_URL"
+        done
