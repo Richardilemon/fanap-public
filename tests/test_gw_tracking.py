@@ -20,20 +20,66 @@ DL = datetime(2026, 10, 23, 17, 30, tzinfo=timezone.utc)
 # --- when to capture the pre-GW snapshot ----------------------------------
 
 def test_capture_inside_window():
-    assert t.should_capture_pre(DL - timedelta(hours=5), DL, already_captured=False) == (True, 'capture')
+    assert t.should_capture_pre(DL - timedelta(hours=5), DL) == (True, 'capture')
 
 
-def test_too_early_to_capture():
-    assert t.should_capture_pre(DL - timedelta(hours=13), DL, already_captured=False) == (False, 'too_early')
+def test_capture_window_is_24h():
+    """GitHub ran the old Friday-09:00 job up to ~12h late; a 24h window
+    with 3-hourly runs gives ~8 attempts per deadline."""
+    assert t.should_capture_pre(DL - timedelta(hours=23), DL) == (True, 'capture')
+    assert t.should_capture_pre(DL - timedelta(hours=25), DL) == (False, 'too_early')
 
 
-def test_already_captured_is_skipped():
-    assert t.should_capture_pre(DL - timedelta(hours=2), DL, already_captured=True) == (False, 'already_captured')
+def test_existing_capture_is_refreshed_before_deadline():
+    """Latest pre-deadline capture wins (picks up late team news)."""
+    assert t.should_capture_pre(DL - timedelta(minutes=30), DL) == (True, 'capture')
 
 
 @pytest.mark.parametrize('now', [DL, DL + timedelta(minutes=1)])
 def test_never_capture_at_or_after_deadline(now):
-    assert t.should_capture_pre(now, DL, already_captured=False) == (False, 'deadline_passed')
+    assert t.should_capture_pre(now, DL) == (False, 'deadline_passed')
+
+
+# --- alarm when a capture is still missing close to the deadline ----------
+
+def test_alarm_when_missing_within_6h():
+    assert t.should_alarm(DL - timedelta(hours=5), DL, captured=False) is True
+
+
+def test_no_alarm_when_captured_or_early_or_past():
+    assert t.should_alarm(DL - timedelta(hours=5), DL, captured=True) is False
+    assert t.should_alarm(DL - timedelta(hours=7), DL, captured=False) is False
+    assert t.should_alarm(DL + timedelta(minutes=1), DL, captured=False) is False
+
+
+# --- target GW: the NEXT one, never the GW being played --------------------
+
+def test_target_is_next_gw_even_while_current_is_live():
+    """The old prediction job took the first *unfinished* GW, i.e. the live
+    one after its deadline — how 2026-27 GW2 got captured mid-match."""
+    events = [
+        {'id': 2, 'is_current': True, 'finished': False, 'deadline_time': '2026-08-28T17:30:00Z'},
+        {'id': 3, 'is_next': True, 'finished': False, 'deadline_time': '2026-09-04T17:30:00Z'},
+    ]
+    gw, deadline = t.next_deadline(events)
+    assert gw == 3 and deadline == datetime(2026, 9, 4, 17, 30, tzinfo=timezone.utc)
+
+
+def test_no_next_gw_at_season_end():
+    assert t.next_deadline([{'id': 38, 'is_current': True, 'finished': True}]) == (None, None)
+
+
+# --- prediction snapshot uses the same guard -------------------------------
+
+def test_prediction_capture_refused_after_deadline(monkeypatch):
+    calls = []
+    monkeypatch.setattr(t, '_prediction_service', lambda: type('S', (), {
+        'capture_predictions_snapshot': lambda self, gw, season: calls.append(gw) or 400})())
+    with pytest.raises(t.SnapshotAfterDeadline):
+        t.capture_predictions(3, '2026-27', DL, now=DL + timedelta(seconds=1))
+    assert calls == []
+    assert t.capture_predictions(3, '2026-27', DL, now=DL - timedelta(hours=1)) == 400
+    assert calls == [3]
 
 
 def test_guard_rejects_snapshot_taken_after_deadline():

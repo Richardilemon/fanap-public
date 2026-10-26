@@ -1,13 +1,16 @@
-name: Intel — Pre-GW Snapshot
+name: Pre-Deadline Captures
 
-# Captures Fanap's pre-deadline picks (captain options, transfer trends,
-# mispricing) into gw_pregw_snapshot, and logs captain scores, before every
-# deadline. The public captain scorecard grades exactly these picks, so a
-# missed capture is a permanent gap — and a late one is refused (never stored
-# at/after the deadline). See intel/gw_tracking.py.
+# Before every deadline, captures what the public Track Record grades:
+#   - prediction_snapshots: per-player predicted points (accuracy page)
+#   - gw_pregw_snapshot: captain options / transfer trends / mispricing
+#     (captain scorecard, GW recap) + captain_score_log
+# Nothing is ever stored at/after the deadline. See intel/gw_tracking.py.
 #
-# Runs every 3h; a cheap curl check exits early unless the next deadline is
-# within 12h, giving ~4 attempts per deadline despite scheduler lag.
+# Replaces the fixed Friday-09:00 prediction job, which GitHub ran up to ~12h
+# late (2026-27 GW2 was captured mid-match). Runs every 3h; a cheap curl check
+# exits early unless the next deadline is within 24h (~8 attempts), and each
+# run refreshes the capture. If anything is still missing 6h before the
+# deadline the job fails -> alert -> run it manually ("Run workflow").
 
 on:
   schedule:
@@ -27,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Is a deadline within 12h?
+      - name: Is a deadline within 24h?
         id: window
         run: |
           deadline=$(curl -sf -A 'Mozilla/5.0' https://fantasy.premierleague.com/api/bootstrap-static/ \
@@ -38,7 +41,7 @@ jobs:
           fi
           secs=$(( $(date -d "$deadline" +%s) - $(date +%s) ))
           echo "Next deadline $deadline (in $((secs / 3600))h)"
-          if [ "$secs" -gt 0 ] && [ "$secs" -le 43200 ]; then
+          if [ "$secs" -gt 0 ] && [ "$secs" -le 86400 ]; then
             echo "due=true" >> "$GITHUB_OUTPUT"
           else
             echo "due=false" >> "$GITHUB_OUTPUT"
@@ -58,7 +61,7 @@ jobs:
         if: steps.window.outputs.due == 'true'
         run: pip install -r requirements.lock
 
-      - name: Capture pre-GW snapshot
+      - name: Capture prediction + pre-GW snapshots
         if: steps.window.outputs.due == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -72,7 +75,7 @@ jobs:
         if: always()
         uses: ./.github/actions/job-alert
         with:
-          title: '⚠️ Pre-GW snapshot job failed'
+          title: '⚠️ Pre-deadline capture failed'
           outcome: ${{ job.status }}
           github-token: ${{ github.token }}
           telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}

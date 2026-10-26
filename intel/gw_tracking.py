@@ -4,13 +4,20 @@ intel/gw_tracking.py — automated pre/post-GW tracking for the public record.
 The captain-call scorecard grades Fanap's *pre-deadline* picks (the pre-GW
 snapshot) against what happened. Snapshots used to be local JSON files captured
 by hand, so a missed week left a permanent gap (2026-27 GW1-7). They now live
-in gw_pregw_snapshot and are captured by a scheduled GitHub Actions job:
+in gw_pregw_snapshot and are captured by a scheduled GitHub Actions job,
+together with the per-player prediction snapshot (prediction_snapshots):
 
-    python -m intel.gw_tracking pre    # capture next GW's snapshot if due
+    python -m intel.gw_tracking pre    # capture/refresh both if a deadline is due
     python -m intel.gw_tracking post   # recap every final GW that has one
 
-Hard rule: a snapshot is never stored at or after its deadline, and a GW with
-no snapshot is never recapped — the public record must not contain hindsight.
+Hard rule: nothing is stored at or after its deadline, and a GW with no
+snapshot is never recapped — the public record must not contain hindsight.
+
+Always-have-a-snapshot strategy: the job runs every 3h and captures whenever
+the NEXT GW's deadline is within 24h (GitHub has run scheduled jobs up to ~12h
+late), refreshing on each later run so the newest pre-deadline capture wins.
+If a capture is still missing 6h before the deadline the job fails loudly so
+someone can run it by hand in time.
 """
 import argparse
 import json
@@ -21,9 +28,11 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
-# Capture once the deadline is this close. GitHub's scheduled runs can lag, so
-# the 3-hourly job gets ~4 attempts inside the window.
-CAPTURE_WINDOW = timedelta(hours=12)
+# Capture/refresh once the deadline is this close: ~8 attempts per deadline
+# for the 3-hourly job, wider than the worst GitHub schedule lag seen (~12h).
+CAPTURE_WINDOW = timedelta(hours=24)
+# Still missing this close to the deadline -> fail loudly (alert).
+ALARM_BEFORE = timedelta(hours=6)
 CAPTAIN_POOL_SIZE = 50
 
 
@@ -42,14 +51,27 @@ def assert_before_deadline(now: datetime, deadline: datetime) -> None:
         raise SnapshotAfterDeadline(f'snapshot at {now.isoformat()} is not before deadline {deadline.isoformat()}')
 
 
-def should_capture_pre(now: datetime, deadline: datetime, already_captured: bool) -> Tuple[bool, str]:
+def should_capture_pre(now: datetime, deadline: datetime) -> Tuple[bool, str]:
+    """Capture (or refresh an existing capture) inside the window, never after."""
     if now >= deadline:
         return False, 'deadline_passed'
-    if already_captured:
-        return False, 'already_captured'
     if deadline - now > CAPTURE_WINDOW:
         return False, 'too_early'
     return True, 'capture'
+
+
+def should_alarm(now: datetime, deadline: datetime, captured: bool) -> bool:
+    return not captured and timedelta(0) < deadline - now <= ALARM_BEFORE
+
+
+def next_deadline(events: Iterable[Dict]) -> Tuple[Optional[int], Optional[datetime]]:
+    """The upcoming GW and its deadline — FPL's `is_next`, never the GW being
+    played (the old "first unfinished GW" rule picked the live GW after its
+    deadline; that is how 2026-27 GW2 was captured mid-match)."""
+    for e in events:
+        if e.get('is_next') and e.get('deadline_time'):
+            return e['id'], parse_deadline(e['deadline_time'])
+    return None, None
 
 
 def gws_needing_recap(events: Iterable[Dict], snapshot_gws: Set[int], recap_gws: Set[int]) -> List[int]:
@@ -138,24 +160,46 @@ def _season() -> str:
     return get_current_season()
 
 
+def _prediction_service():
+    from services.prediction_feedback import get_prediction_feedback_service
+    return get_prediction_feedback_service()
+
+
+def capture_predictions(gw: int, season: str, deadline: datetime, now: Optional[datetime] = None) -> int:
+    """Per-player prediction snapshot for `gw`, refused at/after the deadline."""
+    assert_before_deadline(now or datetime.now(timezone.utc), deadline)
+    return _prediction_service().capture_predictions_snapshot(gw, season)
+
+
+def predictions_captured(season: str, gw: int) -> bool:
+    rows = _db_query(
+        "SELECT COUNT(*) AS n FROM prediction_snapshots WHERE season = %s AND gameweek = %s",
+        (season, gw),
+    )
+    return bool(rows and rows[0]['n'])
+
+
 def run_pre_job(dry_run: bool = False) -> str:
+    """Capture/refresh both pre-deadline snapshots for the next GW if due.
+
+    Exit status matters: raises SystemExit(1) when a capture is still missing
+    within ALARM_BEFORE of the deadline, so the workflow's alert fires.
+    """
     from intel.fetch import fetch_bootstrap_data
-    from intel.analyse import get_current_gameweek, get_deadline
+    from intel import pipeline
 
     bootstrap = fetch_bootstrap_data()
     events = bootstrap['events']
-    gw = get_current_gameweek(events)
-    deadline = parse_deadline(get_deadline(events, gw))
+    gw, deadline = next_deadline(events)
+    if gw is None:
+        print('No upcoming gameweek (season over).')
+        return 'no_next_gw'
     season = _season()
     now = datetime.now(timezone.utc)
-
-    capture, reason = should_capture_pre(now, deadline, gw in snapshot_gameweeks(season))
+    capture, reason = should_capture_pre(now, deadline)
     print(f'{season} GW{gw} deadline {deadline.isoformat()} — {reason}')
-    if not capture and not dry_run:
-        return reason
 
     if dry_run:
-        from intel import pipeline
         orig_save = pipeline.save_pregw_snapshot
         pipeline.save_pregw_snapshot = lambda g, d: '(dry run: not saved)'
         try:
@@ -165,15 +209,35 @@ def run_pre_job(dry_run: bool = False) -> str:
         top = [c.get('name') for c in data.get('captain_candidates', [])[:3]]
         print(f'DRY RUN: would store GW{gw} snapshot; top captain candidates: {top}')
         return 'dry_run'
+    if not capture:
+        return reason
 
-    from intel import pipeline
-    pipeline.run_pre(gw_override=gw, quiet=True)   # stores via save_pregw_snapshot
+    # Each capture is independent: one failing must not block the other.
     try:
+        n = capture_predictions(gw, season, deadline)
+        print(f'Prediction snapshot: {n} players')
+    except Exception:
+        logger.exception('prediction snapshot failed')
+    try:
+        pipeline.run_pre(gw_override=gw, quiet=True)   # stores via save_pregw_snapshot (guarded)
+        print('Pre-GW snapshot stored')
         n = log_captain_scores(bootstrap['elements'], gw, season)
         print(f'Captain scores logged: {n}')
     except Exception:
-        logger.exception('captain score logging failed (snapshot still stored)')
-    return 'captured'
+        logger.exception('pre-GW snapshot failed')
+
+    # Preseason (no GW finished yet) the PPG model has nothing to predict, so
+    # an empty prediction snapshot is expected then, not an alarm.
+    preseason = not any(e.get('finished') for e in events)
+    missing = [name for name, ok in (
+        ('pre-GW snapshot', gw in snapshot_gameweeks(season)),
+        ('prediction snapshot', preseason or predictions_captured(season, gw)),
+    ) if not ok]
+    if missing and should_alarm(datetime.now(timezone.utc), deadline, captured=False):
+        print(f'::error::GW{gw} deadline {deadline.isoformat()} is <6h away and missing: '
+              f'{", ".join(missing)}. Re-run this workflow manually now.')
+        raise SystemExit(1)
+    return 'captured' if not missing else 'partial'
 
 
 def run_post_job() -> List[int]:

@@ -1,13 +1,16 @@
 """
 Prediction Snapshot Script
-Captures PPG x FDR predictions for all players before a gameweek deadline.
-Designed to run as a cron job (Friday 18:00 UTC) or manually.
+Captures PPG x FDR predictions for all players for the NEXT gameweek, before
+its deadline. Normally run by the 3-hourly pre-deadline workflow
+(.github/workflows/intel-pregw.yml via `python -m intel.gw_tracking pre`);
+this script is the manual equivalent.
+
+Refuses to run at/after the deadline: it targets FPL's `is_next` GW (never the
+GW being played) and the capture is guarded — see intel/gw_tracking.py.
 """
 import sys
-import os
 from pathlib import Path
 
-# Add project root and scripts to path
 project_root = Path(__file__).parent
 sys.path.insert(0, str(project_root))
 sys.path.insert(0, str(project_root / 'scripts'))
@@ -15,48 +18,25 @@ sys.path.insert(0, str(project_root / 'scripts'))
 from dotenv import load_dotenv
 load_dotenv()
 
-from datetime import datetime
 from scripts.fpl_api_client import FPLAPIClient
-from scripts.utils.infer_season import infer_season
-from services.prediction_feedback import get_prediction_feedback_service
+from services.season import get_current_season
+from intel import gw_tracking
 
-print("=" * 70)
-print("PREDICTION SNAPSHOT")
-print("=" * 70)
-print(f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-
-season = infer_season()
-print(f"Season: {season}")
-
-# Determine next gameweek
-client = FPLAPIClient()
-bootstrap = client.get_bootstrap_static()
-
+season = get_current_season()
+bootstrap = FPLAPIClient().get_bootstrap_static()
 if not bootstrap:
     print("Failed to fetch bootstrap data")
     sys.exit(1)
 
-# Find next unfinished gameweek
-next_gw = None
-for event in bootstrap.get('events', []):
-    if not event.get('finished', False):
-        next_gw = event['id']
-        break
-
-if not next_gw:
+gw, deadline = gw_tracking.next_deadline(bootstrap.get('events', []))
+if gw is None:
     print("No upcoming gameweek found (season may be over)")
     sys.exit(0)
 
-print(f"Next Gameweek: GW{next_gw}")
-print(f"Capturing predictions...")
-
+print(f"Season {season} — capturing predictions for GW{gw} (deadline {deadline.isoformat()})")
 try:
-    service = get_prediction_feedback_service()
-    count = service.capture_predictions_snapshot(next_gw, season)
-    print(f"Captured {count} player predictions for GW{next_gw}")
-    print("Prediction snapshot complete!")
-except Exception as e:
-    print(f"Snapshot failed: {e}")
-    import traceback
-    traceback.print_exc()
+    count = gw_tracking.capture_predictions(gw, season, deadline)
+except gw_tracking.SnapshotAfterDeadline as e:
+    print(f"Refused: {e}")
     sys.exit(1)
+print(f"Captured {count} player predictions for GW{gw}")
