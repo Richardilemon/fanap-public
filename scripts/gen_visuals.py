@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Fanap — FPL 26/27 season BRAND BUZZ campaign visuals.
-Product-led (Fanap is THE tool), not player-led."""
+Product-led (Fanap is THE tool), not player-led. Message: Fanap grades the
+manager's decisions on process, not luck; its own public record is the proof.
+
+Renders into static/marketing/. Needs the Liberation Sans and DejaVu Sans Mono
+fonts visible to fontconfig, or cairo silently falls back to another face."""
 import base64, os, cairosvg
 
-SRC = "/sessions/modest-brave-ride/mnt/fanap"
-OUT = "/sessions/modest-brave-ride/mnt/outputs/visuals"
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(SRC, "static", "marketing")
 os.makedirs(OUT, exist_ok=True)
 
 with open(f"{SRC}/static/images/logo.png", "rb") as f:
@@ -21,7 +25,7 @@ TEXT = "#f0f4f3"
 MUTE = "#9ca8a6"
 FH = "Liberation Sans"
 FM = "DejaVu Sans Mono"
-URL = "fanap.onrender.com"
+URL = "fanap.sbs"
 
 def defs(w, h):
     return f'''
@@ -89,6 +93,9 @@ def icon(kind, x, y, s=64, col=GREEN):
         g += f'<path d="M {s*0.24} {s*0.46} a {s*0.26} {s*0.26} 0 0 0 {s*0.52} 0"/>'
         g += f'<line x1="{s*0.5}" y1="{s*0.72}" x2="{s*0.5}" y2="{s*0.88}"/>'
         g += f'<line x1="{s*0.34}" y1="{s*0.88}" x2="{s*0.66}" y2="{s*0.88}"/>'
+    elif kind == "check":  # public scorecard tick
+        g += f'<circle cx="{s*0.5}" cy="{s*0.5}" r="{s*0.38}"/>'
+        g += f'<path d="M {s*0.32} {s*0.52} L {s*0.45} {s*0.65} L {s*0.7} {s*0.38}"/>'
     elif kind == "target": # decision quality target
         g += f'<circle cx="{s*0.5}" cy="{s*0.5}" r="{s*0.36}"/>'
         g += f'<circle cx="{s*0.5}" cy="{s*0.5}" r="{s*0.18}"/>'
@@ -117,12 +124,12 @@ def manifesto_square():
     b += f'<text x="{w-72}" y="118" text-anchor="end" font-family="{FH}" font-weight="bold" ' \
          f'font-size="28" fill="{GREEN}" letter-spacing="5">FPL 26/27</text>'
     b += f'<text x="68" y="470" font-family="{FH}" font-weight="bold" font-size="150" ' \
-         f'fill="{TEXT}" letter-spacing="-3">Stop</text>'
+         f'fill="{TEXT}" letter-spacing="-3">Good, or</text>'
     b += f'<text x="68" y="612" font-family="{FH}" font-weight="bold" font-size="150" ' \
-         f'fill="{GREEN}" letter-spacing="-3">guessing.</text>'
-    sub = ["This season, don’t manage on gut feel.",
-           "Fanap is your AI FPL manager — it tells",
-           "you what to do, and why."]
+         f'fill="{GREEN}" letter-spacing="-3">lucky?</text>'
+    sub = ["Points don’t tell you if your calls",
+           "were right. Fanap grades every transfer",
+           "and captain pick on what you knew."]
     yy = 712
     for ln in sub:
         b += f'<text x="72" y="{yy}" font-family="{FH}" font-size="42" fill="{MUTE}">{ln}</text>'
@@ -130,7 +137,7 @@ def manifesto_square():
     # CTA pill
     b += f'<rect x="72" y="930" width="560" height="92" rx="46" fill="url(#grn)"/>'
     b += f'<text x="352" y="988" text-anchor="middle" font-family="{FH}" font-weight="bold" ' \
-         f'font-size="38" fill="{BG0}">Free for the new season →</text>'
+         f'font-size="38" fill="{BG0}">Grade my team free →</text>'
     b += f'<text x="{w-72}" y="1000" text-anchor="end" font-family="{FH}" font-size="30" ' \
          f'fill="{MUTE}">{URL}</text>'
     render("01_manifesto_square_1080", w, h, b)
@@ -142,23 +149,24 @@ def manifesto_story():
     w, h = 1080, 1920
     b = logo_badge(72, 120, 0.72, True)
     b += f'<text x="72" y="430" font-family="{FH}" font-weight="bold" font-size="34" ' \
-         f'fill="{GREEN}" letter-spacing="6">FPL 26/27 IS COMING</text>'
+         f'fill="{GREEN}" letter-spacing="6">FPL 26/27</text>'
     b += f'<text x="68" y="640" font-family="{FH}" font-weight="bold" font-size="180" ' \
-         f'fill="{TEXT}" letter-spacing="-4">Stop</text>'
+         f'fill="{TEXT}" letter-spacing="-4">Good, or</text>'
     b += f'<text x="68" y="820" font-family="{FH}" font-weight="bold" font-size="180" ' \
-         f'fill="{GREEN}" letter-spacing="-4">guessing.</text>'
-    sub = ["Don’t manage on gut feel.",
-           "Fanap is your AI FPL manager.",
-           "It tells you what to do, and why —",
-           "personalised to your squad,",
-           "your style, your rival."]
+         f'fill="{GREEN}" letter-spacing="-4">lucky?</text>'
+    sub = ["Points don’t tell you",
+           "if your calls were right.",
+           "Fanap grades every transfer",
+           "and captain pick on what",
+           "you knew at the deadline.",
+           "And we grade ourselves too."]
     yy = 980
     for ln in sub:
         b += f'<text x="72" y="{yy}" font-family="{FH}" font-size="48" fill="{MUTE}">{ln}</text>'
         yy += 70
     b += f'<rect x="72" y="1560" width="700" height="118" rx="59" fill="url(#grn)"/>'
     b += f'<text x="422" y="1635" text-anchor="middle" font-family="{FH}" font-weight="bold" ' \
-         f'font-size="46" fill="{BG0}">Free for the new season →</text>'
+         f'font-size="46" fill="{BG0}">Grade my team free →</text>'
     b += f'<text x="72" y="1760" font-family="{FH}" font-size="40" fill="{MUTE}">{URL}</text>'
     render("02_manifesto_story_1080x1920", w, h, b)
 
@@ -171,16 +179,16 @@ def features_landscape():
     b += f'<text x="{w-64}" y="104" text-anchor="end" font-family="{FH}" font-weight="bold" ' \
          f'font-size="26" fill="{GREEN}" letter-spacing="4">FPL 26/27</text>'
     b += f'<text x="64" y="248" font-family="{FH}" font-weight="bold" font-size="74" ' \
-         f'fill="{TEXT}" letter-spacing="-1">Everything you need this season</text>'
+         f'fill="{TEXT}" letter-spacing="-1">Good manager, or just lucky?</text>'
     b += f'<text x="66" y="300" font-family="{FH}" font-size="32" fill="{MUTE}">' \
-         f'One tool. Personalised to your squad, your style, your rival.</text>'
+         f'Every decision graded on process, not luck. Ours included.</text>'
     feats = [
-        ("score", "Fanap Score", "Grade your squad A+ → F in one tap"),
-        ("scout", "AI Scout", "Ask anything, data-backed answer in seconds"),
+        ("target", "Decision Quality", "Transfers graded on process, not luck"),
         ("dna", "Manager DNA", "Know your decision-making style"),
+        ("check", "Public Scorecard", "Every prediction we make, graded in public"),
+        ("score", "Fanap Score", "Grade your squad A+ → F in one tap"),
         ("rival", "Rival Mode", "A plan to beat your mini-league rival"),
         ("mic", "Press Conferences", "Team-news signals before the deadline"),
-        ("target", "Decision Quality", "See if your transfers actually paid off"),
     ]
     colw, rowh = 488, 168
     x0, y0 = 64, 360
@@ -252,13 +260,13 @@ def hero_og():
     w, h = 1200, 630
     b = logo_badge(56, 48, 0.55, True)
     b += f'<text x="56" y="232" font-family="{FH}" font-weight="bold" font-size="72" ' \
-         f'fill="{TEXT}" letter-spacing="-1">Your AI FPL manager</text>'
+         f'fill="{TEXT}" letter-spacing="-1">Good manager,</text>'
     b += f'<text x="56" y="312" font-family="{FH}" font-weight="bold" font-size="72" ' \
-         f'fill="{GREEN}" letter-spacing="-1">for 26/27.</text>'
+         f'fill="{GREEN}" letter-spacing="-1">or just lucky?</text>'
     b += f'<text x="58" y="376" font-family="{FH}" font-size="30" fill="{MUTE}">' \
-         f'Stop guessing. Fanap tells you what to do — and why.</text>'
+         f'Every transfer and captain pick, graded on what you</text>'
     b += f'<text x="58" y="418" font-family="{FH}" font-size="30" fill="{MUTE}">' \
-         f'Personalised to your squad, your style, your rival.</text>'
+         f'knew at the deadline. Our own predictions too, in public.</text>'
     b += f'<rect x="56" y="486" width="360" height="74" rx="37" fill="url(#grn)"/>'
     b += f'<text x="236" y="534" text-anchor="middle" font-family="{FH}" font-weight="bold" ' \
          f'font-size="30" fill="{BG0}">Start free →</text>'
@@ -272,13 +280,13 @@ def banner_wide():
     w, h = 1920, 480
     b = logo_badge(90, 180, 0.95, False)
     b += f'<text x="340" y="208" font-family="{FH}" font-weight="bold" font-size="76" ' \
-         f'fill="{TEXT}" letter-spacing="-1">FPL 26/27. Stop guessing.</text>'
+         f'fill="{TEXT}" letter-spacing="-1">Good manager,</text>'
     b += f'<text x="340" y="298" font-family="{FH}" font-weight="bold" font-size="76" ' \
-         f'fill="{GREEN}" letter-spacing="-1">Your AI FPL manager.</text>'
+         f'fill="{GREEN}" letter-spacing="-1">or just lucky?</text>'
     b += f'<text x="344" y="358" font-family="{FH}" font-size="32" fill="{MUTE}">' \
-         f'Fanap Score · AI Scout · Manager DNA · Rival Mode · {URL}</text>'
+         f'Decision Quality · Manager DNA · Public Scorecard · Rival Mode · {URL}</text>'
     # icon motif right
-    for i, ic in enumerate(("score", "scout", "rival")):
+    for i, ic in enumerate(("target", "dna", "check")):
         b += icon(ic, 1540 + i*120, 200, 80, GREEN)
     render("06_banner_wide_1920x480", w, h, b)
 
