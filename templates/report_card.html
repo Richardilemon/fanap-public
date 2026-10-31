@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% set res = card.result or {} %}
+{% set summ = card.summary or {} %}
+{% set gradable = card.status == 'graded' and card.summary %}
+{% set season_you = strip|map(attribute='summary')|select|map(attribute='you')|sum %}
+{% set season_fanap = strip|map(attribute='summary')|select|map(attribute='fanap')|sum %}
+{% set share_text = (summ.luck ~ ' week, You ' ~ summ.you ~ '–' ~ summ.fanap ~ ' fanap') if gradable else '' %}
+{% block title %}Fanap: {{ card.team_name }} GW{{ gw }} Report Card{% endblock %}
+{% block extra_head %}
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="Fanap"/>
+<meta property="og:title" content="{{ card.team_name }}: GW{{ gw }} report card"/>
+<meta property="og:description" content="{{ share_text or 'How lucky was your week, and where did you beat fanap?' }}"/>
+<meta property="og:url" content="{{ page_url }}"/>
+{% if gradable %}
+<meta property="og:image" content="{{ image_url }}"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:image" content="{{ image_url }}"/>
+{% endif %}
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="{{ card.team_name }}: GW{{ gw }} report card"/>
+{% endblock %}
+{% macro luck_class(l) -%}
+{%- if l in ('Very lucky', 'Lucky') %}text-green-400{% elif l == 'About fair' %}text-primary{% elif l == 'Unlucky' %}text-yellow-400{% else %}text-red-400{% endif -%}
+{%- endmacro %}
+{% macro signed(v) -%}{{ '+' if v >= 0 else '−' }}{{ '%.1f'|format(v|abs) }}{%- endmacro %}
+{% block content %}
+<div class="flex flex-wrap justify-between items-end gap-4 border-b border-border-dark pb-6 mb-6">
+    <div>
+        <span class="text-primary text-xs font-bold uppercase tracking-widest">{{ card.team_name }}</span>
+        <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase mt-1">GW{{ gw }} report card</h1>
+        {% if card.reconstructed %}
+        <p class="text-gray-500 text-xs mt-1">This gameweek's expected points were rebuilt after the fact from public data (fanap started saving predictions live at GW8).</p>
+        {% endif %}
+    </div>
+    <div class="flex items-center gap-2 text-sm">
+        {% if prev_gw %}<a href="{{ url_for('report_card.card', team_id=team_id, gw=prev_gw) }}" class="px-3 py-2 bg-card-dark border border-border-dark rounded-lg text-gray-300 hover:text-white">‹ GW{{ prev_gw }}</a>{% endif %}
+        {% if next_gw %}<a href="{{ url_for('report_card.card', team_id=team_id, gw=next_gw) }}" class="px-3 py-2 bg-card-dark border border-border-dark rounded-lg text-gray-300 hover:text-white">GW{{ next_gw }} ›</a>{% endif %}
+    </div>
+</div>
+
+{% if card.status == 'not_played' %}
+<p class="text-gray-400">This team hadn't started yet in GW{{ gw }}.</p>
+{% elif card.status == 'no_predictions' %}
+<p class="text-gray-400">We don't have deadline predictions for GW{{ gw }}, so it can't be graded.</p>
+{% else %}
+<!-- 1. Headline -->
+{% if not card.summary %}
+<p class="text-white text-xl font-bold">Not enough to grade this gameweek</p>
+{% else %}
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+        <div class="text-gray-400 text-xs uppercase tracking-widest">Luck</div>
+        <div class="text-4xl font-bold {{ luck_class(summ.luck) }}">{{ summ.luck }}</div>
+        <div class="text-white">{{ signed(res.luck_pts) }} pts vs expected</div>
+    </div>
+    <div class="bg-card-dark border border-border-dark rounded-xl p-5">
+        <div class="text-gray-400 text-xs uppercase tracking-widest">You vs fanap</div>
+        {% if summ.calls %}
+        <div class="text-4xl font-bold text-white">You {{ summ.you }}–{{ summ.fanap }} fanap</div>
+        {% else %}
+        <div class="text-2xl font-bold text-white">You and fanap agreed on every call</div>
+        {% endif %}
+        <div class="text-gray-400">Season so far: you {{ season_you }}–{{ season_fanap }} fanap</div>
+    </div>
+</div>
+<p class="text-gray-500 text-xs mt-2">Where your calls differed from fanap's deadline prediction, whoever the actual points favoured wins the call. We grade our model in public too.</p>
+
+<h2 class="text-white font-bold uppercase tracking-wide mt-8 mb-2">Where you disagreed</h2>
+{% if summ.calls %}
+<ul class="space-y-2 text-sm text-gray-300">
+    {% for c in summ.calls %}
+    <li class="bg-card-dark border border-border-dark rounded-xl p-3">
+        <span class="text-gray-500 uppercase text-xs">{{ 'Captain' if c.kind == 'captain' else 'Transfer' }}</span>
+        · You: <strong class="text-white">{{ card.names[c.you|string] }}</strong> ({{ c.you_pts }} pts)
+        · fanap: <strong class="text-white">{{ card.names[c.fanap|string] }}</strong> ({{ c.fanap_pts }} pts)
+        · <strong class="{{ 'text-green-400' if c.winner == 'you' else 'text-red-400' if c.winner == 'fanap' else 'text-gray-300' }}">{{ 'You won' if c.winner == 'you' else 'fanap won' if c.winner == 'fanap' else 'Draw' }}</strong>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="text-gray-500 text-sm">No disagreements this gameweek.</p>
+{% endif %}
+{% endif %}
+
+<!-- 2. Captain -->
+<h2 class="text-white font-bold uppercase tracking-wide mt-8 mb-2">Captain</h2>
+{% if res.captain %}
+{% set c = res.captain %}
+<div class="bg-card-dark border border-border-dark rounded-xl p-4 text-sm text-gray-300">
+    You: <strong class="text-white">{{ card.names[c.element|string] }}</strong> ({{ c.benchmark_xp }} xP)
+    · Fanap: <strong class="text-white">{{ card.names[c.best_element|string] }}</strong> ({{ c.best_xp }} xP, {{ c.best_actual }} pts)
+    · Armband returned {{ c.armband_actual }} pts{% if c.extra == 2 %} (Triple Captain){% endif %}
+    {% if c.armband_element and c.armband_element != c.element %}· vice took the armband{% endif %}
+</div>
+{% else %}
+<p class="text-gray-500 text-sm">Not graded: we had no deadline prediction for your captain.</p>
+{% endif %}
+
+<!-- 3. Transfers -->
+<h2 class="text-white font-bold uppercase tracking-wide mt-8 mb-2">Transfers</h2>
+{% if res.transfers %}
+<table class="w-full text-sm text-gray-300">
+    <thead><tr class="text-gray-500 text-xs uppercase"><th class="text-left py-1">In → Out</th><th class="text-right">fanap's view (xP)</th><th class="text-right">Actual diff</th></tr></thead>
+    <tbody>
+    {% for t in res.transfers %}
+    <tr class="border-t border-border-dark">
+        <td class="py-2">{{ card.names[t.element_in|string] }} → {{ card.names[t.element_out|string] }}</td>
+        <td class="text-right">{% if t.graded %}{{ signed(t.process) }}{% else %}<span class="text-gray-500">not graded</span>{% endif %}</td>
+        <td class="text-right">{{ '+' if t.actual_diff >= 0 }}{{ t.actual_diff }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if res.hit_cost %}<p class="text-gray-400 text-sm mt-2">Hits: −{{ res.hit_cost }}</p>{% endif %}
+{% else %}
+<p class="text-gray-500 text-sm">No transfers this gameweek{% if res.chip %} ({{ res.chip }}){% endif %}.</p>
+{% endif %}
+{% endif %}
+
+<!-- 4. Season strip -->
+<h2 class="text-white font-bold uppercase tracking-wide mt-8 mb-2">Season</h2>
+<div class="flex gap-1 items-end h-24">
+    {% for s in strip %}
+    {% set d = (s.result.luck_pts if s.result else 0) %}
+    <a href="{{ url_for('report_card.card', team_id=team_id, gw=s.gameweek) }}"
+       title="GW{{ s.gameweek }}{% if s.result %}: {{ signed(d) }} pts luck{% endif %}{% if s.reconstructed %} (rebuilt){% endif %}"
+       class="flex-1 rounded-t {{ 'bg-green-500' if d >= 0 else 'bg-red-500' }} {{ 'opacity-50' if s.reconstructed }} {{ 'ring-2 ring-white' if s.gameweek == gw }}"
+       style="height: {{ [[8, (d|abs * 4)|int]|max, 96]|min if s.result else 4 }}px"></a>
+    {% endfor %}
+</div>
+<p class="text-gray-500 text-xs mt-1">Luck per gameweek (actual minus expected points). Faded bars use rebuilt predictions.</p>
+
+<!-- 5. Calls to action -->
+<div class="flex flex-wrap gap-3 mt-8">
+    {% if gradable %}
+    <a href="https://twitter.com/intent/tweet?text={{ ('My FPL GW' ~ gw ~ ' report card: ' ~ share_text)|urlencode }}&url={{ page_url|urlencode }}"
+       target="_blank" rel="noopener" class="px-4 py-2 rounded-lg bg-primary text-white font-bold">Share card</a>
+    <a href="{{ image_url }}" target="_blank" class="px-4 py-2 rounded-lg border border-border-dark text-gray-300">Download image</a>
+    {% endif %}
+    <a href="{{ url_for('report_card.lookup') }}" class="px-4 py-2 rounded-lg border border-border-dark text-gray-300">Grade a rival</a>
+    <a href="{{ url_for('my_team.connect') }}" class="px-4 py-2 rounded-lg border border-border-dark text-gray-300">Connect your team for the full breakdown</a>
+</div>
+{% endblock %}

@@ -229,6 +229,11 @@
                         <span class="material-symbols-outlined text-primary">visibility</span>
                         See a Demo
                     </a>
+                    {% if report_card_enabled %}
+                    <a href="{{ url_for('report_card.lookup') }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg border border-primary text-white font-bold hover:bg-primary/20">
+                        Grade my gameweek free →
+                    </a>
+                    {% endif %}
                 </div>
 
                 <!-- Season CTA cluster: public scorecard -->

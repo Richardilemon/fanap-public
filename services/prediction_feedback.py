@@ -135,6 +135,28 @@ def get_price_tier_multiplier(price: float) -> float:
     return _price_tier_cache.get(tier, PRICE_TIER_DEFAULTS[tier]['default'])
 
 
+def snapshot_xp(form: float, price: float, fdrs: List[int],
+                fdr_mult=None, price_mult=None) -> Optional[float]:
+    """The PPG x FDR x price-tier prediction for one player in one GW.
+
+    Shared by the live pre-deadline capture and the GW2-7 reconstruction
+    (scripts/reconstruct_predictions.py), which passes the multipliers that
+    were in force at the time. Returns None when the model makes no
+    prediction: form <= 0, or no fixture this GW.
+    """
+    if form <= 0 or not fdrs:
+        return None
+    fdr_mult = fdr_mult or _fdr_multiplier
+    price_mult = price_mult or get_price_tier_multiplier
+    pt = price_mult(price)
+    total = sum(form * fdr_mult(fdr) * pt for fdr in fdrs)
+    if len(fdrs) > 1:
+        # DGW fatigue: scale the summed total rather than overwriting it
+        games = len(fdrs)
+        total *= (1 + (games - 1) * 0.85) / games
+    return total
+
+
 class PredictionFeedbackService:
 
     def __init__(self):
@@ -212,35 +234,19 @@ class PredictionFeedbackService:
 
         for player in players:
             form = float(player.get('form', 0) or 0)
-            if form <= 0:
-                continue
-
-            team_id = player.get('team')
-            player_fixtures = team_fixtures.get(team_id, [])
-            if not player_fixtures:
-                continue
-
-            ppg = form
-            predicted_total = 0.0
-            is_dgw = len(player_fixtures) > 1
-
+            player_fixtures = team_fixtures.get(player.get('team'), [])
             price = float(player.get('now_cost', 0)) / 10.0
-            pt_mult = get_price_tier_multiplier(price)
+            predicted_total = snapshot_xp(form, price, player_fixtures)
+            if predicted_total is None:
+                continue
 
-            predicted_total = sum(ppg * _fdr_multiplier(fdr) * pt_mult for fdr in player_fixtures)
-
-            # DGW fatigue factor: scale the correctly-summed total rather than overwriting it
-            if is_dgw:
-                games = len(player_fixtures)
-                dgw_multiplier = 1 + (games - 1) * 0.85
-                predicted_total *= dgw_multiplier / games
             position = POSITIONS_MAP.get(player.get('element_type'), '???')
-            primary_fdr = player_fixtures[0] if player_fixtures else 3
-
+            primary_fdr = player_fixtures[0]
             rows.append((
                 season, gameweek, player['id'], player.get('web_name', ''),
                 position, round(predicted_total, 2), form, price,
-                primary_fdr, _fdr_multiplier(primary_fdr), is_dgw, 'ppg_x_fdr'
+                primary_fdr, _fdr_multiplier(primary_fdr), len(player_fixtures) > 1,
+                'ppg_x_fdr', player.get('chance_of_playing_next_round'),
             ))
 
         if not rows:
@@ -255,7 +261,7 @@ class PredictionFeedbackService:
                 """INSERT INTO prediction_snapshots
                    (season, gameweek, player_id, player_name, position,
                     predicted_points, form_value, price, next_fixture_fdr,
-                    fdr_multiplier, is_dgw, prediction_method)
+                    fdr_multiplier, is_dgw, prediction_method, chance_of_playing)
                    VALUES %s
                    ON CONFLICT (season, gameweek, player_id, prediction_method)
                    DO UPDATE SET
@@ -265,6 +271,7 @@ class PredictionFeedbackService:
                      next_fixture_fdr = EXCLUDED.next_fixture_fdr,
                      fdr_multiplier = EXCLUDED.fdr_multiplier,
                      is_dgw = EXCLUDED.is_dgw,
+                     chance_of_playing = EXCLUDED.chance_of_playing,
                      created_at = NOW()
                 """,
                 rows
@@ -454,7 +461,7 @@ class PredictionFeedbackService:
                 for c in self.execute_query("""
                     SELECT gameweek, MIN(created_at) AS captured_at
                     FROM prediction_snapshots
-                    WHERE season = %s
+                    WHERE season = %s AND prediction_method = 'ppg_x_fdr'
                     GROUP BY gameweek
                 """, (season,))
                 if c.get('captured_at')
@@ -520,7 +527,7 @@ class PredictionFeedbackService:
                 FROM captain_score_log csl
                 JOIN prediction_snapshots ps
                   ON ps.gameweek = csl.gameweek AND ps.player_id = csl.player_id
-                 AND ps.season = csl.season
+                 AND ps.season = csl.season AND ps.prediction_method = 'ppg_x_fdr'
                 JOIN prediction_accuracy pa
                   ON pa.gameweek = csl.gameweek AND pa.player_id = csl.player_id
                  AND pa.season = csl.season

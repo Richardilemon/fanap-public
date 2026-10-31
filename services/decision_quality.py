@@ -80,6 +80,7 @@ class DecisionQualityService:
             SELECT player_id, form_value, next_fixture_fdr
             FROM prediction_snapshots
             WHERE season = %s AND gameweek = %s AND player_id = ANY(%s)
+              AND prediction_method = 'ppg_x_fdr'
         """
         snaps = self.execute_query(snap_query, (season, gameweek, [player_in_id, player_out_id]))
         snap_map = {s['player_id']: s for s in snaps}

@@ -359,6 +359,58 @@ def squad_card(p: Dict) -> str:
     return _wrap(b)
 
 
+def _luck_color(label: str) -> str:
+    return {'Very lucky': GREEN, 'Lucky': GREEN, 'About fair': TEAL2, 'Unlucky': YEL}.get(label, RED)
+
+
+def _signed(v: float, unit: str) -> str:
+    return f'{"+" if v >= 0 else "−"}{abs(v):.1f} {unit}'
+
+
+def _short(name: str, n: int = 18) -> str:
+    return name if len(name) <= n else name[:n - 1] + "…"
+
+
+def report_card_card(p: Dict) -> str:
+    """Report card: one manager's gameweek luck, and their calls against fanap's."""
+    gw = p.get("gameweek", "")
+    res, summ = p.get("result") or {}, p.get("summary") or {}
+    names = p.get("names") or {}
+    team = str(p.get("team_name", ""))
+    team = team if len(team) <= 28 else team[:27] + "…"
+    label = summ.get("luck", "—")
+    b = _tag(f"GW{gw} REPORT CARD")
+    b += (f'<text x="64" y="200" font-family="{FM}" font-size="28" fill="{MUTE}">'
+          f'Luck</text>')
+    b += (f'<text x="64" y="300" font-family="{FH}" font-weight="bold" font-size="96" '
+          f'fill="{_luck_color(label)}">{_esc(label)}</text>')
+    b += (f'<text x="64" y="360" font-family="{FH}" font-size="40" fill="{TEXT}">'
+          f'{_esc(_signed(float(res.get("luck_pts") or 0), "pts"))} vs expected</text>')
+    if summ.get("calls"):
+        h2h = f'You {summ.get("you", 0)}–{summ.get("fanap", 0)} fanap'
+        b += (f'<text x="64" y="440" font-family="{FH}" font-weight="bold" font-size="52" '
+              f'fill="{TEXT}">{_esc(h2h)}</text>')
+    else:
+        b += (f'<text x="64" y="440" font-family="{FH}" font-size="40" '
+              f'fill="{TEXT}">You and fanap agreed on every call</text>')
+    cap = res.get("captain")
+    if cap:
+        mine = _short(names.get(str(cap["element"]), "—"))
+        ours = _short(names.get(str(cap["best_element"]), "—"))
+        agreed = cap.get("element") == cap.get("best_element")
+        line = f"Captain: {mine}" + ("  ·  fanap agreed" if agreed else f"  ·  fanap: {ours}")
+        b += (f'<text x="64" y="500" font-family="{FH}" font-size="34" '
+              f'fill="{MUTE}">{_esc(line)}</text>')
+    if p.get("reconstructed"):
+        b += (f'<text x="{W-64}" y="540" text-anchor="end" font-family="{FM}" font-size="24" '
+              f'fill="{MUTE}">xP rebuilt after the fact</text>')
+    b += (f'<text x="{W-64}" y="{H-44}" text-anchor="end" font-family="{FM}" '
+          f'font-size="30" fill="{MUTE}">{URL}/report-card</text>')
+    b += (f'<text x="64" y="{H-44}" font-family="{FH}" font-size="28" '
+          f'fill="{MUTE}">{_esc(team)}</text>')
+    return _wrap(b)
+
+
 CARD_BUILDERS = {
     "fanap-score": fanap_score_card,
     "dna": dna_card,
@@ -367,6 +419,7 @@ CARD_BUILDERS = {
     "track-record": track_record_card,
     "recap": recap_card,
     "squad": squad_card,
+    "report-card": report_card_card,
 }
 
 

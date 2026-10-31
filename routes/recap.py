@@ -58,7 +58,8 @@ def _get_personal_recap(team_id: int, gw: int, user_id: int = None,
     element_ids = [p['element'] for p in picks]
     snap_rows = execute(
         "SELECT player_id, predicted_points FROM prediction_snapshots "
-        "WHERE season = %s AND gameweek = %s AND player_id = ANY(%s)",
+        "WHERE season = %s AND gameweek = %s AND player_id = ANY(%s) "
+        "AND prediction_method = 'ppg_x_fdr'",
         (season, gw, element_ids)
     )
     predictions = {r['player_id']: r['predicted_points'] for r in snap_rows}

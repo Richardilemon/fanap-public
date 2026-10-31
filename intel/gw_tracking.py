@@ -173,7 +173,8 @@ def capture_predictions(gw: int, season: str, deadline: datetime, now: Optional[
 
 def predictions_captured(season: str, gw: int) -> bool:
     rows = _db_query(
-        "SELECT COUNT(*) AS n FROM prediction_snapshots WHERE season = %s AND gameweek = %s",
+        "SELECT COUNT(*) AS n FROM prediction_snapshots "
+        "WHERE season = %s AND gameweek = %s AND prediction_method = 'ppg_x_fdr'",
         (season, gw),
     )
     return bool(rows and rows[0]['n'])

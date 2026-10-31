@@ -87,3 +87,66 @@ def test_render_png_signature():
     png = share_cards.render_png(share_cards.build_svg('dna', DNA))
     assert png[:8] == b'\x89PNG\r\n\x1a\n'
     assert len(png) > 1000
+
+
+REPORT = {
+    'gameweek': 9, 'team_name': 'Lucky FC', 'status': 'graded', 'reconstructed': False,
+    'result': {'decisions_xp': 1.84, 'luck_pts': -6.5, 'hit_cost': 0, 'chip': None,
+               'not_graded': 0,
+               'captain': {'element': 1, 'benchmark_xp': 7.2, 'best_element': 2,
+                           'best_xp': 8.1, 'best_actual': 9, 'gap': -0.9, 'armband_element': 1,
+                           'armband_actual': 2, 'luck': -5.2, 'extra': 1},
+               'transfers': [{'element_in': 3, 'element_out': 4, 'graded': True,
+                              'process': 0.6, 'luck': -2.0, 'actual_diff': -1,
+                              'actual_in': 3, 'actual_out': 4}]},
+    'summary': {'luck': 'Unlucky', 'you': 0, 'fanap': 1, 'draws': 0,
+                'calls': [{'kind': 'captain', 'you': 1, 'fanap': 2, 'you_pts': 2,
+                           'fanap_pts': 9, 'winner': 'fanap'}]},
+    'names': {'1': 'Haaland', '2': 'Salah', '3': 'Saka', '4': 'Mbeumo'},
+}
+
+
+def test_report_card_builder():
+    svg = share_cards.build_svg('report-card', REPORT)
+    for text in ('GW9 REPORT CARD', 'Unlucky', '−6.5 pts', 'You 0–1 fanap',
+                 'Haaland', 'Salah', 'Lucky FC', 'fanap.sbs/report-card'):
+        assert text in svg
+    assert '>Decisions<' not in svg and '+1.8 xP' not in svg  # no decisions grade
+
+
+def test_report_card_without_disagreements_says_so():
+    p = dict(REPORT, summary=dict(REPORT['summary'], calls=[], you=0, fanap=0))
+    assert 'You and fanap agreed' in share_cards.build_svg('report-card', p)
+
+
+def test_report_card_marks_reconstructed():
+    assert 'rebuilt' in share_cards.build_svg('report-card', dict(REPORT, reconstructed=True))
+
+
+def test_team_name_escaped_and_truncated():
+    p = dict(REPORT, team_name='<script>' + 'x' * 60 + ' 🦊')
+    svg = share_cards.build_svg('report-card', p)
+    assert '<script>' not in svg and '&lt;script&gt;' in svg
+    assert 'x' * 40 not in svg
+
+
+def test_long_captain_names_truncated():
+    long_name = 'Trent Alexander-Arnold'  # 23 chars, >18
+    p = dict(REPORT, names={'1': long_name, '2': 'Bruno Fernandes'})
+    svg = share_cards.build_svg('report-card', p)
+    assert long_name not in svg
+    assert 'Trent Alexander-A…' in svg
+
+
+def test_reconstructed_label_positioned_at_y540():
+    p = dict(REPORT, reconstructed=True)
+    svg = share_cards.build_svg('report-card', p)
+    assert 'y="540"' in svg
+    assert 'rebuilt' in svg
+
+
+def test_agreement_by_element_id_not_name():
+    p = dict(REPORT, names={}, result=dict(REPORT['result'],
+                                           captain={'element': 1, 'best_element': 2}))
+    svg = share_cards.build_svg('report-card', p)
+    assert 'fanap agreed' not in svg

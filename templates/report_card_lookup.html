@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Fanap: Report Card{% endblock %}
+{% block content %}
+<div class="max-w-xl mx-auto py-10">
+    <span class="text-primary text-xs font-bold uppercase tracking-widest">Report Card</span>
+    <h1 class="text-white text-3xl md:text-4xl font-condensed font-bold tracking-tight uppercase mt-1">
+        Good manager, or just lucky?
+    </h1>
+    <p class="text-gray-400 mt-3">
+        See how much of your gameweek was luck, and every captain pick and transfer
+        where you went against fanap's deadline prediction: who was right? Free, no account needed.
+    </p>
+    {% if error %}
+    <div class="mt-6 p-4 rounded-lg border border-red-500/40 bg-red-500/10 text-red-300 text-sm">{{ error }}</div>
+    {% endif %}
+    <form method="get" action="{{ url_for('report_card.lookup') }}" class="mt-6 flex gap-2">
+        <label for="team_id" class="sr-only">Team ID</label>
+        <input id="team_id" name="team_id" inputmode="numeric" pattern="[0-9]*" required
+               placeholder="Your FPL Team ID"
+               class="flex-1 bg-card-dark border border-border-dark rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary">
+        <button class="px-5 py-3 rounded-lg bg-primary text-white font-bold">Show my card</button>
+    </form>
+    <p class="text-gray-500 text-xs mt-3">
+        Team ID: the number in the address bar on your FPL Points page
+        (fantasy.premierleague.com/entry/<strong>1234567</strong>/event/9).
+    </p>
+</div>
+{% endblock %}

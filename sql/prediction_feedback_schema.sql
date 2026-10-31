@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS prediction_snapshots (
     fdr_multiplier NUMERIC(4,2),
     is_dgw BOOLEAN DEFAULT FALSE,
     prediction_method VARCHAR(30) DEFAULT 'ppg_x_fdr',
+    chance_of_playing SMALLINT,
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE (season, gameweek, player_id, prediction_method)
 );
@@ -54,4 +55,18 @@ CREATE TABLE IF NOT EXISTS fdr_multipliers (
     sample_size INTEGER,
     adjusted_at TIMESTAMP DEFAULT NOW(),
     UNIQUE (season, fdr_bracket)
+);
+
+-- Decision report card: cache of graded final gameweeks.
+-- Season is in the key: FPL reuses player_id.
+CREATE TABLE IF NOT EXISTS report_cards (
+    season           TEXT    NOT NULL,
+    team_id          INTEGER NOT NULL,
+    gameweek         INTEGER NOT NULL,
+    grading_version  INTEGER NOT NULL,
+    team_name        TEXT    NOT NULL,
+    payload          JSONB   NOT NULL,
+    reconstructed    BOOLEAN NOT NULL,
+    computed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (season, team_id, gameweek, grading_version)
 );

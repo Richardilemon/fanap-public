@@ -35,6 +35,12 @@
         {% endif %}
     </div>
 </div>
+{% if report_card_enabled %}
+<a href="{{ url_for('report_card.lookup') }}" class="block mb-6 p-4 rounded-xl border border-primary/40 bg-primary/10 text-white hover:bg-primary/20">
+    <strong>Were your {% if gw %}GW{{ gw }} {% endif %}calls good, or just lucky?</strong>
+    <span class="text-gray-300 ml-1">See your luck, and where you beat fanap →</span>
+</a>
+{% endif %}
 
 <!-- =====================================================================
      PERSONAL RECAP (logged-in users with connected FPL team)
