@@ -4,20 +4,20 @@
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>FANAP | Good FPL Manager, or Just Lucky?</title>
-    <meta name="description" content="Fanap grades every transfer and captain call on what you knew at the deadline, not on how it turned out. And it grades its own predictions the same way, in public."/>
+    <meta name="description" content="Fanap shows how much of your gameweek was luck, and puts your captain and transfer calls head-to-head with its model. The model is graded in public, misses included."/>
 
     <!-- Open Graph / Twitter share card (26/27 season hero) -->
     <meta property="og:type" content="website"/>
     <meta property="og:site_name" content="Fanap"/>
     <meta property="og:title" content="Were your FPL calls good, or just lucky?"/>
-    <meta property="og:description" content="Fanap grades every transfer and captain call on what you knew at the deadline, not on how it turned out. And it grades its own predictions the same way, in public."/>
+    <meta property="og:description" content="Fanap shows how much of your gameweek was luck, and puts your captain and transfer calls head-to-head with its model. The model is graded in public, misses included."/>
     <meta property="og:url" content="{{ page_url or 'https://fanap.sbs/' }}"/>
     <meta property="og:image" content="{{ og_image_url or url_for('static', filename='marketing/05_hero_og_1200x630.png', _external=True) }}"/>
     <meta property="og:image:width" content="1200"/>
     <meta property="og:image:height" content="630"/>
     <meta name="twitter:card" content="summary_large_image"/>
     <meta name="twitter:title" content="Were your FPL calls good, or just lucky?"/>
-    <meta name="twitter:description" content="Fanap grades every transfer and captain call on what you knew at the deadline, not on how it turned out. And it grades its own predictions the same way, in public."/>
+    <meta name="twitter:description" content="Fanap shows how much of your gameweek was luck, and puts your captain and transfer calls head-to-head with its model. The model is graded in public, misses included."/>
     <meta name="twitter:image" content="{{ og_image_url or url_for('static', filename='marketing/05_hero_og_1200x630.png', _external=True) }}"/>
 
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
@@ -209,14 +209,14 @@
                     {% endif %}
                 </div>
 
-                <!-- Headline: grading the manager's decisions leads (self-grading is no longer unique; Onside Arena also publishes accuracy) -->
+                <!-- Headline: the luck question leads; the card answers it with luck vs expected and calls vs fanap's model (see docs/model_decisions.md D1) -->
                 <h1 class="hero-seq text-4xl md:text-6xl lg:text-7xl font-condensed font-bold tracking-tight mb-6 uppercase" style="--seq:1">
                     Good manager, <span class="text-primary">or just lucky?</span>
                 </h1>
 
-                <!-- Subhead: grade your decisions; our own public record is the proof -->
+                <!-- Subhead: only claims the report card can back; our public model record is the proof -->
                 <p class="hero-seq text-lg md:text-xl text-gray-400 max-w-xl mx-auto lg:mx-0 mb-10 leading-relaxed" style="--seq:2">
-                    Points don't tell you whether your calls were right. Fanap grades every <strong class="text-white">transfer and captain pick</strong> on what you knew at the deadline, not on how it turned out. And we grade <strong class="text-white">our own predictions</strong> the same way, in public, misses included.
+                    Points don't tell you how much was luck. Fanap measures every gameweek against what was expected at the deadline, and puts your <strong class="text-white">captain and transfer calls</strong> head-to-head with our model. We grade <strong class="text-white">that model</strong> in public, misses included.
                 </p>
 
                 <!-- CTAs -->
@@ -339,8 +339,8 @@
                     <span class="material-symbols-outlined">swap_horiz</span>
                 </div>
                 <h4 class="text-lg font-condensed font-bold uppercase tracking-wide mb-2">You Judge Transfers by Outcomes, Not Process</h4>
-                <p class="text-gray-400 text-sm leading-relaxed mb-3">A transfer that returns 2pts isn't always a bad decision. Fanap scores the process, not the result.</p>
-                <p class="text-primary text-sm font-semibold">Decision Quality Score shows you which transfers were smart, before you know the outcome.</p>
+                <p class="text-gray-400 text-sm leading-relaxed mb-3">A transfer that returns 2pts isn't always a bad decision, and a 12-pointer isn't always a good one. Some of it is luck.</p>
+                <p class="text-primary text-sm font-semibold">Fanap shows how much of your week was luck, and every call where you went against our model, and who was right.</p>
             </div>
 
             <!-- Pain 2 -->
@@ -456,8 +456,8 @@
                     </div>
                     <h4 class="text-lg font-condensed font-bold uppercase tracking-wide">Decision Quality Score</h4>
                 </div>
-                <p class="text-primary text-sm italic mb-3">"Was that transfer actually good, or just lucky?"</p>
-                <p class="text-gray-400 text-sm leading-relaxed mb-4">Every transfer gets scored 0–100 on process: fixture improvement, form delta, timing, and positioning. Good process, bad outcome? That's unlucky — not a mistake.</p>
+                <p class="text-primary text-sm italic mb-3">"How did that move look at the deadline?"</p>
+                <p class="text-gray-400 text-sm leading-relaxed mb-4">Every transfer gets a 0–100 score from what was known before it: fixture, form change, timing, and ownership trend. A quick read on the move, not a verdict on your skill.</p>
                 <div class="bg-black/30 rounded-lg p-4 text-sm space-y-2">
                     <div class="flex justify-between items-center py-1 border-b border-border-dark">
                         <span class="text-white font-bold">Salah ← Saka</span>

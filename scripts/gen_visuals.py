@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fanap — FPL 26/27 season BRAND BUZZ campaign visuals.
-Product-led (Fanap is THE tool), not player-led. Message: Fanap grades the
-manager's decisions on process, not luck; its own public record is the proof.
+Product-led (Fanap is THE tool), not player-led. Message: how much of your week
+was luck, and your calls head-to-head with fanap's model; its own public record
+is the proof (docs/model_decisions.md D1).
 
 Renders into static/marketing/. Needs the Liberation Sans and DejaVu Sans Mono
 fonts visible to fontconfig, or cairo silently falls back to another face."""
@@ -127,9 +128,9 @@ def manifesto_square():
          f'fill="{TEXT}" letter-spacing="-3">Good, or</text>'
     b += f'<text x="68" y="612" font-family="{FH}" font-weight="bold" font-size="150" ' \
          f'fill="{GREEN}" letter-spacing="-3">lucky?</text>'
-    sub = ["Points don’t tell you if your calls",
-           "were right. Fanap grades every transfer",
-           "and captain pick on what you knew."]
+    sub = ["Points don’t tell you how much",
+           "was luck. Fanap shows you, and puts",
+           "your calls head-to-head with our model."]
     yy = 712
     for ln in sub:
         b += f'<text x="72" y="{yy}" font-family="{FH}" font-size="42" fill="{MUTE}">{ln}</text>'
@@ -155,11 +156,11 @@ def manifesto_story():
     b += f'<text x="68" y="820" font-family="{FH}" font-weight="bold" font-size="180" ' \
          f'fill="{GREEN}" letter-spacing="-4">lucky?</text>'
     sub = ["Points don’t tell you",
-           "if your calls were right.",
-           "Fanap grades every transfer",
-           "and captain pick on what",
-           "you knew at the deadline.",
-           "And we grade ourselves too."]
+           "how much was luck.",
+           "Fanap shows you, and puts",
+           "your captain and transfer",
+           "calls head-to-head with",
+           "our model. Graded in public."]
     yy = 980
     for ln in sub:
         b += f'<text x="72" y="{yy}" font-family="{FH}" font-size="48" fill="{MUTE}">{ln}</text>'
@@ -181,9 +182,9 @@ def features_landscape():
     b += f'<text x="64" y="248" font-family="{FH}" font-weight="bold" font-size="74" ' \
          f'fill="{TEXT}" letter-spacing="-1">Good manager, or just lucky?</text>'
     b += f'<text x="66" y="300" font-family="{FH}" font-size="32" fill="{MUTE}">' \
-         f'Every decision graded on process, not luck. Ours included.</text>'
+         f'Your luck, and your calls against our model. Ours graded in public.</text>'
     feats = [
-        ("target", "Decision Quality", "Transfers graded on process, not luck"),
+        ("target", "Decision Quality", "A 0–100 read on every transfer"),
         ("dna", "Manager DNA", "Know your decision-making style"),
         ("check", "Public Scorecard", "Every prediction we make, graded in public"),
         ("score", "Fanap Score", "Grade your squad A+ → F in one tap"),
@@ -264,9 +265,9 @@ def hero_og():
     b += f'<text x="56" y="312" font-family="{FH}" font-weight="bold" font-size="72" ' \
          f'fill="{GREEN}" letter-spacing="-1">or just lucky?</text>'
     b += f'<text x="58" y="376" font-family="{FH}" font-size="30" fill="{MUTE}">' \
-         f'Every transfer and captain pick, graded on what you</text>'
+         f'See how much of your week was luck, and who was</text>'
     b += f'<text x="58" y="418" font-family="{FH}" font-size="30" fill="{MUTE}">' \
-         f'knew at the deadline. Our own predictions too, in public.</text>'
+         f'right when you went against our model.</text>'
     b += f'<rect x="56" y="486" width="360" height="74" rx="37" fill="url(#grn)"/>'
     b += f'<text x="236" y="534" text-anchor="middle" font-family="{FH}" font-weight="bold" ' \
          f'font-size="30" fill="{BG0}">Start free →</text>'
