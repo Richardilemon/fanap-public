@@ -30,6 +30,7 @@ SEASON_SCOPED_TABLES = [
     'gw_recap',
     'gw_pregw_snapshot',
     'report_cards',
+    'model_scores',
 ]
 
 # A string is "SQL touching the table" if it references the table after

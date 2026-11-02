@@ -4,6 +4,8 @@ name: Pre-Deadline Captures
 #   - prediction_snapshots: per-player predicted points (accuracy page)
 #   - gw_pregw_snapshot: captain options / transfer trends / mispricing
 #     (captain scorecard, GW recap) + captain_score_log
+#   - challenger models in prediction_snapshots (docs/model_decisions.md D3);
+#     a challenger failure warns but never fails the job
 # Nothing is ever stored at/after the deadline. See intel/gw_tracking.py.
 #
 # Replaces the fixed Friday-09:00 prediction job, which GitHub ran up to ~12h
@@ -28,7 +30,7 @@ concurrency:
 jobs:
   pregw:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Is a deadline within 24h?
         id: window

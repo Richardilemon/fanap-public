@@ -10,6 +10,7 @@ import time
 from datetime import timezone
 import psycopg2
 import psycopg2.extras
+from psycopg2 import sql as pgsql
 from typing import Dict, List, Optional
 import logging
 
@@ -282,6 +283,118 @@ class PredictionFeedbackService:
             return count
         finally:
             conn.close()
+
+    def capture_method_rows(self, gameweek: int, season: str, method: str,
+                            preds: Dict[int, float], bootstrap: dict,
+                            gw_fixtures: List[dict]) -> int:
+        """Upsert a challenger model's predictions (docs/model_decisions.md D3)
+        with the same per-player context columns the live capture stores."""
+        team_fdrs = {}
+        for fix in gw_fixtures:
+            team_fdrs.setdefault(fix.get('team_h'), []).append(fix.get('team_h_difficulty', 3))
+            team_fdrs.setdefault(fix.get('team_a'), []).append(fix.get('team_a_difficulty', 3))
+        rows = []
+        for player in bootstrap.get('elements', []):
+            xp = preds.get(player['id'])
+            fdrs = team_fdrs.get(player.get('team'), [])
+            if xp is None:
+                continue
+            rows.append((
+                season, gameweek, player['id'], player.get('web_name', ''),
+                POSITIONS_MAP.get(player.get('element_type'), '???'), round(float(xp), 2),
+                float(player.get('form', 0) or 0), float(player.get('now_cost', 0)) / 10.0,
+                fdrs[0] if fdrs else None, None, len(fdrs) > 1,
+                method, player.get('chance_of_playing_next_round'),
+            ))
+        if not rows:
+            return 0
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            psycopg2.extras.execute_values(
+                cursor,
+                """INSERT INTO prediction_snapshots
+                   (season, gameweek, player_id, player_name, position,
+                    predicted_points, form_value, price, next_fixture_fdr,
+                    fdr_multiplier, is_dgw, prediction_method, chance_of_playing)
+                   VALUES %s
+                   ON CONFLICT (season, gameweek, player_id, prediction_method)
+                   DO UPDATE SET
+                     predicted_points = EXCLUDED.predicted_points,
+                     form_value = EXCLUDED.form_value,
+                     price = EXCLUDED.price,
+                     next_fixture_fdr = EXCLUDED.next_fixture_fdr,
+                     is_dgw = EXCLUDED.is_dgw,
+                     chance_of_playing = EXCLUDED.chance_of_playing,
+                     created_at = NOW()
+                """,
+                rows
+            )
+            conn.commit()
+            logger.info(f"Captured {len(rows)} {method} predictions for GW{gameweek}")
+            return len(rows)
+        finally:
+            conn.close()
+
+    def refresh_chance(self, gameweek: int, season: str, method: str, bootstrap: dict) -> int:
+        """Update a captured method's chance_of_playing from fresh bootstrap,
+        without recomputing (or re-dating) its predictions."""
+        values = [(p['id'], p.get('chance_of_playing_next_round'))
+                  for p in bootstrap.get('elements', [])]
+        if not values:
+            return 0
+        conn = self.get_connection()
+        try:
+            cursor = conn.cursor()
+            query = pgsql.SQL(
+                """UPDATE prediction_snapshots ps SET chance_of_playing = v.chance::smallint
+                   FROM (VALUES %s) AS v(player_id, chance)
+                   WHERE ps.player_id = v.player_id AND ps.season = {}
+                     AND ps.gameweek = {} AND ps.prediction_method = {}"""
+            ).format(pgsql.Literal(season), pgsql.Literal(gameweek), pgsql.Literal(method))
+            psycopg2.extras.execute_values(cursor, query, values)
+            count = cursor.rowcount
+            conn.commit()
+            return count
+        finally:
+            conn.close()
+
+    def score_models(self, gameweek: int, season: str, deadline, live: Dict[int, dict]) -> Dict:
+        """Score the champion and every challenger for a final GW into
+        model_scores (docs/model_decisions.md D3). Returns {'scored': {method: n},
+        'late': [methods skipped because a row was saved at/after the deadline]}."""
+        from services.xp_models import SCORED_METHODS, score_rows
+        rows = self.execute_query(
+            "SELECT player_id, prediction_method, predicted_points, chance_of_playing, created_at "
+            "FROM prediction_snapshots "
+            "WHERE season = %s AND gameweek = %s AND prediction_method = ANY(%s)",
+            (season, gameweek, list(SCORED_METHODS)),
+        )
+        scored, late = score_rows(rows, live, deadline)
+        counts: Dict[str, int] = {}
+        for _, method, *_ in scored:
+            counts[method] = counts.get(method, 0) + 1
+        if scored:
+            conn = self.get_connection()
+            try:
+                cursor = conn.cursor()
+                psycopg2.extras.execute_values(
+                    cursor,
+                    """INSERT INTO model_scores
+                       (season, gameweek, player_id, prediction_method, benchmark,
+                        actual_points, minutes)
+                       VALUES %s
+                       ON CONFLICT (season, gameweek, player_id, prediction_method)
+                       DO UPDATE SET benchmark = EXCLUDED.benchmark,
+                         actual_points = EXCLUDED.actual_points,
+                         minutes = EXCLUDED.minutes, scored_at = NOW()
+                    """,
+                    [(season, gameweek) + s for s in scored]
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        return {'scored': counts, 'late': late}
 
     # ------------------------------------------------------------------
     # SCORING: compare predictions to actual results

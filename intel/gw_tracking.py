@@ -180,6 +180,99 @@ def predictions_captured(season: str, gw: int) -> bool:
     return bool(rows and rows[0]['n'])
 
 
+# --- challenger models (docs/model_decisions.md D3) ------------------------
+# Shadow captures under their own prediction_method. A failure warns but never
+# blocks or alarms the live capture.
+
+HISTORY_FAILURE_LIMIT = 0.02  # share of element-summary fetches allowed to fail
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _fpl_client():
+    from scripts.fpl_api_client import FPLAPIClient
+    return FPLAPIClient()
+
+
+def method_captured(season: str, gw: int, method: str) -> bool:
+    rows = _db_query(
+        "SELECT COUNT(*) AS n FROM prediction_snapshots "
+        "WHERE season = %s AND gameweek = %s AND prediction_method = %s",
+        (season, gw, method),
+    )
+    return bool(rows and rows[0]['n'])
+
+
+def fetch_histories(client, elements: List[Dict]) -> Dict[int, List[Dict]]:
+    """element-summary history per player; too many failures would skew team strength."""
+    out, failed = {}, 0
+    for e in elements:
+        summary = client.get_player_summary(e['id'])
+        if summary is None:
+            failed += 1
+            continue
+        out[e['id']] = summary.get('history', [])
+    if failed > HISTORY_FAILURE_LIMIT * len(elements):
+        raise RuntimeError(f'{failed}/{len(elements)} element-summary fetches failed')
+    return out
+
+
+def capture_ep_next(gw: int, season: str, deadline: datetime, bootstrap: Dict,
+                    gw_fixtures: List[Dict], clock=_now) -> int:
+    from services.xp_models import FPL_EP_NEXT, ep_next
+    assert_before_deadline(clock(), deadline)
+    return _prediction_service().capture_method_rows(
+        gw, season, FPL_EP_NEXT, ep_next(bootstrap), bootstrap, gw_fixtures)
+
+
+def capture_xg_minutes(gw: int, season: str, deadline: datetime, bootstrap: Dict,
+                       fixtures: List[Dict], client=None, clock=_now) -> int:
+    """Computed once per GW (histories don't change between captures); later
+    runs only refresh chance_of_playing."""
+    from services.xp_models import XG_MINUTES_V1, xg_minutes_v1
+    assert_before_deadline(clock(), deadline)
+    svc = _prediction_service()
+    if method_captured(season, gw, XG_MINUTES_V1):
+        return svc.refresh_chance(gw, season, XG_MINUTES_V1, bootstrap)
+    elements = bootstrap['elements']
+    histories = fetch_histories(client or _fpl_client(), elements)
+    preds = xg_minutes_v1(histories, {e['id']: e['element_type'] for e in elements},
+                          {e['id']: e['team'] for e in elements}, fixtures, gw, deadline)
+    assert_before_deadline(clock(), deadline)  # the fetch takes minutes
+    gw_fixtures = [f for f in fixtures if f.get('event') == gw]
+    return svc.capture_method_rows(gw, season, XG_MINUTES_V1, preds, bootstrap, gw_fixtures)
+
+
+def capture_challengers(gw: int, season: str, deadline: datetime, bootstrap: Dict) -> List[str]:
+    """Run every challenger capture independently; returns the names that failed."""
+    from services.xp_models import FPL_EP_NEXT, XG_MINUTES_V1
+    try:
+        client = _fpl_client()
+        fixtures = client.get_fixtures() or []
+    except Exception:
+        logger.exception('fixtures fetch for challengers failed')
+        fixtures, client = [], None
+    gw_fixtures = [f for f in fixtures if f.get('event') == gw]
+    jobs = (
+        (FPL_EP_NEXT, lambda: capture_ep_next(gw, season, deadline, bootstrap, gw_fixtures)),
+        (XG_MINUTES_V1, lambda: capture_xg_minutes(gw, season, deadline, bootstrap, fixtures, client)),
+    )
+    failed = []
+    for name, job in jobs:
+        try:
+            n = job()
+            if not n:
+                raise RuntimeError('no rows')
+            print(f'Challenger {name}: {n} players')
+        except Exception:
+            logger.exception(f'challenger {name} capture failed')
+            print(f'::warning::GW{gw} challenger {name} capture failed (live capture unaffected)')
+            failed.append(name)
+    return failed
+
+
 def run_pre_job(dry_run: bool = False) -> str:
     """Capture/refresh both pre-deadline snapshots for the next GW if due.
 
@@ -226,6 +319,7 @@ def run_pre_job(dry_run: bool = False) -> str:
         print(f'Captain scores logged: {n}')
     except Exception:
         logger.exception('pre-GW snapshot failed')
+    capture_challengers(gw, season, deadline, bootstrap)
 
     # Preseason (no GW finished yet) the PPG model has nothing to predict, so
     # an empty prediction snapshot is expected then, not an alarm.
@@ -241,6 +335,51 @@ def run_pre_job(dry_run: bool = False) -> str:
     return 'captured' if not missing else 'partial'
 
 
+def gws_needing_scores(events: Iterable[Dict], challenger_gws: Set[int], scored_gws: Set[int]) -> List[int]:
+    """Final GWs with challenger predictions that haven't been scored yet."""
+    return sorted(
+        e['id'] for e in events
+        if e.get('finished') and e.get('data_checked')
+        and e['id'] in challenger_gws and e['id'] not in scored_gws
+    )
+
+
+def challenger_gameweeks(season: str) -> Set[int]:
+    from services.xp_models import CHALLENGERS
+    rows = _db_query(
+        "SELECT DISTINCT gameweek FROM prediction_snapshots "
+        "WHERE season = %s AND prediction_method = ANY(%s)",
+        (season, list(CHALLENGERS)),
+    )
+    return {r['gameweek'] for r in rows}
+
+
+def scored_gameweeks(season: str) -> Set[int]:
+    rows = _db_query("SELECT DISTINCT gameweek FROM model_scores WHERE season = %s", (season,))
+    return {r['gameweek'] for r in rows}
+
+
+def score_models_job(events: List[Dict], season: str) -> List[int]:
+    """Score champion + challengers for each final GW not yet scored. Failures
+    warn and never block the recap."""
+    todo = gws_needing_scores(events, challenger_gameweeks(season), scored_gameweeks(season))
+    print(f'{season}: GWs to score for model comparison: {todo or "none"}')
+    deadlines = {e['id']: parse_deadline(e['deadline_time']) for e in events if e.get('deadline_time')}
+    done = []
+    for gw in todo:
+        try:
+            live = _fpl_client().get_gw_live(gw)
+            if not live:
+                raise RuntimeError('empty event/live')
+            res = _prediction_service().score_models(gw, season, deadlines[gw], live)
+            print(f"GW{gw} model scores: {res['scored']}; late (not scored): {res['late'] or 'none'}")
+            done.append(gw)
+        except Exception:
+            logger.exception(f'model scoring GW{gw} failed')
+            print(f'::warning::GW{gw} model scoring failed (recap unaffected)')
+    return done
+
+
 def run_post_job() -> List[int]:
     from intel.fetch import fetch_bootstrap_data
     from intel import pipeline
@@ -251,6 +390,11 @@ def run_post_job() -> List[int]:
     print(f'{season}: GWs to recap: {todo or "none"}')
     for gw in todo:
         pipeline.run_post(gw_override=gw, quiet=True)
+    try:
+        score_models_job(events, season)
+    except Exception:
+        logger.exception('model scoring failed')
+        print('::warning::model scoring failed (recap unaffected)')
     return todo
 
 

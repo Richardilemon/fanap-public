@@ -250,3 +250,107 @@ def test_trigger_post_success_response(api, monkeypatch):
     resp = api.post('/api/intel/trigger', json={'run_type': 'post', 'gw': 8})
     assert resp.status_code == 200, resp.get_json()
     assert resp.get_json() == {'status': 'ok', 'gw': 8, 'run_type': 'post', 'draft_id': 42}
+
+
+# --- challenger captures (docs/model_decisions.md D3) ---------------------
+
+class _ChallengerSvc:
+    def __init__(self):
+        self.inserted, self.refreshed = [], []
+
+    def capture_method_rows(self, gw, season, method, preds, bootstrap, gw_fixtures):
+        self.inserted.append((method, dict(preds)))
+        return len(preds)
+
+    def refresh_chance(self, gw, season, method, bootstrap):
+        self.refreshed.append(method)
+        return 7
+
+
+class _Client:
+    def __init__(self, fail=0):
+        self.calls, self.fail = 0, fail
+
+    def get_player_summary(self, pid):
+        self.calls += 1
+        return None if self.calls <= self.fail else {'history': []}
+
+    def get_fixtures(self):
+        return [{'id': 1, 'event': 9, 'team_h': 1, 'team_a': 2}]
+
+
+BOOT = {'elements': [{'id': 1, 'element_type': 4, 'team': 1, 'ep_next': '5.5'},
+                     {'id': 2, 'element_type': 2, 'team': 2, 'ep_next': None}]}
+
+
+@pytest.fixture
+def svc(monkeypatch):
+    s = _ChallengerSvc()
+    monkeypatch.setattr(t, '_prediction_service', lambda: s)
+    return s
+
+
+def test_ep_next_capture_refused_after_deadline(svc):
+    with pytest.raises(t.SnapshotAfterDeadline):
+        t.capture_ep_next(9, '2026-27', DL, BOOT, [], clock=lambda: DL)
+    assert svc.inserted == []
+    assert t.capture_ep_next(9, '2026-27', DL, BOOT, [], clock=lambda: DL - timedelta(hours=1)) == 1
+    assert svc.inserted == [('fpl_ep_next', {1: 5.5})]
+
+
+def test_xg_minutes_computed_once_then_only_chance_refreshed(svc, monkeypatch):
+    monkeypatch.setattr(t, 'method_captured', lambda season, gw, method: True)
+    client = _Client()
+    n = t.capture_xg_minutes(9, '2026-27', DL, BOOT, [], client=client,
+                             clock=lambda: DL - timedelta(hours=1))
+    assert (n, svc.refreshed, client.calls, svc.inserted) == (7, ['xg_minutes_v1'], 0, [])
+
+
+def test_xg_minutes_refused_if_deadline_passes_during_fetch(svc, monkeypatch):
+    monkeypatch.setattr(t, 'method_captured', lambda season, gw, method: False)
+    times = iter([DL - timedelta(minutes=3), DL + timedelta(minutes=3)])
+    with pytest.raises(t.SnapshotAfterDeadline):
+        t.capture_xg_minutes(9, '2026-27', DL, BOOT, [], client=_Client(), clock=lambda: next(times))
+    assert svc.inserted == []
+
+
+def test_history_fetch_aborts_when_too_many_fail():
+    elements = [{'id': i} for i in range(100)]
+    assert len(t.fetch_histories(_Client(fail=2), elements)) == 98
+    with pytest.raises(RuntimeError):
+        t.fetch_histories(_Client(fail=3), elements)
+
+
+def test_one_challenger_failing_does_not_stop_the_other(svc, monkeypatch, capsys):
+    monkeypatch.setattr(t, '_fpl_client', lambda: _Client())
+    monkeypatch.setattr(t, 'capture_ep_next', lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(t, 'capture_xg_minutes', lambda *a, **k: 300)
+    assert t.capture_challengers(9, '2026-27', DL, BOOT) == ['fpl_ep_next']
+    out = capsys.readouterr().out
+    assert '::warning::GW9 challenger fpl_ep_next' in out and 'xg_minutes_v1: 300' in out
+
+
+def test_challenger_with_no_rows_counts_as_failed(svc, monkeypatch):
+    monkeypatch.setattr(t, '_fpl_client', lambda: _Client())
+    monkeypatch.setattr(t, 'capture_ep_next', lambda *a, **k: 0)
+    monkeypatch.setattr(t, 'capture_xg_minutes', lambda *a, **k: 300)
+    assert t.capture_challengers(9, '2026-27', DL, BOOT) == ['fpl_ep_next']
+
+
+# --- model scoring (post job) ---------------------------------------------
+
+def test_scores_only_final_gws_with_challengers_not_yet_scored():
+    events = [{'id': 9, 'finished': True, 'data_checked': True},
+              {'id': 10, 'finished': True, 'data_checked': True},
+              {'id': 11, 'finished': True, 'data_checked': False},
+              {'id': 12, 'finished': True, 'data_checked': True}]
+    assert t.gws_needing_scores(events, challenger_gws={10, 11, 12}, scored_gws={12}) == [10]
+
+
+def test_scoring_failure_is_a_warning(monkeypatch, capsys):
+    events = [{'id': 10, 'finished': True, 'data_checked': True, 'deadline_time': '2026-11-06T18:30:00Z'}]
+    monkeypatch.setattr(t, 'challenger_gameweeks', lambda season: {10})
+    monkeypatch.setattr(t, 'scored_gameweeks', lambda season: set())
+    monkeypatch.setattr(t, '_fpl_client', lambda: type('C', (), {'get_gw_live': lambda self, gw: {}})())
+    assert t.score_models_job(events, '2026-27') == []
+    assert '::warning::GW10 model scoring failed' in capsys.readouterr().out
