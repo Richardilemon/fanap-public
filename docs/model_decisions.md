@@ -129,3 +129,36 @@ Implementation: `services/xp_models.py` (models and scoring rules),
 `model_scores` table, `scripts/compare_models.py` (scoreboard and verdict).
 `xg_minutes_v1` reproduces the experiment's predictions exactly for GW5 and
 GW8 (659 and 668 players, largest difference 0.0000).
+
+### D5 — 2026-10-31 — Decision Quality Score fails the skill check; landing copy changed
+
+**Decision.** The Decision Quality Score (`services/decision_quality.py`) is no
+longer presented as telling a manager which transfers were smart. The landing
+copy and marketing images describe it as a quick read on a move, not a verdict
+on skill (#81).
+
+**Evidence.** The same top-vs-random bar as D1, with the rule fixed before any
+score was computed. The test ran the production `grade_transfer` code, unchanged,
+on 8,963 GW2–8 transfers from both earlier samples:
+
+| Sample | Top mean DQS | Random mean DQS | z | p |
+|---|---|---|---|---|
+| Pooled (gate) | 59.2 (n=100) | 62.4 (n=458) | −6.33 | 1.000 |
+| Round 1 | 59.1 | 62.7 | −4.97 | 1.000 |
+| Round 2 | 59.3 | 62.2 | −3.99 | 1.000 |
+
+Top managers' transfers gained more points in that gameweek (+1.36 vs +0.80
+per transfer), yet they score lower. Two components cause this:
+
+- **Form change (30%):** it rewards chasing form.
+- **Timing (15%):** it penalises the late, team-news moves that top managers make
+  (44% of their transfers fall in the last 24 hours, vs 34% for random managers).
+
+On a single transfer the score is weakly predictive: Spearman +0.13 against
+actual points, in minus out. Full write-up: `docs/decision_quality_check.md`.
+
+**Not changed.** The score's formula. Its ownership input reads the latest
+snapshot, not the one at the deadline, a hindsight leak to fix before any re-test.
+
+**What would reverse it.** A revised score, under a new name, that passes the
+same test on a fresh sample.
