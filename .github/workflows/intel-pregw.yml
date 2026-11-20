@@ -10,7 +10,9 @@ name: Pre-Deadline Captures
 #
 # Replaces the fixed Friday-09:00 prediction job, which GitHub ran up to ~12h
 # late (2026-27 GW2 was captured mid-match). Runs every 3h; a cheap curl check
-# exits early unless the next deadline is within 24h (~8 attempts), and each
+# exits early unless the next deadline is within 48h (GitHub drops most of the
+# 3-hourly runs, so 24h gave only ~2-3 attempts; keep in sync with
+# CAPTURE_WINDOW in intel/gw_tracking.py), and each
 # run refreshes the capture. If anything is still missing 6h before the
 # deadline the job fails -> alert -> run it manually ("Run workflow").
 
@@ -32,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Is a deadline within 24h?
+      - name: Is a deadline within 48h?
         id: window
         run: |
           deadline=$(curl -sf -A 'Mozilla/5.0' https://fantasy.premierleague.com/api/bootstrap-static/ \
@@ -43,7 +45,7 @@ jobs:
           fi
           secs=$(( $(date -d "$deadline" +%s) - $(date +%s) ))
           echo "Next deadline $deadline (in $((secs / 3600))h)"
-          if [ "$secs" -gt 0 ] && [ "$secs" -le 86400 ]; then
+          if [ "$secs" -gt 0 ] && [ "$secs" -le 172800 ]; then
             echo "due=true" >> "$GITHUB_OUTPUT"
           else
             echo "due=false" >> "$GITHUB_OUTPUT"

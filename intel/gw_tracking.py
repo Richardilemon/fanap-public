@@ -14,8 +14,8 @@ Hard rule: nothing is stored at or after its deadline, and a GW with no
 snapshot is never recapped — the public record must not contain hindsight.
 
 Always-have-a-snapshot strategy: the job runs every 3h and captures whenever
-the NEXT GW's deadline is within 24h (GitHub has run scheduled jobs up to ~12h
-late), refreshing on each later run so the newest pre-deadline capture wins.
+the NEXT GW's deadline is within 48h (GitHub has run scheduled jobs up to ~12h
+late and drops most 3-hourly runs), refreshing on each later run so the newest pre-deadline capture wins.
 If a capture is still missing 6h before the deadline the job fails loudly so
 someone can run it by hand in time.
 """
@@ -28,9 +28,10 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
-# Capture/refresh once the deadline is this close: ~8 attempts per deadline
-# for the 3-hourly job, wider than the worst GitHub schedule lag seen (~12h).
-CAPTURE_WINDOW = timedelta(hours=24)
+# Capture/refresh once the deadline is this close. 48h, not 24h: GitHub ran
+# only 2-4 of the 8 daily 3-hourly runs in Nov 2026, so 24h gave ~2-3
+# attempts per deadline. Later runs refresh, so the newest capture still wins.
+CAPTURE_WINDOW = timedelta(hours=48)
 # Still missing this close to the deadline -> fail loudly (alert).
 ALARM_BEFORE = timedelta(hours=6)
 CAPTAIN_POOL_SIZE = 50

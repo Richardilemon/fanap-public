@@ -76,7 +76,25 @@ Text to analyze:
 """
 
 
+def health_problem(total_stored: int, calls: int, failures: int) -> Optional[str]:
+    """Why this run should fail the job, or None if it is healthy.
+
+    Extraction errors are logged and swallowed per batch, so without this
+    check a run where every Claude call failed still exited 0 (11 silent
+    weeks from 2026-09-11, "credit balance is too low"). A normal week
+    stores ~100 signals, so storing none is treated as broken too.
+    """
+    if calls and failures == calls:
+        return f"all {calls} Claude extraction calls failed (see warnings above)"
+    if total_stored == 0:
+        return "no signals stored (sources empty or nothing extracted)"
+    return None
+
+
 class PressConferenceService:
+    # Per-run Claude extraction health, read by health_problem() via the CLI.
+    extraction_calls = 0
+    extraction_failures = 0
 
     def __init__(self):
         self.database_url = os.getenv("DATABASE_URL")
@@ -235,6 +253,7 @@ class PressConferenceService:
         """Send texts to Claude Haiku and parse structured availability signals."""
         if not texts:
             return []
+        self.extraction_calls += 1
         try:
             combined = '\n'.join(texts)
             message = self.anthropic.messages.create(
@@ -254,6 +273,7 @@ class PressConferenceService:
             return json.loads(raw)
         except Exception as e:
             logger.warning(f"Claude extraction failed: {e}")
+            self.extraction_failures += 1
             return []
 
     def store_signals(self, gameweek: int, season: str, signals: List[Dict], source: str) -> int:

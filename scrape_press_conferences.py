@@ -32,7 +32,7 @@ load_dotenv()
 
 from scripts.fpl_api_client import FPLAPIClient
 from scripts.utils.infer_season import infer_season
-from services.press_conferences import get_press_conference_service
+from services.press_conferences import get_press_conference_service, health_problem
 
 
 def resolve_target(season_override: str = None, gameweek_override: int = None):
@@ -95,6 +95,14 @@ def main():
     print(f"Fetching availability signals...")
     total = service.run(gameweek, season)
     print(f"\nTotal signals stored: {total}")
+    calls, failures = service.extraction_calls, service.extraction_failures
+    print(f"Claude extraction calls: {calls} ({failures} failed)")
+
+    problem = health_problem(total, calls, failures)
+    if problem:
+        # Exit non-zero so the workflow's job-alert opens a tracking issue.
+        print(f"\nFAIL: {problem}")
+        sys.exit(1)
     print("Press conference scrape complete!")
 
 

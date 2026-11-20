@@ -23,11 +23,12 @@ def test_capture_inside_window():
     assert t.should_capture_pre(DL - timedelta(hours=5), DL) == (True, 'capture')
 
 
-def test_capture_window_is_24h():
-    """GitHub ran the old Friday-09:00 job up to ~12h late; a 24h window
-    with 3-hourly runs gives ~8 attempts per deadline."""
-    assert t.should_capture_pre(DL - timedelta(hours=23), DL) == (True, 'capture')
-    assert t.should_capture_pre(DL - timedelta(hours=25), DL) == (False, 'too_early')
+def test_capture_window_is_48h():
+    """GitHub drops most 3-hourly runs (2-4 of 8 ran per day in Nov 2026), so
+    a 24h window gave only ~2-3 attempts. 48h gives ~5+ even at that rate;
+    each later run refreshes the capture, so the newest one still wins."""
+    assert t.should_capture_pre(DL - timedelta(hours=47), DL) == (True, 'capture')
+    assert t.should_capture_pre(DL - timedelta(hours=49), DL) == (False, 'too_early')
 
 
 def test_existing_capture_is_refreshed_before_deadline():
