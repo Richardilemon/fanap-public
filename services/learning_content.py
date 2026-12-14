@@ -54,7 +54,7 @@ TOOLTIP_DEFINITIONS = {
     },
     "free_transfer": {
         "term": "Free Transfer",
-        "definition": "You get 1 free transfer per gameweek. Each additional transfer costs 4 points. Unused free transfers roll over (max 2). Think carefully before taking a hit.",
+        "definition": "You get 1 free transfer per gameweek. Each additional transfer costs 4 points. Unused free transfers roll over, up to a maximum of 5. Think carefully before taking a hit.",
     },
     "differential": {
         "term": "Differential",
@@ -92,7 +92,7 @@ ONBOARDING_STEPS = [
         "step": 4,
         "icon": "settings",
         "title": "Gameweek Mechanics",
-        "body": "The season has 38 gameweeks with deadlines (usually Friday). You get 1 free transfer per week — extras cost 4 points. Unused transfers roll over (max 2). You also have 4 chips to play once each season:",
+        "body": "The season has 38 gameweeks with deadlines (usually Friday). You get 1 free transfer per week — extras cost 4 points. Unused transfers roll over (max 5). You also have 4 chips to play once each season:",
         "chips": [
             {"icon": "autorenew",     "name": "Wildcard",       "desc": "Unlimited free transfers for one GW"},
             {"icon": "weekend",       "name": "Bench Boost",    "desc": "Bench players' points count too"},
