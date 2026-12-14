@@ -21,6 +21,13 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://api.polar.sh/v1"
 WEBHOOK_TOLERANCE_SECONDS = 5 * 60
 
+# Polar selects the API version from the `Polar-Version` header, not the URL.
+# Pin it explicitly: an unpinned client follows Polar's default, which moves to
+# 2027-01 (breaking changes) on 2027-01-11. Bump only after testing the new
+# version in the Polar sandbox. The webhook endpoint's api_version is set
+# separately in the Polar dashboard; keep it on the same version.
+POLAR_API_VERSION = "2026-10"  # season-pinned: Polar API date (YYYY-MM), not a season
+
 # Maps (plan, billing_cycle) → env var name holding the Polar Product ID.
 # Both premium_early and premium_regular share the same Products; the active
 # Price is set in the Polar dashboard (swap Products when early-adopter slots fill up).
@@ -74,6 +81,7 @@ class PolarService:
             'Authorization': f'Bearer {self.access_token}',
             'Content-Type': 'application/json',
             'Accept': 'application/json',
+            'Polar-Version': POLAR_API_VERSION,
         }
 
     def get_product_id(self, plan: str, billing_cycle: str) -> Optional[str]:
