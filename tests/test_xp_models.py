@@ -100,3 +100,53 @@ def test_a_method_with_any_late_row_is_not_scored():
     scored, late = m.score_rows(rows, LIVE, DEADLINE)
     assert late == ['xg_minutes_v1']
     assert [s[1] for s in scored] == ['ppg_x_fdr']
+
+
+# --- xg_minutes_v2 (docs/model_decisions.md D6) ------------------------------
+
+PRIOR = '2025/26'
+
+
+def _past(minutes, xg=0.0, xa=0.0, bonus=0, season=PRIOR):
+    return {'season_name': season, 'minutes': minutes, 'expected_goals': str(xg),
+            'expected_assists': str(xa), 'bonus': bonus}
+
+
+def _v2(hist, past, positions, teams, fixtures=FIXTURES):
+    return m.xg_minutes_v2(hist, past, positions, teams, fixtures, 2, DEADLINE,
+                           prior_season=PRIOR)
+
+
+def test_v2_without_usable_prior_equals_v1():
+    # No past season, too few minutes, or a different season: v1's positional prior.
+    hist = {10: [_row(1, True, 2, 90, xg=0.4, xa=0.1, bonus=1)],
+            20: [_row(1, False, 1, 90, dc=8)]}
+    pos, teams = {10: 4, 20: 2}, {10: 1, 20: 2}
+    v1 = m.xg_minutes_v1(hist, pos, teams, FIXTURES, 2, DEADLINE)
+    for past in ({}, {10: [_past(899, xg=20)]}, {10: [_past(3000, xg=20, season='2024/25')]}):
+        assert _v2(hist, past, pos, teams) == v1
+
+
+def test_v2_last_season_prior_reorders_players():
+    # Same quiet current season; the one with a strong 2025/26 is predicted higher.
+    hist = {10: [_row(1, True, 2, 90, xg=0.1)], 11: [_row(1, True, 2, 90, xg=0.1)]}
+    past = {10: [_past(2700, xg=24.0, xa=6.0, bonus=30)], 11: [_past(2700, xg=1.0)]}
+    xp = _v2(hist, past, {10: 4, 11: 4}, {10: 1, 11: 1})
+    assert xp[10] > xp[11] + 1
+
+
+def test_v2_prior_fades_as_current_minutes_grow():
+    past = {10: [_past(2700, xg=27.0)]}             # 0.9 xG per 90 last season
+    one = {10: [_row(1, True, 2, 90, xg=0.0)]}
+    many = {10: [_row(1, True, 2, 90, xg=0.0, kickoff=f'2026-09-{d:02d}T14:00:00Z')
+                 for d in range(1, 21)]}             # 20 blank matches this season
+    assert _v2(one, past, {10: 4}, {10: 1})[10] > _v2(many, past, {10: 4}, {10: 1})[10]
+
+
+def test_previous_season_name():
+    assert m.previous_season_name('2026-27') == '2025/26'
+    assert m.previous_season_name('2027-28') == '2026/27'
+
+
+def test_v2_is_a_scored_challenger():
+    assert m.XG_MINUTES_V2 in m.CHALLENGERS and m.XG_MINUTES_V2 in m.SCORED_METHODS

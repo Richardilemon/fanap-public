@@ -162,3 +162,103 @@ snapshot, not the one at the deadline, a hindsight leak to fix before any re-tes
 
 **What would reverse it.** A revised score, under a new name, that passes the
 same test on a fresh sample.
+
+### D6 — PROPOSED, awaiting approval — Challenger `xg_minutes_v2`: last-season prior
+
+_Status: proposed 2026-12-13. Becomes binding when approved and merged, before
+GW16's deadline (2026-12-19 11:00 UTC). If it misses that deadline, the window
+starts at the first gameweek captured after the merge._
+
+This entry does not change D3. `xg_minutes_v1` is judged by D3's rule, and its
+verdict gets its own entry once GW15 is scored.
+
+**Why.** GW10–14 of the D3 window (GW15 not yet scored):
+
+| | `ppg_x_fdr` | `xg_minutes_v1` |
+|---|---|---|
+| MAE, players who played (mean of GW MAEs) | 2.26 | 2.03 |
+| Gameweeks with the lower MAE | 0/5 | 5/5 |
+| Top predicted player, actual points per GW | 7.0 | 3.0 |
+| Top 5 predicted players, mean actual points per GW | 4.76 | 4.92 |
+| Top 10 predicted players, mean actual points per GW | 4.16 | 5.22 |
+
+`xg_minutes_v1` is more accurate overall and picks better players across its top
+5 and top 10, but its single top pick lost by 4 points per gameweek.
+**Early-season rates are noise** (D2): per-90 rates from 10–14 matches still
+swing on a few games. A last-season prior reorders players, so it can change
+who is top.
+
+**Formula.** `xg_minutes_v1` unchanged except the prior on xG per 90, xA per
+90 and bonus per 90: the player's most recent Premier League season from
+element-summary `history_past` (2025/26), weighted as 900 minutes, when that
+season has at least 900 minutes. Otherwise (fewer minutes, promoted club, signed
+from abroad) v1's positional prior at 270 minutes applies, and bonus keeps v1's
+zero prior. Minutes, start rate and defensive contributions are unchanged.
+
+**No bias correction (changed before approval, 2026-12-13).** The first draft
+also multiplied predictions by a constant fitted to remove v1's 0.65-point
+under-prediction. Checked on v2 rebuilt for GW10–14 (labelled
+`xg_minutes_v2_reconstructed`, evidence only, rule 4), it makes v2 worse:
+
+| v2 scaled by | MAE, players who played | Bias |
+|---|---|---|
+| 1.0 (no correction) | 2.029 | −0.67 |
+| 1.1 | 2.079 | −0.44 |
+| 1.294 (zero bias) | 2.220 | 0.00 |
+| v1, for comparison | 2.023 | −0.65 |
+
+FPL points are skewed: over those 1,552 player-gameweeks the mean was 2.94 and
+the median 2.0. Absolute error is smallest near the median, so a model judged on
+it should run below the mean. Scaling below 1.0 lowers MAE further (1.98 at 0.8)
+only by shrinking predictions, which improves the score without improving the
+model, so that isn't done either. The rebuild is faithful: rebuilt v1 matches
+the v1 predictions saved before those deadlines on all 3,368 rows. Reproduce
+with `scripts/check_xg_v2_rebuild.py --season 2026-27 --gws 10-14`.
+
+What the rebuild says about the prior itself, for the record and not as
+evidence for promotion: MAE about level with v1 (2.029 vs 2.023), top 5 picks
+5.00 vs 4.92 points, top pick 4.0 vs 3.0. The prior is expected to matter most
+early in a season, so a mid-season window is a hard test for it.
+
+**Promotion rule.** Evaluation window: GW16–GW21, deadline-frozen captures
+only, extended by one gameweek per missing gameweek up to GW23.
+`xg_minutes_v2` replaces `ppg_x_fdr` as champion if all three hold:
+
+1. Lower MAE over players who played and have both predictions, one-sided paired
+   test on per-row error differences, p < 0.05 (as D3).
+2. Lower MAE in at least 4 of the 6 gameweeks (as D3).
+3. **Top 5 picks:** averaged over the window, the mean actual points of its five
+   highest-predicted players are not more than 0.5 below the champion's.
+
+Reported, not binding: the single top pick (D3's measure), v2 against v1, and
+v2 against `fpl_ep_next`.
+
+**Why condition 3 changes from D3.** D3's captain measure uses one player per
+gameweek. Over GW10–14 the per-gameweek difference between the two top picks had
+a standard deviation of about 6 points, so the mean of six such differences has
+a standard error of about 2.4 points. A 1.0-point tolerance sits well inside that
+noise. Five players per gameweek still measure the top of the ranking, which is
+what captain and transfer picks use, with much less noise.
+
+Disclosure: this measure was chosen after seeing GW10–14, where the xG model
+does better on its top 5 and top 10 than on its top 1. That favours the xG
+family, so it is stated here. It is fixed now, before any v2 data exists, and
+applies to v2 and later challengers only. It does not rescue v1.
+
+**Keep running.** `xg_minutes_v1` and `fpl_ep_next` stay captured and scored,
+unchanged.
+
+**Not in scope of D6:** switching the public pages to a new champion, and
+bringing back the report card's decisions grade (D1 says what that needs).
+
+### D7 — 2026-12-13 — D6 approved, without the bias correction
+
+D6 was approved on 2026-12-13 in its revised form: last-season prior only, no
+bias correction. It binds from GW16 (deadline 2026-12-19 11:00 UTC) once this
+branch is merged. If the merge misses that deadline, the window starts at the
+first gameweek captured after it.
+
+Implementation: `services/xp_models.py` (`xg_minutes_v2`; v1 unchanged),
+`intel/gw_tracking.py` (captured with the other challengers before each
+deadline, sharing one element-summary fetch with v1), `scripts/compare_models.py`
+(`RULE_D6`: GW16–21, top 5 picks, 0.5-point tolerance).

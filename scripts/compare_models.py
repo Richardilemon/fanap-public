@@ -15,12 +15,15 @@ from typing import Dict, List
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from services.xp_models import CHAMPION, FPL_EP_NEXT, XG_MINUTES_V1  # noqa: E402
+from services.xp_models import CHAMPION, FPL_EP_NEXT, XG_MINUTES_V1, XG_MINUTES_V2  # noqa: E402
 
 # D3, fixed before any challenger GW was scored.
 RULE = {'first_gw': 10, 'window': 6, 'last_gw': 17, 'p': 0.05, 'min_gw_wins': 4,
-        'captain_tolerance': 1.0}
-PROMOTABLE = {XG_MINUTES_V1}
+        'top_k': 1, 'captain_tolerance': 1.0}
+# D6 (xg_minutes_v2), fixed before its first GW: top 5 picks instead of the top one.
+RULE_D6 = {'first_gw': 16, 'window': 6, 'last_gw': 23, 'p': 0.05, 'min_gw_wins': 4,
+           'top_k': 5, 'captain_tolerance': 0.5}
+PROMOTABLE = {XG_MINUTES_V1, XG_MINUTES_V2}
 
 
 def _index(rows: List[dict]) -> Dict[tuple, dict]:
@@ -41,11 +44,13 @@ def paired(rows: List[dict], gw: int, a: str, b: str) -> List[tuple]:
     return out
 
 
-def top_pick_points(rows: List[dict], gw: int, method: str):
+def top_pick_points(rows: List[dict], gw: int, method: str, k: int = 1):
+    """Mean actual points of the method's k highest-predicted players."""
     mine = [r for r in rows if r['gameweek'] == gw and r['prediction_method'] == method]
     if not mine:
         return None
-    return max(mine, key=lambda r: float(r['benchmark']))['actual_points']
+    top = sorted(mine, key=lambda r: float(r['benchmark']), reverse=True)[:k]
+    return statistics.fmean(r['actual_points'] for r in top)
 
 
 def evaluate(rows: List[dict], challenger: str, champion: str = CHAMPION, rule=RULE) -> dict:
@@ -53,18 +58,21 @@ def evaluate(rows: List[dict], challenger: str, champion: str = CHAMPION, rule=R
     both = [g for g in gws_all if rule['first_gw'] <= g <= rule['last_gw']
             and paired(rows, g, champion, challenger)]
     window = both[:rule['window']]
-    per_gw, diffs, wins, cap = [], [], 0, []
+    per_gw, diffs, wins, cap, top1 = [], [], 0, [], []
     for g in window:
         pairs = paired(rows, g, champion, challenger)
         mae_c = statistics.fmean(p[0] for p in pairs)
         mae_x = statistics.fmean(p[1] for p in pairs)
         wins += mae_x < mae_c
         diffs += [p[0] - p[1] for p in pairs]  # > 0: challenger closer
-        cap.append(top_pick_points(rows, g, challenger) - top_pick_points(rows, g, champion))
+        k = rule['top_k']
+        cap.append(top_pick_points(rows, g, challenger, k) - top_pick_points(rows, g, champion, k))
+        top1.append(top_pick_points(rows, g, challenger) - top_pick_points(rows, g, champion))
         per_gw.append({'gw': g, 'n': len(pairs), 'champion': mae_c, 'challenger': mae_x})
 
     out = {'challenger': challenger, 'gws': window, 'per_gw': per_gw, 'gw_wins': wins,
            'z': None, 'p': None, 'captain_diff': statistics.fmean(cap) if cap else None,
+           'top1_diff': statistics.fmean(top1) if top1 else None, 'top_k': rule['top_k'],
            'promotable': challenger in PROMOTABLE}
     if len(window) < rule['window']:
         latest = max(gws_all) if gws_all else 0
@@ -86,18 +94,23 @@ def evaluate(rows: List[dict], challenger: str, champion: str = CHAMPION, rule=R
 
 
 def format_report(season: str, results: List[dict]) -> str:
-    lines = [f'# Model comparison, {season} (rule: docs/model_decisions.md D3)', '']
+    lines = [f'# Model comparison, {season} (rules: docs/model_decisions.md D3, D6)', '']
     for r in results:
         tag = '' if r['promotable'] else ' (benchmark only, not promotable)'
-        lines.append(f"## {r['challenger']} vs {CHAMPION}{tag}")
+        rule = 'D6' if r['challenger'] == XG_MINUTES_V2 else 'D3'
+        lines.append(f"## {r['challenger']} vs {CHAMPION}{tag} (rule {rule})")
         lines.append('| GW | n played | champion MAE | challenger MAE |')
         lines.append('|---|---|---|---|')
         for g in r['per_gw']:
             lines.append(f"| {g['gw']} | {g['n']} | {g['champion']:.2f} | {g['challenger']:.2f} |")
         p = 'n/a' if r['p'] is None else f"{r['p']:.4f}"
         cap = 'n/a' if r['captain_diff'] is None else f"{r['captain_diff']:+.2f}"
-        lines.append(f"- GWs with lower MAE: {r['gw_wins']}/{len(r['gws'])}; paired p = {p}; "
-                     f"captain pick vs champion: {cap} pts/GW")
+        label = 'captain pick' if r['top_k'] == 1 else f"top {r['top_k']} picks"
+        line = (f"- GWs with lower MAE: {r['gw_wins']}/{len(r['gws'])}; paired p = {p}; "
+                f"{label} vs champion: {cap} pts/GW")
+        if r['top_k'] != 1 and r['top1_diff'] is not None:
+            line += f" (top pick, not binding: {r['top1_diff']:+.2f})"
+        lines.append(line)
         lines.append(f"- **{r['verdict']}**" if r['promotable'] else f"- result: {r['verdict']}")
         lines.append('')
     return '\n'.join(lines)
@@ -113,7 +126,9 @@ def main():
     rows = execute(
         "SELECT gameweek, player_id, prediction_method, benchmark, actual_points, minutes "
         "FROM model_scores WHERE season = %s", (args.season,))
-    print(format_report(args.season, [evaluate(rows, XG_MINUTES_V1), evaluate(rows, FPL_EP_NEXT)]))
+    print(format_report(args.season, [evaluate(rows, XG_MINUTES_V1),
+                                      evaluate(rows, XG_MINUTES_V2, rule=RULE_D6),
+                                      evaluate(rows, FPL_EP_NEXT)]))
 
 
 if __name__ == '__main__':

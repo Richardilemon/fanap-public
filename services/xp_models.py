@@ -12,8 +12,9 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 XG_MINUTES_V1 = 'xg_minutes_v1'
+XG_MINUTES_V2 = 'xg_minutes_v2'
 FPL_EP_NEXT = 'fpl_ep_next'
-CHALLENGERS = (XG_MINUTES_V1, FPL_EP_NEXT)
+CHALLENGERS = (XG_MINUTES_V1, XG_MINUTES_V2, FPL_EP_NEXT)
 
 _GOAL = {1: 6, 2: 6, 3: 5, 4: 4}
 _CS = {1: 4, 2: 4, 3: 1, 4: 0}
@@ -108,6 +109,72 @@ def xg_minutes_v1(histories: Dict[int, List[dict]], positions: Dict[int, int],
         if not p or not mine:
             continue
         r = _rates(rows, p, deadline)
+        if r is None:
+            continue
+        xp = 0.0
+        for f in mine:
+            home = f['team_h'] == team
+            opp = f['team_a'] if home else f['team_h']
+            xp += _fixture_points(r, p, team, home, opp, att, dfn, league)
+        out[pid] = round(xp, 2)
+    return out
+
+
+# --- xg_minutes_v2 (docs/model_decisions.md D6) ------------------------------
+# v1 plus a last-season prior. v1 above is untouched. No bias correction: FPL
+# points are skewed (median below mean) and the rule grades absolute error, so
+# scaling predictions up to the mean makes them worse (D6).
+
+_V2_PRIOR_MIN = 900   # last-season minutes required, and the prior's weight
+
+
+def previous_season_name(season: str) -> str:
+    """Season 2026-27 -> 2025/26, the format of element-summary history_past season_name."""
+    start = int(season[:4]) - 1
+    return f"{start}/{str(start + 1)[2:]}"
+
+
+def _season_prior(past_rows, prior_season: str) -> Optional[dict]:
+    """Per-90 xG, xA and bonus from `prior_season`, if it has enough minutes."""
+    row = next((r for r in past_rows or [] if r.get('season_name') == prior_season), None)
+    if not row or (row.get('minutes') or 0) < _V2_PRIOR_MIN:
+        return None
+    m = row['minutes']
+    return {'g90': _f(row.get('expected_goals')) * 90 / m,
+            'a90': _f(row.get('expected_assists')) * 90 / m,
+            'bonus90': (row.get('bonus') or 0) * 90 / m}
+
+
+def _rates_v2(rows, past_rows, p, deadline, prior_season) -> Optional[dict]:
+    r = _rates(rows, p, deadline)   # minutes, start rate, dc90 exactly as v1
+    if r is None:
+        return r
+    prior = _season_prior(past_rows, prior_season)
+    if prior is None:
+        return r                    # v1's positional prior (bonus prior 0)
+    past = [h for h in rows if h.get('kickoff_time') and _ko(h['kickoff_time']) < deadline]
+    tm, w = sum(h['minutes'] for h in past), _V2_PRIOR_MIN
+    r['g90'] = (sum(_f(h.get('expected_goals')) for h in past) * 90 + prior['g90'] * w) / (tm + w)
+    r['a90'] = (sum(_f(h.get('expected_assists')) for h in past) * 90 + prior['a90'] * w) / (tm + w)
+    r['bonus90'] = (sum(h.get('bonus', 0) for h in past) * 90 + prior['bonus90'] * w) / (tm + w)
+    return r
+
+
+def xg_minutes_v2(histories: Dict[int, List[dict]], past_seasons: Dict[int, List[dict]],
+                  positions: Dict[int, int], teams: Dict[int, int], fixtures: List[dict],
+                  gw: int, deadline: datetime, prior_season: str) -> Dict[int, float]:
+    """xg_minutes_v1 with each player's `prior_season` (element-summary
+    history_past) as the prior on xG/xA/bonus per 90."""
+    fixtures_by_id = {f['id']: f for f in fixtures}
+    att, dfn, league = _team_strength(histories, fixtures_by_id, deadline)
+    gw_fixtures = [f for f in fixtures if f.get('event') == gw]
+    out = {}
+    for pid, rows in histories.items():
+        p, team = positions.get(pid), teams.get(pid)
+        mine = [f for f in gw_fixtures if team in (f['team_h'], f['team_a'])]
+        if not p or not mine:
+            continue
+        r = _rates_v2(rows, past_seasons.get(pid), p, deadline, prior_season)
         if r is None:
             continue
         xp = 0.0

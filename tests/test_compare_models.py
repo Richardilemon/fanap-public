@@ -73,3 +73,46 @@ def test_ep_next_is_reported_but_not_promotable():
     r = c.evaluate(rows, 'fpl_ep_next')
     assert r['promotable'] is False
     assert 'not promotable' in c.format_report('2026-27', [r])
+
+
+# --- D6: xg_minutes_v2, window GW16-21, top 5 picks ---------------------------
+
+V2 = 'xg_minutes_v2'
+
+
+def _v2_gw(gw, chal_top5_pts, champ_top5_pts=6):
+    """Accurate challenger (err 1 vs 2) plus five top picks per model, each
+    scoring the given points; the challenger's single top pick scores 0."""
+    rows = [dict(r, prediction_method=V2 if r['prediction_method'] == X else CH)
+            for r in _gw(gw, 2.0, 1.0) if r['player_id'] < 1000]
+    for method, pts in ((CH, champ_top5_pts), (V2, chal_top5_pts)):
+        for i in range(5):
+            top_pts = 0 if (method == V2 and i == 0) else pts
+            rows.append({'gameweek': gw, 'player_id': 2000 + 10 * (method == V2) + i,
+                         'prediction_method': method, 'benchmark': 20 - i,
+                         'actual_points': top_pts, 'minutes': 90})
+    return rows
+
+
+def test_d6_judges_v2_on_gw16_to_21_only():
+    rows = sum((_v2_gw(g, 8) for g in range(10, 22)), [])
+    r = c.evaluate(rows, V2, rule=c.RULE_D6)
+    assert r['gws'] == [16, 17, 18, 19, 20, 21] and r['promotable']
+
+
+def test_d6_uses_top5_not_single_top_pick():
+    # Top pick always 0 (D3 measure would fail), top-5 mean 6.4 vs 6: passes.
+    rows = sum((_v2_gw(g, 8) for g in range(16, 22)), [])
+    r = c.evaluate(rows, V2, rule=c.RULE_D6)
+    assert abs(r['captain_diff'] - 0.4) < 1e-9 and r['top1_diff'] == -6 and r['verdict'] == 'PASS'
+
+
+def test_d6_fails_when_top5_more_than_half_a_point_worse():
+    # top-5 mean (0 + 4*6.25)/5 = 5.0 vs 6: -1.0
+    rows = sum((_v2_gw(g, 6.25) for g in range(16, 22)), [])
+    r = c.evaluate(rows, V2, rule=c.RULE_D6)
+    assert abs(r['captain_diff'] + 1.0) < 1e-9 and r['verdict'] == 'FAIL'
+
+
+def test_d3_rule_unchanged_for_v1():
+    assert c.RULE['first_gw'] == 10 and c.RULE['top_k'] == 1 and c.RULE['captain_tolerance'] == 1.0

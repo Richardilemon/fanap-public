@@ -206,18 +206,24 @@ def method_captured(season: str, gw: int, method: str) -> bool:
     return bool(rows and rows[0]['n'])
 
 
-def fetch_histories(client, elements: List[Dict]) -> Dict[int, List[Dict]]:
-    """element-summary history per player; too many failures would skew team strength."""
+def fetch_summaries(client, elements: List[Dict]) -> Dict[int, Dict]:
+    """element-summary per player (history and history_past); too many failures
+    would skew team strength."""
     out, failed = {}, 0
     for e in elements:
         summary = client.get_player_summary(e['id'])
         if summary is None:
             failed += 1
             continue
-        out[e['id']] = summary.get('history', [])
+        out[e['id']] = summary
     if failed > HISTORY_FAILURE_LIMIT * len(elements):
         raise RuntimeError(f'{failed}/{len(elements)} element-summary fetches failed')
     return out
+
+
+def fetch_histories(client, elements: List[Dict]) -> Dict[int, List[Dict]]:
+    """element-summary history per player."""
+    return {pid: s.get('history', []) for pid, s in fetch_summaries(client, elements).items()}
 
 
 def capture_ep_next(gw: int, season: str, deadline: datetime, bootstrap: Dict,
@@ -229,7 +235,7 @@ def capture_ep_next(gw: int, season: str, deadline: datetime, bootstrap: Dict,
 
 
 def capture_xg_minutes(gw: int, season: str, deadline: datetime, bootstrap: Dict,
-                       fixtures: List[Dict], client=None, clock=_now) -> int:
+                       fixtures: List[Dict], client=None, clock=_now, summaries_fn=None) -> int:
     """Computed once per GW (histories don't change between captures); later
     runs only refresh chance_of_playing."""
     from services.xp_models import XG_MINUTES_V1, xg_minutes_v1
@@ -238,7 +244,8 @@ def capture_xg_minutes(gw: int, season: str, deadline: datetime, bootstrap: Dict
     if method_captured(season, gw, XG_MINUTES_V1):
         return svc.refresh_chance(gw, season, XG_MINUTES_V1, bootstrap)
     elements = bootstrap['elements']
-    histories = fetch_histories(client or _fpl_client(), elements)
+    summaries = summaries_fn() if summaries_fn else fetch_summaries(client or _fpl_client(), elements)
+    histories = {pid: s.get('history', []) for pid, s in summaries.items()}
     preds = xg_minutes_v1(histories, {e['id']: e['element_type'] for e in elements},
                           {e['id']: e['team'] for e in elements}, fixtures, gw, deadline)
     assert_before_deadline(clock(), deadline)  # the fetch takes minutes
@@ -246,9 +253,32 @@ def capture_xg_minutes(gw: int, season: str, deadline: datetime, bootstrap: Dict
     return svc.capture_method_rows(gw, season, XG_MINUTES_V1, preds, bootstrap, gw_fixtures)
 
 
+def capture_xg_minutes_v2(gw: int, season: str, deadline: datetime, bootstrap: Dict,
+                          fixtures: List[Dict], client=None, clock=_now, summaries_fn=None) -> int:
+    """D6 challenger: v1 plus last season's history_past as the prior.
+    Computed once per GW; later runs only refresh chance_of_playing."""
+    from services import xp_models
+    method = xp_models.XG_MINUTES_V2
+    assert_before_deadline(clock(), deadline)
+    svc = _prediction_service()
+    if method_captured(season, gw, method):
+        return svc.refresh_chance(gw, season, method, bootstrap)
+    elements = bootstrap['elements']
+    summaries = summaries_fn() if summaries_fn else fetch_summaries(client or _fpl_client(), elements)
+    preds = xp_models.xg_minutes_v2(
+        {pid: s.get('history', []) for pid, s in summaries.items()},
+        {pid: s.get('history_past', []) for pid, s in summaries.items()},
+        {e['id']: e['element_type'] for e in elements},
+        {e['id']: e['team'] for e in elements},
+        fixtures, gw, deadline, prior_season=xp_models.previous_season_name(season))
+    assert_before_deadline(clock(), deadline)  # the fetch takes minutes
+    gw_fixtures = [f for f in fixtures if f.get('event') == gw]
+    return svc.capture_method_rows(gw, season, method, preds, bootstrap, gw_fixtures)
+
+
 def capture_challengers(gw: int, season: str, deadline: datetime, bootstrap: Dict) -> List[str]:
     """Run every challenger capture independently; returns the names that failed."""
-    from services.xp_models import FPL_EP_NEXT, XG_MINUTES_V1
+    from services.xp_models import FPL_EP_NEXT, XG_MINUTES_V1, XG_MINUTES_V2
     try:
         client = _fpl_client()
         fixtures = client.get_fixtures() or []
@@ -256,9 +286,21 @@ def capture_challengers(gw: int, season: str, deadline: datetime, bootstrap: Dic
         logger.exception('fixtures fetch for challengers failed')
         fixtures, client = [], None
     gw_fixtures = [f for f in fixtures if f.get('event') == gw]
+
+    # Both xG models read element-summary: fetch it at most once (~700 requests).
+    cache: Dict[str, Dict] = {}
+
+    def summaries():
+        if 'v' not in cache:
+            cache['v'] = fetch_summaries(client or _fpl_client(), bootstrap['elements'])
+        return cache['v']
+
     jobs = (
         (FPL_EP_NEXT, lambda: capture_ep_next(gw, season, deadline, bootstrap, gw_fixtures)),
-        (XG_MINUTES_V1, lambda: capture_xg_minutes(gw, season, deadline, bootstrap, fixtures, client)),
+        (XG_MINUTES_V1, lambda: capture_xg_minutes(gw, season, deadline, bootstrap, fixtures,
+                                                   client, summaries_fn=summaries)),
+        (XG_MINUTES_V2, lambda: capture_xg_minutes_v2(gw, season, deadline, bootstrap, fixtures,
+                                                      client, summaries_fn=summaries)),
     )
     failed = []
     for name, job in jobs:

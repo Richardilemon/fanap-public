@@ -326,6 +326,7 @@ def test_one_challenger_failing_does_not_stop_the_other(svc, monkeypatch, capsys
     monkeypatch.setattr(t, '_fpl_client', lambda: _Client())
     monkeypatch.setattr(t, 'capture_ep_next', lambda *a, **k: 1 / 0)
     monkeypatch.setattr(t, 'capture_xg_minutes', lambda *a, **k: 300)
+    monkeypatch.setattr(t, 'capture_xg_minutes_v2', lambda *a, **k: 300)
     assert t.capture_challengers(9, '2026-27', DL, BOOT) == ['fpl_ep_next']
     out = capsys.readouterr().out
     assert '::warning::GW9 challenger fpl_ep_next' in out and 'xg_minutes_v1: 300' in out
@@ -335,7 +336,44 @@ def test_challenger_with_no_rows_counts_as_failed(svc, monkeypatch):
     monkeypatch.setattr(t, '_fpl_client', lambda: _Client())
     monkeypatch.setattr(t, 'capture_ep_next', lambda *a, **k: 0)
     monkeypatch.setattr(t, 'capture_xg_minutes', lambda *a, **k: 300)
+    monkeypatch.setattr(t, 'capture_xg_minutes_v2', lambda *a, **k: 300)
     assert t.capture_challengers(9, '2026-27', DL, BOOT) == ['fpl_ep_next']
+
+
+
+def test_xg_v2_capture_uses_history_past_and_previous_season(svc, monkeypatch):
+    monkeypatch.setattr(t, 'method_captured', lambda season, gw, method: False)
+    seen = {}
+
+    def fake_v2(histories, past, positions, teams, fixtures, gw, deadline, prior_season):
+        seen.update(past=past, prior=prior_season)
+        return {1: 4.2}
+
+    monkeypatch.setattr('services.xp_models.xg_minutes_v2', fake_v2)
+    summaries = {1: {'history': [], 'history_past': [{'season_name': '2025/26'}]}}
+    n = t.capture_xg_minutes_v2(9, '2026-27', DL, BOOT, [], summaries_fn=lambda: summaries,
+                                clock=lambda: DL - timedelta(hours=1))
+    assert n == 1 and svc.inserted == [('xg_minutes_v2', {1: 4.2})]
+    assert seen == {'past': {1: [{'season_name': '2025/26'}]}, 'prior': '2025/26'}
+
+
+def test_xg_v2_computed_once_then_only_chance_refreshed(svc, monkeypatch):
+    monkeypatch.setattr(t, 'method_captured', lambda season, gw, method: True)
+    n = t.capture_xg_minutes_v2(9, '2026-27', DL, BOOT, [], summaries_fn=lambda: 1 / 0,
+                                clock=lambda: DL - timedelta(hours=1))
+    assert (n, svc.refreshed, svc.inserted) == (7, ['xg_minutes_v2'], [])
+
+
+def test_xg_models_share_one_element_summary_fetch(svc, monkeypatch):
+    client = _Client()
+    monkeypatch.setattr(t, '_fpl_client', lambda: client)
+    monkeypatch.setattr(t, 'method_captured', lambda season, gw, method: False)
+    monkeypatch.setattr(t, 'capture_ep_next', lambda *a, **k: 1)
+    monkeypatch.setattr('services.xp_models.xg_minutes_v2', lambda *a, **k: {1: 1.0})
+    future = datetime.now(timezone.utc) + timedelta(days=1)
+    failed = t.capture_challengers(9, '2026-27', future, BOOT)
+    assert failed == ['xg_minutes_v1']  # v1: empty histories -> no rows; v2 stubbed
+    assert client.calls == len(BOOT['elements'])  # one fetch for both models
 
 
 # --- model scoring (post job) ---------------------------------------------
