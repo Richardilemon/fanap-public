@@ -22,7 +22,6 @@ anthropic>=0.18.0
 openai>=1.12.0
 
 # Twitter API (intel distribution engine)
-tweepy>=4.14.0
 
 # Shareable card rendering (SVG -> PNG). Needs the system Cairo lib at runtime
 # (Debian/Render: libcairo2; macOS dev: `brew install cairo`).

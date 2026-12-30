@@ -14,6 +14,9 @@ permissions:
 
 jobs:
   weekly-update:
+    # Scheduled jobs need the production secrets, which only the
+    # private working repo has; forks and the public copy skip them.
+    if: github.repository == 'Richardilemon/fanap'
     runs-on: ubuntu-latest
     
     steps:
