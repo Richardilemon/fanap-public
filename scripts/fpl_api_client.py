@@ -5,14 +5,8 @@ Fetches data from the official Fantasy Premier League API
 import requests
 import time
 import logging
-import hashlib
-import base64
-import secrets
-import json
-import re
 from typing import Dict, List, Optional
 from datetime import datetime, timedelta
-from urllib.parse import urlparse, parse_qs
 
 logger = logging.getLogger(__name__)
 
@@ -86,37 +80,6 @@ class FPLAPIClient:
             'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
                           'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36'
         })
-        self.logged_in = False
-        self.user_info = None
-        self.jwt_token = None
-
-    def get_user_info(self) -> Optional[Dict]:
-        """
-        Get logged-in user's info including team ID
-
-        Returns:
-            Dict with user info or None if not logged in
-        """
-        return self._make_request('me')
-
-    def get_my_team(self, team_id: int = None) -> Optional[Dict]:
-        """
-        Get user's current team (picks, transfers available, etc.)
-
-        Args:
-            team_id: FPL team ID (will use logged-in user's ID if not provided)
-
-        Returns:
-            Dict with team picks and info
-        """
-        if team_id is None:
-            if self.user_info and 'player' in self.user_info:
-                team_id = self.user_info['player'].get('entry')
-            else:
-                logger.error("No team ID provided and not logged in")
-                return None
-
-        return self._make_request(f'my-team/{team_id}')
 
     def get_team_info(self, team_id: int) -> Optional[Dict]:
         """
@@ -206,33 +169,11 @@ class FPLAPIClient:
         result.update(extra)
         return result
 
-    def _ft_from_my_team(self, team_id: int) -> Optional[Dict]:
-        """FPL's own figure from the authenticated my-team endpoint, if any.
-
-        Preferred over the replay because it includes one-off top-ups (e.g.
-        the 2024-25 AFCON top-up) that public history cannot show.
-        """
-        if not self.jwt_token:
-            return None
-        try:
-            transfers = (self.get_my_team(team_id) or {}).get('transfers') or {}
-        except Exception as e:
-            logger.warning(f"my-team transfers unavailable: {e}")
-            return None
-        made = transfers.get('made', 0) or 0
-        if transfers.get('status') == 'unlimited':
-            return self._ft_result(999, made, status="Chip Active", chip_active=True)
-        limit = transfers.get('limit')
-        if limit is None:
-            return None
-        return self._ft_result(int(limit), made, cost=transfers.get('cost', 0) or 0)
-
     def get_free_transfers(self, team_id: int) -> Dict:
         """
         Free transfers for the working gameweek.
 
-        Uses FPL's own figure when logged in; otherwise replays the season's
-        public history (entry/{id}/history) from the team's first GW:
+        Replays the season's public history (entry/{id}/history) from the team's first GW:
           - 1 FT for the GW after the team's first GW
           - each GW: next = min(5, max(0, ft - transfers) + 1)
           - Wildcard / Free Hit GWs keep banked FTs: next = min(5, ft + 1)
@@ -247,10 +188,6 @@ class FPLAPIClient:
         """
         unknown = self._ft_result(1, status="Unknown")
         try:
-            official = self._ft_from_my_team(team_id)
-            if official:
-                return official
-
             bootstrap = self.get_bootstrap_static()
             if not bootstrap:
                 return unknown
@@ -334,10 +271,6 @@ class FPLAPIClient:
             if bust_cache:
                 headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
                 headers['Pragma'] = 'no-cache'
-
-            # Add JWT auth header for authenticated endpoints
-            if self.jwt_token:
-                headers['x-api-authorization'] = f'Bearer {self.jwt_token}'
 
             response = self.session.get(url, params=params, headers=headers, timeout=30)
             response.raise_for_status()

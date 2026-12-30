@@ -113,6 +113,11 @@ def _stub_globals(monkeypatch):
 
 def test_pricing_page_renders_picker_in_season(client, monkeypatch):
     _stub_globals(monkeypatch)
+    # The picker only renders when a payment provider is configured; don't
+    # depend on the developer's local .env for that.
+    import types
+    monkeypatch.setattr(sub_routes, 'get_polar_service',
+                        lambda: types.SimpleNamespace(is_configured=True))
     monkeypatch.setattr(sub_routes, '_fetch_bootstrap', lambda: IN_SEASON, raising=False)
     resp = client.get('/pricing')
     body = resp.get_data(as_text=True)

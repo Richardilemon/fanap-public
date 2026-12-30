@@ -21,15 +21,13 @@ class RivalService:
     def __init__(self):
         self.fpl_client = FPLAPIClient()
 
-    def get_squad_with_details(self, team_id: int, gameweek: int = None, jwt_token: str = None, validated_team_id: int = None) -> Optional[Dict]:
+    def get_squad_with_details(self, team_id: int, gameweek: int = None) -> Optional[Dict]:
         """
         Fetch a team's squad with full player details for a gameweek.
 
         Args:
             team_id: FPL team ID
             gameweek: Gameweek number (defaults to current)
-            jwt_token: Optional JWT token for authenticated data (selling prices, bank, FTs)
-            validated_team_id: The team ID the JWT was issued for (must match team_id for auth to be used)
 
         Returns:
             Dict with squad info, picks, captain, etc.
@@ -51,26 +49,10 @@ class RivalService:
             logger.error(f"Could not fetch picks for team {team_id} GW{gameweek}")
             return None
 
-        # If JWT provided, also fetch authenticated my-team data for selling prices & bank.
-        # Only use JWT for the team it was issued for (validated_team_id must match).
-        my_team_data = None
-        if jwt_token and validated_team_id is not None and team_id == validated_team_id:
-            try:
-                auth_client = FPLAPIClient()
-                auth_client.jwt_token = jwt_token
-                auth_client.logged_in = True
-                my_team_data = auth_client.get_my_team(team_id)
-            except Exception as e:
-                logger.warning(f"Authenticated my-team fetch failed for {team_id}: {e}")
-
-        # Build selling price lookup from authenticated data
+        # Selling/purchase prices need FPL's authenticated my-team endpoint,
+        # which this public copy does not use; callers fall back to now_cost.
         selling_prices = {}
         purchase_prices = {}
-        if my_team_data:
-            for pick in my_team_data.get('picks', []):
-                pid = pick.get('element')
-                selling_prices[pid] = pick.get('selling_price', 0) / 10
-                purchase_prices[pid] = pick.get('purchase_price', 0) / 10
 
         # Get bootstrap for player names
         bootstrap = self.fpl_client.get_bootstrap_static()
@@ -146,16 +128,8 @@ class RivalService:
             'bench': [p for p in processed_picks if p['position'] > 11],
         }
 
-        # Add financial data from authenticated endpoint
-        if my_team_data:
-            transfers_info = my_team_data.get('transfers', {})
-            result['bank'] = transfers_info.get('bank', 0) / 10
-            result['free_transfers'] = transfers_info.get('limit')
-            result['transfers_made_this_gw'] = transfers_info.get('made', 0)
-            result['squad_value'] = sum(p.get('selling_price', p['now_cost']) for p in processed_picks)
-            result['is_authenticated'] = True
-        else:
-            result['is_authenticated'] = False
+        # Bank/FT figures need FPL's authenticated my-team endpoint (not used here)
+        result['is_authenticated'] = False
 
         return result
 
@@ -470,7 +444,6 @@ class RivalService:
         my_team_id: int,
         rival_team_id: int,
         gameweek: int,
-        jwt_token: str = None
     ) -> Dict:
         """
         Generate transfer suggestions to gain H2H advantage.
@@ -480,8 +453,8 @@ class RivalService:
         - exploit_gaps: High-form players neither owns (pure differentials)
         - reduce_overlap: Shared low-form players you could sell
         """
-        # Get both squads (user's squad with auth for bank/selling prices)
-        my_squad = self.get_squad_with_details(my_team_id, gameweek, jwt_token=jwt_token, validated_team_id=my_team_id)
+        # Get both squads
+        my_squad = self.get_squad_with_details(my_team_id, gameweek)
         rival_squad = self.get_squad_with_details(rival_team_id, gameweek)
 
         if not my_squad or not rival_squad:

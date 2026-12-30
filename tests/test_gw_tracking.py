@@ -205,54 +205,6 @@ def test_pipeline_save_writes_db_and_file(monkeypatch, tmp_path):
     assert (tmp_path / 'gw8_pregw.json').exists()
 
 
-# --- web trigger reads the DB store, not local files ----------------------
-
-@pytest.fixture
-def api(monkeypatch):
-    import routes.intel_api as intel_api
-    from flask_app import app
-    app.config['TESTING'] = True
-    monkeypatch.setattr(intel_api, '_check_bearer', lambda: True)
-    monkeypatch.setattr(t, '_season', lambda: '2026-27')
-    with app.test_client() as c:
-        yield c
-
-
-def test_trigger_pre_reports_existing_db_snapshot(api, monkeypatch):
-    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: {8})
-    resp = api.post('/api/intel/trigger', json={'run_type': 'pre', 'gw': 8})
-    assert resp.get_json() == {'status': 'already_exists', 'gw': 8, 'run_type': 'pre'}
-
-
-def test_trigger_post_needs_db_snapshot(api, monkeypatch):
-    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: set())
-    resp = api.post('/api/intel/trigger', json={'run_type': 'post', 'gw': 8})
-    assert resp.status_code == 400
-    assert resp.get_json()['error'] == 'pre_gw_snapshot_missing'
-
-
-def test_trigger_post_reports_existing_recap(api, monkeypatch):
-    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: {8})
-    monkeypatch.setattr(t, 'recap_gameweeks', lambda season: {8})
-    resp = api.post('/api/intel/trigger', json={'run_type': 'post', 'gw': 8})
-    assert resp.get_json() == {'status': 'already_exists', 'gw': 8, 'run_type': 'post'}
-
-
-def test_trigger_post_success_response(api, monkeypatch):
-    import intel.pipeline as pl
-    import intel.cards as cards
-    import routes.intel_api as intel_api
-    monkeypatch.setattr(t, 'snapshot_gameweeks', lambda season: {8})
-    monkeypatch.setattr(t, 'recap_gameweeks', lambda season: set())
-    monkeypatch.setattr(pl, 'run_post', lambda gw_override=None, quiet=False: (8, {}, {'tweet_content': {}}))
-    monkeypatch.setattr(cards, 'build_card_for_run', lambda *a: None)
-    monkeypatch.setattr(intel_api, '_save_draft', lambda *a: 42)
-    monkeypatch.setattr(intel_api, '_notify_and_schedule', lambda *a: None)
-    resp = api.post('/api/intel/trigger', json={'run_type': 'post', 'gw': 8})
-    assert resp.status_code == 200, resp.get_json()
-    assert resp.get_json() == {'status': 'ok', 'gw': 8, 'run_type': 'post', 'draft_id': 42}
-
-
 # --- challenger captures (docs/model_decisions.md D3) ---------------------
 
 class _ChallengerSvc:

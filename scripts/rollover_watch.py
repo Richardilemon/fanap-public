@@ -99,12 +99,7 @@ def main() -> int:
         f"season, re-run scripts/rollover_preflight.py, then flip FPL_SEASON. "
         f"Also set SEASON_KICKOFF_ISO for the landing countdown."
     )
-    logger.info("ROLLOVER DETECTED: %s — sending Telegram alert", result['season'])
-    try:
-        from intel.telegram_client import send_warning
-        send_warning(message)
-    except Exception:
-        logger.exception("Telegram alert failed")
+    logger.warning("ROLLOVER DETECTED: %s\n%s", result['season'], message)
     return 0
 
 

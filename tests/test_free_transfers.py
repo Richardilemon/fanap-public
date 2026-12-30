@@ -43,12 +43,10 @@ def _history(transfers, chips=(), start_gw=1, costs=None):
     }
 
 
-def _client(monkeypatch, bootstrap, history, my_team=None, jwt=None):
+def _client(monkeypatch, bootstrap, history):
     c = FPLAPIClient()
-    c.jwt_token = jwt
     monkeypatch.setattr(c, 'get_bootstrap_static', lambda: bootstrap)
     monkeypatch.setattr(c, 'get_team_history', lambda team_id: history)
-    monkeypatch.setattr(c, 'get_my_team', lambda team_id=None: my_team)
 
     def no_picks(*a, **k):  # next-GW picks 404 before the deadline
         return None
@@ -103,21 +101,3 @@ def test_in_progress_gw_counts_transfers_already_made(monkeypatch):
     assert ft['free_transfers'] == 5
     assert ft['transfers_made_this_gw'] == 2
     assert ft['remaining_transfers'] == 3
-
-
-def test_authenticated_my_team_limit_wins(monkeypatch):
-    # FPL's own figure (covers one-off top-ups the replay can't know about).
-    my_team = {'transfers': {'limit': 3, 'made': 1, 'status': 'cost'}}
-    c = _client(monkeypatch, _bootstrap(14, 15), _history(REAL_TRANSFERS),
-                my_team=my_team, jwt='token')
-    ft = c.get_free_transfers(TEAM_ID)
-    assert ft['free_transfers'] == 3
-    assert ft['remaining_transfers'] == 2
-    assert ft['transfers_made_this_gw'] == 1
-
-
-def test_my_team_ignored_when_not_logged_in(monkeypatch):
-    my_team = {'transfers': {'limit': 3, 'made': 0}}
-    c = _client(monkeypatch, _bootstrap(14, 15), _history(REAL_TRANSFERS),
-                my_team=my_team, jwt=None)
-    assert c.get_free_transfers(TEAM_ID)['free_transfers'] == 5

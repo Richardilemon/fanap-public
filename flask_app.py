@@ -103,8 +103,6 @@ from routes.legal import legal_bp
 from routes.onboarding import onboarding_bp
 from routes.captain import captain_bp
 from routes.recap import recap_bp
-from routes.intel_api import intel_api_bp
-from routes.telegram_webhook import telegram_webhook_bp
 from routes.share import share_bp
 from routes.squad_builder import squad_builder_bp
 from routes.report_card import report_card_bp
@@ -124,8 +122,6 @@ app.register_blueprint(legal_bp)
 app.register_blueprint(onboarding_bp)
 app.register_blueprint(captain_bp)
 app.register_blueprint(recap_bp)
-app.register_blueprint(intel_api_bp)
-app.register_blueprint(telegram_webhook_bp)
 app.register_blueprint(share_bp)
 app.register_blueprint(squad_builder_bp)
 app.register_blueprint(report_card_bp)
@@ -136,10 +132,6 @@ from routes.subscription import polar_webhook, nowpayments_webhook
 csrf.exempt(polar_webhook)
 csrf.exempt(nowpayments_webhook)
 
-from routes.intel_api import trigger as intel_trigger
-from routes.telegram_webhook import telegram_webhook as tg_webhook
-csrf.exempt(intel_trigger)
-csrf.exempt(tg_webhook)
 
 # ---- Analytics tracking paths to skip ----
 _ANALYTICS_SKIP_PREFIXES = ('/static/', '/api/', '/admin/')

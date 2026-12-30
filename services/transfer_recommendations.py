@@ -149,7 +149,6 @@ class TransferRecommendationService:
         force_refresh: bool = False,
         user_id: Optional[int] = None,
         current_gw: Optional[int] = None,
-        jwt_token: Optional[str] = None
     ) -> Optional[TransferRecommendation]:
         """
         Main entry point - returns TransferRecommendation for a team.
@@ -177,27 +176,14 @@ class TransferRecommendationService:
             if not bootstrap:
                 return None
 
-            # Try authenticated endpoint first — always reflects live pending squad
-            picks_data = None
-            if jwt_token:
-                try:
-                    auth_client = FPLAPIClient()
-                    auth_client.jwt_token = jwt_token
-                    auth_client.logged_in = True
-                    picks_data = auth_client.get_my_team(team_id)
-                except Exception:
-                    logger.warning("authenticated my-team fetch failed; using public picks", exc_info=True)
-                    picks_data = None
-
-            # Fall back to public API with pending-picks logic
-            if not picks_data or not picks_data.get('picks'):
-                current_event = next((e for e in bootstrap.get('events', []) if e['id'] == current_gw), None)
-                gw_finished = current_event and current_event.get('finished', False)
-                picks_data = self.fpl_client.get_team_picks(team_id, current_gw)
-                if gw_finished:
-                    next_picks = self.fpl_client.get_team_picks(team_id, current_gw + 1)
-                    if next_picks and next_picks.get('picks'):
-                        picks_data = next_picks
+            # Public picks; once the current GW is finished, prefer next GW's
+            current_event = next((e for e in bootstrap.get('events', []) if e['id'] == current_gw), None)
+            gw_finished = current_event and current_event.get('finished', False)
+            picks_data = self.fpl_client.get_team_picks(team_id, current_gw)
+            if gw_finished:
+                next_picks = self.fpl_client.get_team_picks(team_id, current_gw + 1)
+                if next_picks and next_picks.get('picks'):
+                    picks_data = next_picks
 
             if not picks_data:
                 return None

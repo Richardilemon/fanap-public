@@ -154,11 +154,6 @@
       <span>You're exploring a <strong>demo team</strong>.</span>
       <a href="{{ url_for('my_team.connect') }}" class="underline font-bold hover:text-white transition-colors whitespace-nowrap">Connect your own team →</a>
     </div>
-    {% elif team_connected and session.get('fpl_auth_failed') %}
-    <div class="bg-yellow-900/50 border-b border-yellow-700 text-yellow-300 text-center py-2 text-sm w-full fixed top-0 left-0 z-50">
-      FPL connection lost —
-      <a href="{{ url_for('my_team.connect') }}" class="underline font-medium">reconnect your account</a>
-    </div>
     {% endif %}
     <!-- Pull to Refresh Indicator -->
     <div id="ptr-indicator" class="ptr-indicator">

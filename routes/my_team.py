@@ -46,30 +46,6 @@ def get_fpl_client() -> FPLAPIClient:
     return _fpl_client
 
 
-def get_authenticated_client() -> FPLAPIClient:
-    """Get an authenticated FPL client using the server-side JWT store."""
-    ref = session.get('fpl_jwt_ref')
-    if not ref:
-        return None
-
-    try:
-        from services.jwt_store import retrieve
-        jwt = retrieve(ref)
-        if not jwt:
-            session.pop('fpl_jwt_ref', None)
-            session.pop('fpl_logged_in', None)
-            return None
-        client = FPLAPIClient()
-        client.jwt_token = jwt
-        client.logged_in = True
-        return client
-    except Exception as e:
-        logger.error(f"Error restoring FPL session: {e}")
-        session.pop('fpl_jwt_ref', None)
-        session.pop('fpl_logged_in', None)
-        return None
-
-
 # Lineup & chip advice engine lives in services/lineup_optimizer.py.
 # Aliased to keep the route bodies unchanged.
 from services.lineup_optimizer import (
@@ -100,15 +76,11 @@ def login_page():
 
 @my_team_bp.route('/my-team')
 def my_team():
-    """My Team page - requires team ID or FPL login"""
-    # Check if team ID is set or logged in
-    if 'fpl_team_id' not in session and 'fpl_logged_in' not in session:
+    """My Team page - requires a connected team ID"""
+    if 'fpl_team_id' not in session:
         return redirect(url_for('my_team.connect'))
 
-    # Determine which client to use
-    auth_client = get_authenticated_client()
     client = get_fpl_client()
-    is_authenticated = auth_client is not None
 
     # Get bootstrap data for player info
     bootstrap = client.get_bootstrap_static()
@@ -132,21 +104,7 @@ def my_team():
             current_gw_finished = event.get('finished', False)
             break
 
-    # Determine team_id
-    if is_authenticated:
-        # Get team ID from authenticated session
-        user_info = auth_client.get_user_info()
-        if user_info and 'player' in user_info:
-            team_id = user_info['player'].get('entry')
-            session['fpl_team_id'] = team_id  # Store for other features
-        else:
-            flash('Could not fetch your team info. Please login again.', 'error')
-            from services.jwt_store import delete as _jwt_delete
-            _jwt_delete(session.pop('fpl_jwt_ref', None))
-            session.pop('fpl_logged_in', None)
-            return redirect(url_for('my_team.connect'))
-    else:
-        team_id = session.get('fpl_team_id')
+    team_id = session.get('fpl_team_id')
 
     if not team_id:
         flash('No team connected.', 'error')
@@ -158,18 +116,12 @@ def my_team():
     # Fetch team picks
     my_team_data = None
     using_pending_picks = False
-    if is_authenticated:
-        pending_data = auth_client.get_my_team(team_id)
-        if pending_data and 'picks' in pending_data:
-            my_team_data = pending_data
+    my_team_data = client.get_team_picks(team_id, current_gw, force_refresh=force_refresh)
+    if current_gw_finished and my_team_data:
+        next_gw_data = client.get_team_picks(team_id, current_gw + 1, force_refresh=force_refresh)
+        if next_gw_data and next_gw_data.get('picks'):
+            my_team_data = next_gw_data
             using_pending_picks = True
-    if not my_team_data:
-        my_team_data = client.get_team_picks(team_id, current_gw, force_refresh=force_refresh)
-        if current_gw_finished and my_team_data:
-            next_gw_data = client.get_team_picks(team_id, current_gw + 1, force_refresh=force_refresh)
-            if next_gw_data and next_gw_data.get('picks'):
-                my_team_data = next_gw_data
-                using_pending_picks = True
 
     # Fetch team info
     team_info = client.get_team_info(team_id)
@@ -532,7 +484,7 @@ def my_team():
         fdr_gameweeks=fdr_matrix.get('gameweeks', [])[:5],
         dgw_teams=dgw_teams,
         active_page='my_team',
-        is_authenticated=is_authenticated,
+        is_authenticated=False,
         using_pending_picks=using_pending_picks,
         manager_dna_status=manager_dna_status,
         team_fixtures_map=team_fixtures_map,
@@ -577,23 +529,11 @@ def decisions():
 @premium_required()
 def team_analysis():
     """Team Analysis page - suggested lineup, chip planner, score, fixtures"""
-    if 'fpl_team_id' not in session and 'fpl_logged_in' not in session:
+    if 'fpl_team_id' not in session:
         return redirect(url_for('my_team.connect'))
 
-    auth_client = get_authenticated_client()
     client = get_fpl_client()
-    is_authenticated = auth_client is not None
-
-    # Determine team_id
-    if is_authenticated:
-        user_info = auth_client.get_user_info()
-        if user_info and 'player' in user_info:
-            team_id = user_info['player'].get('entry')
-        else:
-            flash('Could not fetch your team info.', 'error')
-            return redirect(url_for('my_team.my_team'))
-    else:
-        team_id = session.get('fpl_team_id')
+    team_id = session.get('fpl_team_id')
 
     if not team_id:
         return redirect(url_for('my_team.connect'))
@@ -619,18 +559,12 @@ def team_analysis():
     def _fetch_team_picks():
         data = None
         pending = False
-        if is_authenticated:
-            pending_data = auth_client.get_my_team(team_id)
-            if pending_data and 'picks' in pending_data:
-                data = pending_data
+        data = client.get_team_picks(team_id, current_gw)
+        if current_gw_finished and data:
+            next_gw_data = client.get_team_picks(team_id, current_gw + 1)
+            if next_gw_data and next_gw_data.get('picks'):
+                data = next_gw_data
                 pending = True
-        if not data:
-            data = client.get_team_picks(team_id, current_gw)
-            if current_gw_finished and data:
-                next_gw_data = client.get_team_picks(team_id, current_gw + 1)
-                if next_gw_data and next_gw_data.get('picks'):
-                    data = next_gw_data
-                    pending = True
         return data, pending
 
     def _fetch_team_score():
@@ -950,7 +884,6 @@ def demo():
     # Demo is read-only exploration: no email, no DNA tracking, no trial.
     session.pop('user_id', None)
     session.pop('user_email', None)
-    session.pop('fpl_logged_in', None)
     return redirect(url_for('my_team.my_team'))
 
 
@@ -959,9 +892,6 @@ def disconnect():
     """Disconnect team and logout"""
     session.pop('fpl_team_id', None)
     session.pop('demo_mode', None)
-    from services.jwt_store import delete as _jwt_delete
-    _jwt_delete(session.pop('fpl_jwt_ref', None))
-    session.pop('fpl_logged_in', None)
     session.pop('team_last_updated', None)
     session.pop('user_id', None)
     session.pop('user_email', None)
@@ -1279,22 +1209,3 @@ def api_team_score_by_id(team_id):
         logger.error(f"Error calculating team score for {team_id}: {e}")
         return jsonify({'error': 'Failed to calculate team score'}), 500
 
-
-@my_team_bp.route('/api/fpl-status')
-def fpl_status():
-    if not session.get('fpl_team_id'):
-        return jsonify({'connected': False})
-    try:
-        client = get_authenticated_client()
-        if not client:
-            return jsonify({'connected': False, 'reason': 'no_jwt'})
-        info = client.get_team_info(session['fpl_team_id'])
-        if info:
-            session.pop('fpl_auth_failed', None)
-            return jsonify({'connected': True})
-        raise ValueError('Empty response')
-    except Exception:
-        # Normal when the stored JWT expires — info, not a fault.
-        logger.info("FPL auth check failed; marking session auth_expired", exc_info=True)
-        session['fpl_auth_failed'] = True
-        return jsonify({'connected': False, 'reason': 'auth_expired'})

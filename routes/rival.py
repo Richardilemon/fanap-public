@@ -90,10 +90,8 @@ def compare(opponent_id):
     current_event = next((e for e in (bootstrap or {}).get('events', []) if e['id'] == current_gw), None)
     gw_to_use = current_gw + 1 if (current_event and current_event.get('finished', False)) else current_gw
 
-    # Get both squads (user's squad uses JWT for selling prices & bank)
-    from services.jwt_store import retrieve as _jwt_retrieve
-    jwt_token = _jwt_retrieve(session.get('fpl_jwt_ref'))
-    my_squad = rival_service.get_squad_with_details(team_id, gw_to_use, jwt_token=jwt_token, validated_team_id=team_id)
+    # Get both squads
+    my_squad = rival_service.get_squad_with_details(team_id, gw_to_use)
     opponent_squad = rival_service.get_squad_with_details(opponent_id, gw_to_use)
 
     if not my_squad:
@@ -108,8 +106,8 @@ def compare(opponent_id):
     comparison = rival_service.compare_squads(my_squad, opponent_squad)
     strategy = rival_service.calculate_strategy(comparison)
 
-    # Get H2H transfer suggestions (with auth for affordability)
-    h2h_suggestions = rival_service.get_h2h_transfer_suggestions(team_id, opponent_id, gw_to_use, jwt_token=jwt_token)
+    # Get H2H transfer suggestions
+    h2h_suggestions = rival_service.get_h2h_transfer_suggestions(team_id, opponent_id, gw_to_use)
 
     # Store rival in session for AI Scout context
     session['rival_team_id'] = opponent_id

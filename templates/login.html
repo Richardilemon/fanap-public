@@ -217,9 +217,6 @@
                         <button type="button" id="tab-teamid" onclick="showTab('teamid')" class="flex-1 py-2.5 px-4 rounded-md text-sm font-medium transition-colors bg-card-dark text-white">
                             Team ID
                         </button>
-                        <button type="button" id="tab-login" onclick="showTab('login')" class="flex-1 py-2.5 px-4 rounded-md text-sm font-medium transition-colors text-gray-400 hover:text-white">
-                            FPL Login
-                        </button>
                     </div>
 
                     <!-- Team ID Tab -->
@@ -300,89 +297,10 @@
                         <div class="mt-4 text-center">
                             <p class="text-gray-500 text-xs">
                                 Team ID shows your <strong class="text-gray-400">locked picks</strong> from past gameweeks.
-                                <br/>Use FPL Login to see pending changes.
                             </p>
                         </div>
                     </div>
 
-                    <!-- FPL Login Tab -->
-                    <div id="panel-login" class="tab-panel hidden">
-                        <div class="mb-4 p-3 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 text-xs">
-                            <div class="flex items-start gap-2">
-                                <span class="material-symbols-outlined text-sm mt-0.5">warning</span>
-                                <div>
-                                    <strong>Note:</strong> FPL sometimes puts login servers in maintenance mode. If login fails, use <strong>Team ID</strong> instead.
-                                </div>
-                            </div>
-                        </div>
-
-                        <form method="POST" action="{{ url_for('my_team.fpl_login') }}" class="flex flex-col gap-4">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <div>
-                                <label class="block text-gray-400 text-sm font-medium mb-2">FPL Email</label>
-                                <div class="relative">
-                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 material-symbols-outlined text-[20px]">mail</span>
-                                    <input
-                                        type="email"
-                                        name="email"
-                                        required
-                                        class="w-full bg-background-dark border border-border-dark rounded-lg py-3 pl-10 pr-4 text-white focus:outline-none focus:border-primary transition-colors placeholder:text-gray-600"
-                                        placeholder="your@email.com"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="block text-gray-400 text-sm font-medium mb-2">FPL Password</label>
-                                <div class="relative">
-                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 material-symbols-outlined text-[20px]">lock</span>
-                                    <input
-                                        type="password"
-                                        name="password"
-                                        required
-                                        class="w-full bg-background-dark border border-border-dark rounded-lg py-3 pl-10 pr-4 text-white focus:outline-none focus:border-primary transition-colors placeholder:text-gray-600"
-                                        placeholder="Your FPL password"
-                                    />
-                                </div>
-                            </div>
-
-                            <button
-                                type="submit"
-                                class="w-full mt-2 py-3.5 bg-primary text-black rounded-lg font-bold hover:bg-white transition-colors flex items-center justify-center gap-2 text-lg"
-                            >
-                                <span class="material-symbols-outlined text-[20px]">login</span>
-                                Login to FPL
-                            </button>
-                        </form>
-
-                        <div class="mt-6 p-4 bg-green-500/10 rounded-lg border border-green-500/20">
-                            <h3 class="text-green-400 font-bold text-sm mb-2 flex items-center gap-2">
-                                <span class="material-symbols-outlined text-lg">verified</span>
-                                Benefits of FPL Login
-                            </h3>
-                            <ul class="text-gray-400 text-xs space-y-1">
-                                <li class="flex items-center gap-2">
-                                    <span class="material-symbols-outlined text-green-500 text-sm">check</span>
-                                    See pending picks for next gameweek
-                                </li>
-                                <li class="flex items-center gap-2">
-                                    <span class="material-symbols-outlined text-green-500 text-sm">check</span>
-                                    View captain changes before deadline
-                                </li>
-                                <li class="flex items-center gap-2">
-                                    <span class="material-symbols-outlined text-green-500 text-sm">check</span>
-                                    Real-time team updates
-                                </li>
-                            </ul>
-                        </div>
-
-                        <div class="mt-4 p-3 bg-background-dark/50 rounded-lg border border-border-dark">
-                            <p class="text-gray-500 text-xs flex items-start gap-2">
-                                <span class="material-symbols-outlined text-yellow-500 text-sm mt-0.5">security</span>
-                                <span>Credentials are sent directly to FPL servers. We don't store your password.</span>
-                            </p>
-                        </div>
-                    </div>
                 </div>
 
                 <!-- Already have a team? -->
