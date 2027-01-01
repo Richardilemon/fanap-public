@@ -64,7 +64,11 @@
             {% set h = (r.mae|float / maxmae * 100) if maxmae else 0 %}
             <div class="flex-1 flex flex-col items-center justify-end h-full group" title="GW{{ r.gameweek }} · MAE {{ r.mae }} · n={{ r.sample_size }}">
                 <span class="text-[9px] text-gray-500 mb-0.5 opacity-0 group-hover:opacity-100">{{ r.mae }}</span>
-                <div class="w-full bg-emerald-500/40 group-hover:bg-emerald-400/70 rounded-t" style="height: {{ h }}%"></div>
+                {# Plot area takes the space left by the two labels; the bar is absolutely
+                   positioned in it so flex-shrink can't squash every bar to one height. #}
+                <div class="relative w-full flex-1">
+                    <div class="absolute bottom-0 inset-x-0 bg-emerald-500/40 group-hover:bg-emerald-400/70 rounded-t" style="height: {{ h }}%"></div>
+                </div>
                 <span class="text-[9px] text-gray-600 mt-1">{{ r.gameweek }}</span>
             </div>
             {% endfor %}
