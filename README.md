@@ -15,6 +15,8 @@ now a portfolio project.
 > captures and the model evaluation still run every gameweek on GitHub Actions in
 > the private working repo. This repo is a cleaned public copy of it.
 
+![fanap landing page](docs/screenshots/home.png)
+
 ---
 
 ## What's interesting here
@@ -76,6 +78,24 @@ The report card now shows luck (actual vs expected points) and "you vs fanap" on
 the calls where you and the model disagreed. Write-ups:
 [`docs/report_card_calibration.md`](docs/report_card_calibration.md),
 [`docs/decision_quality_check.md`](docs/decision_quality_check.md).
+
+---
+
+## Screenshots
+
+Taken from a local run against the live 2026-27 data (January 2027).
+
+**Track record:** every prediction scored against the real result, with the misses shown.
+
+![Track record page](docs/screenshots/track-record.png)
+
+| Captain compare (Monte Carlo, 10,000 scenarios) | Post-gameweek recap |
+|---|---|
+| ![Captain compare](docs/screenshots/captain.png) | ![GW recap](docs/screenshots/gw-recap.png) |
+
+**Transfer market:** form, points and 5-gameweek predictions, with a mispricing filter.
+
+![Transfer market](docs/screenshots/transfer-market.png)
 
 ---
 
