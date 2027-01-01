@@ -85,6 +85,10 @@ the calls where you and the model disagreed. Write-ups:
 
 Taken from a local run against the live 2026-27 data (January 2027).
 
+**My Team:** a squad connected by FPL Team ID, with predicted points per player, captain and fixture tags (manager name blurred).
+
+![My Team page](docs/screenshots/my-team.png)
+
 **Track record:** every prediction scored against the real result, with the misses shown.
 
 ![Track record page](docs/screenshots/track-record.png)
